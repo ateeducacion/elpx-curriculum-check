@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Lean
+.lake/
+
+# Local data, outputs and credentials
+.env
+.env.*
+!.env.example
+/local/
+/reports/
+/.cache/
+/curriculum-cache/
+*.elpx
+*.elp
+
+# Editors and OS
+.DS_Store
+.vscode/
+.idea/
