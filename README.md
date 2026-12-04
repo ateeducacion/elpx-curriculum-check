@@ -2,7 +2,7 @@
 
 Proyecto experimental para el análisis y la validación de la alineación curricular de recursos educativos abiertos (REA) y situaciones de aprendizaje (SA) creados con eXeLearning (.elpx), mediante inteligencia artificial y técnicas de verificación formal (Lean y Z3), utilizando el currículo LOMLOE como referencia.
 
-> **Estado: experimental.** Hay una primera versión determinista que comprueba las declaraciones del iDevice `lomloe` contra el currículo fijado; no analiza todavía si las actividades trabajan los criterios. No es una certificación oficial ni sustituye la revisión docente.
+> **Estado: experimental.** Hay una primera versión determinista que comprueba las declaraciones del iDevice `lomloe` contra el currículo fijado; comprueba si hay actividades evaluables, pero no analiza todavía qué actividad trabaja cada criterio. No es una certificación oficial ni sustituye la revisión docente.
 
 ## Objetivo
 
@@ -54,7 +54,7 @@ uv run elpx-curriculum-check recurso.elpx > informe.json
 
 La primera vez descarga el currículo fijado en [`sources.json`](sources.json) y comprueba su SHA-256; con `--curriculum curriculo.json` se usa una copia local. El código de salida es 0 si ninguna regla da FAIL, 1 si alguna lo da y 2 si el paquete no se puede leer.
 
-Hoy se aplican cinco reglas a las declaraciones del iDevice `lomloe`: `DEC-003`, `CUR-001`, `CUR-004`, `DEC-001` y `DEC-002` (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)). El resto de las reglas, el alcance (`--subject`) y la representación legible del informe siguen pendientes.
+Hoy se aplican cinco reglas a las declaraciones del iDevice `lomloe` (`DEC-003`, `CUR-001`, `CUR-004`, `DEC-001` y `DEC-002`) y una que busca actividades evaluables visibles para el alumnado (`EVD-003`) (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)). El resto de las reglas, el alcance (`--subject`) y la representación legible del informe siguen pendientes.
 
 Pruebas, sobre el [corpus de pruebas ELPX](https://github.com/ateeducacion/elpx-test-corpus) en la versión fijada (se descarga y verifica igual que el currículo):
 

@@ -78,3 +78,48 @@ def test_reader_refuses_a_nested_package_inside_a_nested_package(tmp_path):
     with pytest.raises(ElpxError) as error:
         read_package(package(tmp_path, {"middle.elpx": middle}))
     assert error.value.code == "CONTENT_XML_MISSING"
+
+
+def test_only_what_learners_see_is_marked_visible(corpus):
+    root, _ = corpus
+    idevices = read_package(root / "valid/visibility.elpx").idevices
+    visible = {i.idevice_id for i in idevices if i.learner_visible}
+    # Hidden: the teacher-only block ("Answers"), the invisible iDevice ("Hidden") and the hidden second page.
+    assert visible == {"idevice-72hbnajy-k5ibjskmj", "idevice-ws8oy4xo-scrbpu2lk"}
+
+
+def page_xml(page_id, parent="", order=1, page_props=None, block_props=None, idevice_props=None):
+    def props(tag, values):
+        return "".join(f"<{tag}><key>{k}</key><value>{v}</value></{tag}>" for k, v in (values or {}).items())
+
+    return (
+        f"<odeNavStructure><odePageId>{page_id}</odePageId><odeParentPageId>{parent}</odeParentPageId>"
+        f"<pageName>{page_id}</pageName><odeNavStructureOrder>{order}</odeNavStructureOrder>"
+        f"<odeNavStructureProperties>{props('odeNavStructureProperty', page_props)}</odeNavStructureProperties>"
+        f"<odePagStructures><odePagStructure><odePageId>{page_id}</odePageId><odeBlockId>b-{page_id}</odeBlockId>"
+        f"<odePagStructureProperties>{props('odePagStructureProperty', block_props)}</odePagStructureProperties>"
+        f"<odeComponents><odeComponent><odePageId>{page_id}</odePageId><odeBlockId>b-{page_id}</odeBlockId>"
+        f"<odeIdeviceId>i-{page_id}</odeIdeviceId><odeIdeviceTypeName>text</odeIdeviceTypeName>"
+        f"<odeComponentsProperties>{props('odeComponentsProperty', idevice_props)}</odeComponentsProperties>"
+        "</odeComponent></odeComponents></odePagStructure></odePagStructures></odeNavStructure>"
+    )
+
+
+def visible_ids(tmp_path, *pages):
+    xml = CONTENT.replace("<odeNavStructures/>", "<odeNavStructures>" + "".join(pages) + "</odeNavStructures>")
+    return {i.idevice_id for i in read_package(package(tmp_path, {"content.xml": xml})).idevices if i.learner_visible}
+
+
+def test_a_hidden_page_hides_its_subpages_but_never_the_first_page(tmp_path):
+    hidden = {"visibility": "false"}
+    assert visible_ids(
+        tmp_path,
+        page_xml("first", page_props=hidden),
+        page_xml("parent", order=2, page_props=hidden),
+        page_xml("child", parent="parent"),
+        page_xml("other", order=3),
+    ) == {"i-first", "i-other"}
+
+
+def test_teacher_visibility_type_hides_an_idevice(tmp_path):
+    assert visible_ids(tmp_path, page_xml("p", idevice_props={"visibilityType": "teacher"})) == set()

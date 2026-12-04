@@ -33,6 +33,7 @@ class Idevice:
     idevice_id: str
     type: str
     json_properties: str | None
+    learner_visible: bool
 
 
 @dataclass(frozen=True)
@@ -116,22 +117,69 @@ def _child_text(element, name):
     return None
 
 
-def _idevices(root):
-    elements = list(root.iter())
-    pages = {
-        _child_text(e, "odePageId"): _child_text(e, "pageName") or ""
-        for e in elements
-        if _local(e.tag) == "odeNavStructure"
+def _properties(element, container):
+    """{key: value} of an *Properties child, e.g. odeComponentsProperties."""
+    for child in element:
+        if _local(child.tag) == container:
+            return {_child_text(item, "key"): _child_text(item, "value") for item in child}
+    return {}
+
+
+def _shown(properties):
+    """Visibility of a block or an iDevice, as eXeLearning's exporter (IdeviceRenderer) decides it."""
+    return not (
+        properties.get("visibility") == "false"
+        or properties.get("teacherOnly") == "true"
+        or properties.get("visibilityType") == "teacher"
+    )
+
+
+def _visible_pages(navs):
+    """Pages learners see: a hidden page hides its subpages, the first page is always shown (PageRenderer)."""
+    parent = {_child_text(n, "odePageId"): _child_text(n, "odeParentPageId") or "" for n in navs}
+    hidden = {
+        _child_text(n, "odePageId")
+        for n in navs
+        if _properties(n, "odeNavStructureProperties").get("visibility") == "false"
     }
-    return [
-        Idevice(
-            page_id=_child_text(e, "odePageId") or "",
-            page_name=pages.get(_child_text(e, "odePageId"), ""),
-            block_id=_child_text(e, "odeBlockId") or "",
-            idevice_id=_child_text(e, "odeIdeviceId") or "",
-            type=_child_text(e, "odeIdeviceTypeName") or "",
-            json_properties=_child_text(e, "jsonProperties"),
-        )
-        for e in elements
-        if _local(e.tag) == "odeComponent"
-    ]
+    roots = [n for n in navs if not _child_text(n, "odeParentPageId")]
+    first = _child_text(min(roots, key=lambda n: _order(n)), "odePageId") if roots else None
+
+    def visible(page_id, seen=()):
+        if page_id == first:
+            return True
+        if page_id in hidden or page_id in seen or page_id not in parent:
+            return False  # pages whose parent is missing (or a cycle) are dropped on import
+        return not parent[page_id] or visible(parent[page_id], (*seen, page_id))
+
+    return {page_id for page_id in parent if visible(page_id)}
+
+
+def _order(nav):
+    order = _child_text(nav, "odeNavStructureOrder") or ""
+    return int(order) if order.isdigit() else float("inf")
+
+
+def _idevices(root):
+    navs = [e for e in root.iter() if _local(e.tag) == "odeNavStructure"]
+    visible_pages = _visible_pages(navs)
+    idevices = []
+    for nav in navs:
+        page_id = _child_text(nav, "odePageId")
+        for block in (e for e in nav.iter() if _local(e.tag) == "odePagStructure"):
+            block_shown = _shown(_properties(block, "odePagStructureProperties"))
+            for component in (e for e in block.iter() if _local(e.tag) == "odeComponent"):
+                idevices.append(
+                    Idevice(
+                        page_id=_child_text(component, "odePageId") or "",
+                        page_name=_child_text(nav, "pageName") or "",
+                        block_id=_child_text(component, "odeBlockId") or "",
+                        idevice_id=_child_text(component, "odeIdeviceId") or "",
+                        type=_child_text(component, "odeIdeviceTypeName") or "",
+                        json_properties=_child_text(component, "jsonProperties"),
+                        learner_visible=page_id in visible_pages
+                        and block_shown
+                        and _shown(_properties(component, "odeComponentsProperties")),
+                    )
+                )
+    return idevices

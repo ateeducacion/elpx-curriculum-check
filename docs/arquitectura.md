@@ -38,7 +38,7 @@ eXeLearning incluye el iDevice `lomloe` («Fundamentación curricular»), con el
 | DEC-001 | El texto y los descriptores copiados en una selección coinciden con los oficiales de la versión fijada. | Una diferencia indica deriva del dataset, no un error pedagógico. |
 | DEC-002 | `lomloeSummaryHtml` coincide con `lomloeSelections`. | Mandan las selecciones. |
 | DEC-003 | Selecciones bien formadas (tipo y código). | Una selección ilegible es FAIL de formato; las reglas de alineación no la evalúan. |
-| EVD-003 | Un criterio declarado tiene alguna actividad evaluable localizable. | Juegos cifrados, vídeos o iDevices no interpretados dan UNKNOWN. |
+| EVD-003 | Un recurso que declara criterios tiene alguna actividad evaluable visible para el alumnado. | No dice qué actividad trabaja cada criterio. Nunca FAIL: sin actividades evaluables, REVIEW; con iDevices no interpretados, UNKNOWN. |
 | BC-001 | Los criterios declarados vienen acompañados de algún saber de su bloque competencial. | REVIEW; el decreto no lo exige a un REA. |
 | SA-001 | Rasgos orientativos del Anexo 4 (reto o proyecto, agrupamientos, producto, recursos auténticos). | Anexo no prescriptivo: nunca FAIL. |
 
@@ -58,20 +58,33 @@ El informe registrará versión del esquema de informe y del conjunto de reglas,
 
 ## Qué está implementado
 
-Versión 0.1 del informe y del conjunto de reglas ([#2](https://github.com/ateeducacion/elpx-curriculum-check/issues/2)):
+Versión 0.2 del informe y del conjunto de reglas ([#2](https://github.com/ateeducacion/elpx-curriculum-check/issues/2), [#5](https://github.com/ateeducacion/elpx-curriculum-check/issues/5)):
 
-- **Fuentes.** [`sources.json`](../sources.json) fija la URL y el SHA-256 del currículo (v1.1.5) y del corpus de pruebas (v0.3.0). Si los bytes descargados no coinciden, no se usan.
-- **Lector** (`elpx.py`). Lee el ZIP en memoria, sin escribir nada en disco. Rechaza rutas fuera del paquete (`UNSAFE_PATH`), declaraciones de entidades XML (`XML_ENTITY`), más de 10 000 entradas o un `content.xml` de más de 64 MiB descomprimido (`PACKAGE_TOO_LARGE`). Abre paquetes envueltos en una carpeta y un único `.elpx` anidado, a un solo nivel. Los códigos de error coinciden con los del corpus.
+- **Fuentes.** [`sources.json`](../sources.json) fija la URL y el SHA-256 del currículo (v1.1.5) y del corpus de pruebas (v0.4.0). Si los bytes descargados no coinciden, no se usan.
+- **Lector** (`elpx.py`). Lee el ZIP en memoria, sin escribir nada en disco. Rechaza rutas fuera del paquete (`UNSAFE_PATH`), declaraciones de entidades XML (`XML_ENTITY`), más de 10 000 entradas o un `content.xml` de más de 64 MiB descomprimido (`PACKAGE_TOO_LARGE`). Abre paquetes envueltos en una carpeta y un único `.elpx` anidado, a un solo nivel. Los códigos de error coinciden con los del corpus. Marca cada iDevice como visible o no para el alumnado con la semántica del exportador de eXeLearning: una página oculta oculta sus subpáginas, salvo la primera, que siempre se ve; los bloques e iDevices con `visibility=false`, `teacherOnly=true` o `visibilityType=teacher` no se ven.
 - **Reglas** (`rules.py`), por cada iDevice `lomloe`:
   - `DEC-003`: FAIL si `jsonProperties` no es JSON o una selección no tiene tipo `criterio` o `saber` con su código.
   - `CUR-001`: FAIL si el código no existe en la versión fijada.
   - `CUR-004`: REVIEW si el elemento está retirado, con el sustituto en el mensaje. La v1.1.5 no tiene ningún elemento retirado; la regla se prueba con un currículo sintético.
   - `DEC-001`: FAIL si el texto o los descriptores copiados de un criterio difieren de los oficiales (tras normalizar Unicode y espacios). El mensaje aclara que es deriva del dataset.
   - `DEC-002`: FAIL si los códigos y la marca `partial` que muestra `lomloeSummaryHtml` no coinciden con `lomloeSelections`.
+  - `EVD-003`, por criterio declarado: PASS si el recurso tiene algún iDevice evaluable visible, que se lista como evidencia. Si no lo tiene, UNKNOWN cuando hay iDevices visibles sin interpretar y REVIEW cuando solo hay iDevices no evaluables, porque puede haber tareas dentro de un texto. El ámbito es el recurso entero: el iDevice `lomloe` no enlaza criterios con actividades y suele estar en una página propia.
 - **Estados especiales.** Sin iDevice `lomloe`, todas las reglas dan NOT_APPLICABLE. Con un dataset distinto de `ES-CN`, todas dan UNKNOWN. Una declaración vacía da NOT_APPLICABLE salvo en `DEC-002`.
-- **Informe.** Incluye `reportVersion`, `rulesetVersion`, el SHA-256 del paquete, la versión y el SHA-256 del currículo, las declaraciones normalizadas y los resultados (`rule`, `status`, `target`, `message`, `location` con página, bloque e iDevice), además de las limitaciones. Todavía no hay JSON Schema del informe.
+- **Informe.** Incluye `reportVersion`, `rulesetVersion`, el SHA-256 del paquete, la versión y el SHA-256 del currículo, las declaraciones normalizadas y los resultados (`rule`, `status`, `target`, `message`, `location` con página, bloque e iDevice, y `evidence`, con las localizaciones que apoyan el resultado), además de las limitaciones. Todavía no hay JSON Schema del informe.
 
-Cada caso `lomloe` del corpus tiene en los tests el conjunto exacto de FAIL que debe producir.
+Cada caso `lomloe` del corpus tiene en los tests el conjunto exacto de FAIL que debe producir. `valid/lomloe-with-quiz` (corpus v0.4.0) da PASS en `EVD-003` con el cuestionario de una página hermana como evidencia.
+
+### Tipos de iDevice para `EVD-003`
+
+Clasificación a partir de la categoría del `config.xml` de cada iDevice en eXeLearning. Es una decisión pedagógica revisable; está en `EVALUABLE` y `NOT_EVALUABLE` de `rules.py`.
+
+| Grupo | iDevices |
+| --- | --- |
+| Evaluables | «Assessment and tracking» salvo `progress-report`; «Games»; «Interactive activities» salvo `beforeafter` y `flipcards`; `mathematicaloperations` y `mathproblems`. |
+| No evaluables | «Information and presentation» salvo `casestudy`; `3dmol`, `periodic-table`, `electrical-circuits`, `beforeafter` y `progress-report`. |
+| Sin interpretar | `flipcards` (puede usarse para estudiar o como prueba), `casestudy` (puede incluir actividades), `geogebra-activity` (puede puntuar o no) y cualquier tipo desconocido. |
+
+Un juego cifrado (por ejemplo, `quick-questions`) cuenta como evaluable: para saber si existe no hace falta leer su contenido. Leerlo sí hará falta para `EVD-002`.
 
 ## Límites formales
 
