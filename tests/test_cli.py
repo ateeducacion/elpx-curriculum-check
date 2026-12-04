@@ -21,3 +21,11 @@ def test_cli_reports_a_package_it_cannot_read_and_exits_2(corpus, curriculum_pat
     code = main([str(root / "invalid/zip-slip.elpx"), "--curriculum", str(curriculum_path)])
     assert code == 2
     assert json.loads(capsys.readouterr().out)["error"]["code"] == "UNSAFE_PATH"
+
+
+def test_cli_checks_the_declared_scope(corpus, curriculum_path, capsys):
+    root, _ = corpus
+    package, curriculum = str(root / "valid/lomloe-es-cn.elpx"), str(curriculum_path)
+    assert main([package, "--curriculum", curriculum, "--scope", "SBIG02"]) == 1
+    assert json.loads(capsys.readouterr().out)["scope"] == ["asig:SBIG02"]
+    assert main([package, "--curriculum", curriculum, "--scope", "SBIG01"]) == 0

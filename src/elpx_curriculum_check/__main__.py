@@ -1,4 +1,4 @@
-"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json]"""
+"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json] [--scope SBIG01 ...]"""
 
 import argparse
 import json
@@ -19,11 +19,18 @@ def main(argv=None):
     parser.add_argument(
         "--curriculum", type=Path, help="local curriculo.json; by default the pinned release is downloaded and verified"
     )
+    parser.add_argument(
+        "--scope",
+        action="append",
+        default=[],
+        metavar="CODE",
+        help="subject and course the resource is meant for (SBIG01); repeat it for an interdisciplinary resource",
+    )
     args = parser.parse_args(argv)
 
     curriculum = load_curriculum(args.curriculum or fetch(load_manifest()["curriculum"], CACHE))
     try:
-        report = check(read_package(args.package), curriculum)
+        report = check(read_package(args.package), curriculum, args.scope)
     except ElpxError as error:
         _print({"error": {"code": error.code, "message": str(error)}})
         return 2

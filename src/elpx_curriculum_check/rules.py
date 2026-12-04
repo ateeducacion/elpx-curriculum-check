@@ -4,9 +4,12 @@ import json
 import unicodedata
 from html.parser import HTMLParser
 
-REPORT_VERSION = "0.2.0"
-RULESET_VERSION = "0.2.0"
-RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003")
+REPORT_VERSION = "0.3.0"
+RULESET_VERSION = "0.3.0"
+RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005")
+# Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
+SCOPE_RULES = ("CUR-002", "CUR-005")
+NO_SCOPE = "No se ha declarado el alcance (--scope): no se infiere de las declaraciones."
 DATASET = "ES-CN"
 CODE_FIELD = {"criterio": "codigoCriterio", "saber": "nombre"}
 PREFIX = {"criterio": "crit", "saber": "sb"}
@@ -46,23 +49,32 @@ def activity_kind(idevice_type):
     return "not_evaluable" if idevice_type in NOT_EVALUABLE else "uninterpreted"
 
 
-def check(package, curriculum):
+def check(package, curriculum, scope=()):
+    """scope: subject-course codes (SBIG01 or asig:SBIG01) the resource is meant for."""
+    scope = [code if code.startswith("asig:") else f"asig:{code}" for code in scope]
+    # Rules each lomloe iDevice answers; without a scope, CUR-002 is answered once for the resource.
+    rules = tuple(r for r in RULES if r != "CUR-005" and (scope or r != "CUR-002"))
     declarations, results = [], []
     activities = _activities(package)
     lomloe = [i for i in package.idevices if i.type == "lomloe"]
     for idevice in lomloe:
         location = _location(idevice)
-        declaration, found = _check_idevice(idevice, curriculum, activities)
+        declaration, found = _check_idevice(idevice, curriculum, activities, scope, rules)
         if declaration is not None:
             declarations.append({"location": location} | declaration)
         results += [r | {"location": location} for r in found]
     if not lomloe:
-        results = [_result(rule, "NOT_APPLICABLE", None, "El recurso no incluye el iDevice lomloe.") for rule in RULES]
+        results = [_result(rule, "NOT_APPLICABLE", None, "El recurso no incluye el iDevice lomloe.") for rule in rules]
+    if scope:
+        results += [_check_course(target, curriculum) for target in scope]
+    else:
+        results += [_result(rule, "NOT_APPLICABLE", None, NO_SCOPE) for rule in SCOPE_RULES]
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
         "package": {"sha256": package.sha256},
         "curriculum": {"version": curriculum.version, "sha256": curriculum.sha256},
+        "scope": scope,
         "declarations": declarations,
         "results": results,
         "limitations": LIMITATIONS,
@@ -119,7 +131,7 @@ def _check_activities(target, activities):
     )
 
 
-def _check_idevice(idevice, curriculum, activities):
+def _check_idevice(idevice, curriculum, activities, scope, rules):
     try:
         props = json.loads(idevice.json_properties or "")
     except ValueError:
@@ -134,7 +146,7 @@ def _check_idevice(idevice, curriculum, activities):
     dataset = props.get("lomloeDataset")
     if dataset != DATASET:
         message = f"No hay currículo fijado para el dataset {dataset!r}."
-        return {"dataset": dataset, "selections": []}, [_result(rule, "UNKNOWN", None, message) for rule in RULES]
+        return {"dataset": dataset, "selections": []}, [_result(rule, "UNKNOWN", None, message) for rule in rules]
 
     results, selections = [], []
     for n, selection in enumerate(props["lomloeSelections"]):
@@ -155,23 +167,30 @@ def _check_idevice(idevice, curriculum, activities):
         selections.append(
             {"type": kind, "code": code} | ({"partial": selection.get("partial") is True} if kind == "criterio" else {})
         )
-        results += _check_selection(kind, target, selection, curriculum)
+        results += _check_selection(kind, target, selection, curriculum, scope)
         if kind == "criterio":
             results.append(_check_activities(target, activities))
 
     if not selections and not results:
         results = [
-            _result(rule, "NOT_APPLICABLE", None, "La declaración está vacía.") for rule in RULES if rule != "DEC-002"
+            _result(rule, "NOT_APPLICABLE", None, "La declaración está vacía.") for rule in rules if rule != "DEC-002"
         ]
     results.append(_check_summary(props.get("lomloeSummaryHtml"), selections))
     return {"dataset": dataset, "selections": selections}, results
 
 
-def _check_selection(kind, target, selection, curriculum):
+def _check_selection(kind, target, selection, curriculum, scope):
     node = curriculum.nodes.get(target)
     if node is None:
         return [_result("CUR-001", "FAIL", target, "El código no existe en la versión fijada del currículo.")]
     results = [_result("CUR-001", "PASS", target, "El código existe en la versión fijada del currículo.")]
+    if scope:
+        owner = node.get("materia_curso")
+        if owner in scope:
+            results.append(_result("CUR-002", "PASS", target, f"Pertenece a {owner}, dentro del alcance."))
+        else:
+            message = f"Pertenece a {owner}, fuera del alcance {scope}. Si el recurso es interdisciplinar, declara también esa materia."
+            results.append(_result("CUR-002", "FAIL", target, message))
     if node.get("obsoleto"):
         replacement = node.get("sustituido_por")
         message = (
@@ -198,6 +217,18 @@ def _check_selection(kind, target, selection, curriculum):
                 )
             )
     return results
+
+
+def _check_course(target, curriculum):
+    """CUR-005: the declared subject is taught in the declared course (Anexo 5 of Decreto 30/2023)."""
+    if target in curriculum.nodes:
+        return _result("CUR-005", "PASS", target, "La materia se imparte en ese curso.")
+    notation = target.removeprefix("asig:")
+    subject, course = curriculum.nodes.get(f"materia:{notation[:-2]}"), f"curso:{notation[:1]}{notation[-2:]}"
+    if subject and course in curriculum.nodes:
+        message = f"{subject.get('prefLabel')} no se imparte en {course}; se imparte en {subject.get('cursos')}."
+        return _result("CUR-005", "FAIL", target, message)
+    return _result("CUR-005", "FAIL", target, "No es una materia y curso de la versión fijada del currículo.")
 
 
 def _check_summary(html, selections):

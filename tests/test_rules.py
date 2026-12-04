@@ -137,7 +137,11 @@ def test_a_current_criterion_passes_the_retirement_check():
 def test_a_dataset_without_a_pinned_curriculum_is_unknown():
     curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION})
     report = check(lomloe_package(declaring("X01CE1.1", dataset="ES-AN")), curriculum)
-    assert {r["status"] for r in report["results"]} == {"UNKNOWN"}
+    assert {r["status"] for r in report["results"] if r["location"]} == {"UNKNOWN"}
+    assert {(r["rule"], r["status"]) for r in report["results"] if not r["location"]} == {
+        ("CUR-002", "NOT_APPLICABLE"),
+        ("CUR-005", "NOT_APPLICABLE"),
+    }
 
 
 def test_json_properties_that_are_not_json_fail_the_format_rule():
@@ -201,3 +205,67 @@ def test_a_quiz_on_a_sibling_page_is_evidence_for_the_declaration(corpus, curric
     [result] = [r for r in report["results"] if r["rule"] == "EVD-003"]
     assert (result["status"], result["target"]) == ("PASS", "crit:SBIG01CE1.1")
     assert [(e["page_name"], e["type"]) for e in result["evidence"]] == [("Comprueba lo aprendido", "trueorfalse")]
+
+
+# CUR-002 and CUR-005: the scope is declared by the user (--scope), never inferred from the declarations.
+
+
+def results(report, rule):
+    return [(r["status"], r["target"]) for r in report["results"] if r["rule"] == rule]
+
+
+def test_without_a_scope_course_and_subject_rules_are_not_applicable(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "valid/lomloe-interdisciplinary.elpx"), curriculum)
+    assert report["scope"] == []
+    assert statuses(report, "CUR-002") == ["NOT_APPLICABLE"]
+    assert statuses(report, "CUR-005") == ["NOT_APPLICABLE"]
+
+
+def test_a_criterion_of_another_subject_is_outside_the_scope(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "valid/lomloe-interdisciplinary.elpx"), curriculum, scope=["SBIG01"])
+    assert report["scope"] == ["asig:SBIG01"]
+    assert fails(report) == {("CUR-002", "crit:SMAT01CE1.1")}
+    [message] = [r["message"] for r in report["results"] if r["rule"] == "CUR-002" and r["status"] == "FAIL"]
+    assert "asig:SMAT01" in message
+
+
+def test_an_interdisciplinary_resource_passes_when_it_declares_every_subject(corpus, curriculum):
+    root, _ = corpus
+    package = read_package(root / "valid/lomloe-interdisciplinary.elpx")
+    report = check(package, curriculum, scope=["asig:SBIG01", "SMAT01"])
+    assert fails(report) == set()
+    assert results(report, "CUR-002") == [("PASS", "crit:SBIG01CE1.1"), ("PASS", "crit:SMAT01CE1.1")]
+    assert results(report, "CUR-005") == [("PASS", "asig:SBIG01"), ("PASS", "asig:SMAT01")]
+
+
+def test_a_subject_is_not_taught_in_every_course(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "valid/lomloe-es-cn.elpx"), curriculum, scope=["SBIG02"])
+    [result] = [r for r in report["results"] if r["rule"] == "CUR-005"]
+    assert (result["status"], result["target"]) == ("FAIL", "asig:SBIG02")
+    assert "curso:S01" in result["message"] and "curso:S03" in result["message"]
+    assert results(report, "CUR-002") == [
+        ("FAIL", "crit:SBIG01CE1.1"),
+        ("FAIL", "sb:SBIG01SBI.1"),
+        ("FAIL", "sb:SBIG01SBI.2"),
+    ]
+
+
+def test_an_unknown_subject_fails_the_course_rule(curriculum):
+    report = check(lomloe_package(declaring("SBIG01CE1.1")), curriculum, scope=["XXXX01"])
+    assert results(report, "CUR-005") == [("FAIL", "asig:XXXX01")]
+
+
+def test_a_code_missing_from_the_curriculum_is_not_judged_against_the_scope(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "edge/lomloe-unknown-code.elpx"), curriculum, scope=["BLAM02"])
+    assert results(report, "CUR-002") == []
+
+
+def test_the_scope_is_checked_even_without_a_declaration(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "valid/seeded-small.elpx"), curriculum, scope=["SBIG01"])
+    assert results(report, "CUR-005") == [("PASS", "asig:SBIG01")]
+    assert statuses(report, "CUR-002") == ["NOT_APPLICABLE"]

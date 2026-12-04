@@ -49,12 +49,12 @@ Lean y Z3 son líneas de experimentación, no requisitos del validador básico. 
 Requiere Python 3.12 o posterior y [uv](https://docs.astral.sh/uv/). No tiene dependencias en ejecución.
 
 ```bash
-uv run elpx-curriculum-check recurso.elpx > informe.json
+uv run elpx-curriculum-check recurso.elpx --scope SBIG01 > informe.json
 ```
 
-La primera vez descarga el currículo fijado en [`sources.json`](sources.json) y comprueba su SHA-256; con `--curriculum curriculo.json` se usa una copia local. El código de salida es 0 si ninguna regla da FAIL, 1 si alguna lo da y 2 si el paquete no se puede leer.
+La primera vez descarga el currículo fijado en [`sources.json`](sources.json) y comprueba su SHA-256; con `--curriculum curriculo.json` se usa una copia local. `--scope` declara la materia y el curso a los que va dirigido el recurso, con el código del currículo (`SBIG01`: Biología y Geología de 1.º de ESO); se repite para un recurso interdisciplinar. Sin `--scope`, las reglas de materia y curso no se aplican: el alcance no se deduce de las declaraciones. El código de salida es 0 si ninguna regla da FAIL, 1 si alguna lo da y 2 si el paquete no se puede leer.
 
-Hoy se aplican cinco reglas a las declaraciones del iDevice `lomloe` (`DEC-003`, `CUR-001`, `CUR-004`, `DEC-001` y `DEC-002`) y una que busca actividades evaluables visibles para el alumnado (`EVD-003`) (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)). El resto de las reglas, el alcance (`--subject`) y la representación legible del informe siguen pendientes.
+Hoy se aplican cinco reglas a las declaraciones del iDevice `lomloe` (`DEC-003`, `CUR-001`, `CUR-004`, `DEC-001` y `DEC-002`), una que busca actividades evaluables visibles para el alumnado (`EVD-003`) y dos sobre el alcance declarado (`CUR-002` y `CUR-005`) (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)). El resto de las reglas, el JSON Schema y la representación legible del informe siguen pendientes.
 
 Pruebas, sobre el [corpus de pruebas ELPX](https://github.com/ateeducacion/elpx-test-corpus) en la versión fijada (se descarga y verifica igual que el currículo):
 
