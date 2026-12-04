@@ -1,0 +1,24 @@
+[project]
+name = "elpx-curriculum-check"
+version = "0.1.0"
+description = "Experimental curriculum alignment checks for eXeLearning ELPX packages"
+readme = "README.md"
+license = "GPL-3.0-only"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+elpx-curriculum-check = "elpx_curriculum_check.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

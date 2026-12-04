@@ -1,0 +1,12 @@
+{
+  "curriculum": {
+    "version": "1.1.5",
+    "url": "https://github.com/ateeducacion/curriculo_lomloe_canarias/releases/download/v1.1.5/curriculo.json",
+    "sha256": "7ee3b1330a3e3feb52b3ec02c3a169a60ba82f9372efb76358687c2a7176aa27"
+  },
+  "corpus": {
+    "version": "0.3.0",
+    "url": "https://github.com/ateeducacion/elpx-test-corpus/releases/download/v0.3.0/elpx-test-corpus-v0.3.0.zip",
+    "sha256": "1b8776170f3042ee773b86c47c95c63397dbac53f93418bf85093403fcc799c7"
+  }
+}

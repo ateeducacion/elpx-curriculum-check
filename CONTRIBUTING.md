@@ -10,4 +10,9 @@ El proyecto está en fase experimental. Antes de implementar una nueva regla, ab
 
 Las contribuciones originales se distribuyen bajo la licencia del proyecto (GPL-3.0-only). No incorporar material de terceros sin comprobar sus condiciones de uso.
 
-Todavía no hay instrucciones de instalación ni comandos de tests operativos; se añadirán con el primer prototipo.
+Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://docs.astral.sh/uv/); la primera vez descargan y verifican el currículo y el corpus fijados en `sources.json`):
+
+```bash
+uv run pytest
+uvx ruff check src tests && uvx ruff format --check src tests
+```
