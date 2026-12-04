@@ -12,7 +12,7 @@ El proyecto es independiente de eXeLearning y del repositorio del currículo. No
 
 ## Entradas y salidas
 
-- Un archivo ELPX de eXeLearning, analizado sin ejecutar su contenido.
+- Un archivo ELPX de eXeLearning, analizado sin ejecutar su contenido. Si incluye el iDevice `lomloe` (fundamentación curricular), sus selecciones se tratan como declaraciones del autor.
 - Una versión fijada del corpus [Currículo LOMLOE de Canarias](https://github.com/ateeducacion/curriculo_lomloe_canarias), con su versión y SHA-256.
 - El contexto curricular (etapa, materia, curso y objetivos de cobertura), declarado por el usuario o extraído cuando existan datos suficientes. No se presupone que todo REA deba cubrir todos los criterios de un curso.
 
@@ -60,6 +60,7 @@ El análisis básico deberá poder realizarse localmente, sin enviar contenidos 
 ## Documentación
 
 - [Arquitectura y contrato de validación](docs/arquitectura.md).
+- [Marco normativo y consecuencias para las reglas](docs/marco-normativo.md).
 - [Plan de trabajo y evaluación experimental](docs/plan.md).
 - [Cómo contribuir](CONTRIBUTING.md).
 - [Instrucciones para agentes de desarrollo](AGENTS.md).
@@ -68,6 +69,7 @@ El análisis básico deberá poder realizarse localmente, sin enviar contenidos 
 ## Referencias
 
 - [Formato ELPX de eXeLearning](https://exelearning.github.io/exelearning/elpx-format/).
+- [Corpus de pruebas ELPX](https://github.com/ateeducacion/elpx-test-corpus).
 - [Currículo LOMLOE de Canarias: modelo de datos](https://github.com/ateeducacion/curriculo_lomloe_canarias/blob/main/docs/modelo.md).
 - [Publicaciones del currículo](https://github.com/ateeducacion/curriculo_lomloe_canarias/releases).
 - [Debate de origen de la propuesta](https://github.com/ateeducacion/curriculo_lomloe_canarias/issues/29).

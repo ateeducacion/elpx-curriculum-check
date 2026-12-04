@@ -12,6 +12,17 @@ Propuesta inicial, no especificación implementada.
 6. **Experimentos formales:** Z3 para restricciones y búsqueda de contraejemplos; Lean para propiedades del modelo y del algoritmo formalizado. Documentar la distancia entre el modelo formal y el código que se ejecuta.
 7. **Informe:** producir resultados reproducibles y auditablemente vinculados a las evidencias y la versión curricular.
 
+## Declaraciones curriculares dentro del ELPX
+
+eXeLearning incluye el iDevice `lomloe` («Fundamentación curricular»), con el que el autor declara los criterios y saberes que trabaja un recurso. Es la fuente principal de **declaraciones del autor**; su ausencia no es un incumplimiento (UNKNOWN o NOT_APPLICABLE según el alcance).
+
+- Se guarda en el `jsonProperties` del iDevice dentro de `content.xml`: `lomloeDataset` (código ISO 3166-2, `ES-CN` para Canarias), `lomloeSelections`, `lomloeDescriptors` y `lomloeSummaryHtml`.
+- Cada selección es un saber (`nombre`, `bloque`, `subtitulo1`…`subtitulo3`) o un criterio (`codigoComp`, `codigoCriterio`, `descripcionCriterio`, `competenciasClave` y `partial`). El editor actual ya no guarda niveles de cobertura (`coverage`) ni notas: los elimina al abrir un proyecto antiguo. La única marca del autor es `partial` en los criterios.
+- La notación de ES-CN coincide con la del corpus: `codigoCriterio` → `crit:<código>`, `nombre` → `sb:<código>`, `codigoComp` → `ce:<código>`. La materia en un curso es la letra de etapa (`I`, `P`, `S`, `B`) + `codArea` + curso en dos cifras (`S` + `BIG` + `01` → `asig:SBIG01`).
+- Las selecciones **copian** textos y descriptores. Hay que tratarlos como una copia que puede haber quedado obsoleta, no como la fuente: los códigos se resuelven siempre contra la versión fijada del corpus.
+- `lomloeSummaryHtml` es una vista derivada. Si no coincide con `lomloeSelections`, mandan las selecciones y se informa de la discrepancia.
+- El dataset ES-CN de eXeLearning anterior a [exelearning#2875](https://github.com/exelearning/exelearning/pull/2875) tenía códigos de saber mal formados, textos truncados o copiados de otra materia y dos materias ausentes. Los recursos creados con esa versión llevan esos datos copiados: es un caso real de deriva, no una hipótesis.
+
 ## Reglas candidatas
 
 | Regla | Comprobación | Límite |
@@ -22,8 +33,16 @@ Propuesta inicial, no especificación implementada.
 | EVD-001 | Existencia y localización de evidencias asociadas. | Un enlace a una actividad no prueba suficiencia pedagógica. |
 | EVD-002 | Correspondencia semántica entre evidencia y criterio. | Inferencia revisable, no verificación formal del significado. |
 | PLAN-001 | Viabilidad de las restricciones temporales explícitas. | No inferir duraciones desconocidas como hechos. |
+| CUR-004 | Identificador retirado (`obsoleto`) con o sin `sustituido_por`. | Avisar y proponer el sustituto; no reescribir el recurso. |
+| CUR-005 | Materia impartida en el curso declarado (campo `cursos`, Anexo 5 del Decreto 30/2023). | Solo con materia y curso declarados o extraídos con certeza. |
+| DEC-001 | El texto y los descriptores copiados en una selección coinciden con los oficiales de la versión fijada. | Una diferencia indica deriva del dataset, no un error pedagógico. |
+| DEC-002 | `lomloeSummaryHtml` coincide con `lomloeSelections`. | Mandan las selecciones. |
+| DEC-003 | Selecciones bien formadas (tipo, código, materia). | Una selección ilegible es UNKNOWN, no FAIL de alineación. |
+| EVD-003 | Un criterio declarado tiene alguna actividad evaluable localizable. | Juegos cifrados, vídeos o iDevices no interpretados dan UNKNOWN. |
+| BC-001 | Los criterios declarados vienen acompañados de algún saber de su bloque competencial. | REVIEW; el decreto no lo exige a un REA. |
+| SA-001 | Rasgos orientativos del Anexo 4 (reto o proyecto, agrupamientos, producto, recursos auténticos). | Anexo no prescriptivo: nunca FAIL. |
 
-Los códigos son propuestas; se estabilizarán al definir el contrato.
+Los códigos son propuestas; se estabilizarán al definir el contrato. La justificación normativa de cada regla está en el [marco normativo](marco-normativo.md).
 
 ## Estados del informe
 
