@@ -14,5 +14,5 @@ Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://d
 
 ```bash
 uv run pytest
-uvx ruff check src tests && uvx ruff format --check src tests
+uv run ruff check src tests && uv run ruff format --check src tests
 ```
