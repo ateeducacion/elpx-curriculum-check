@@ -11,6 +11,7 @@ EXPECTED_FAILS = {
     "valid/lomloe-es-cn": set(),
     "valid/lomloe-interdisciplinary": set(),
     "valid/lomloe-teacher-only": set(),
+    "valid/lomloe-with-quiz": set(),
     "edge/lomloe-empty": set(),
     "edge/lomloe-unknown-code": {("CUR-001", "sb:BLAM02SBII.1.")},
     "edge/lomloe-stale-text": {("DEC-001", "crit:B6RO01CE3.3")},
@@ -192,3 +193,11 @@ def test_an_unknown_idevice_type_in_the_corpus_is_not_interpreted():
     assert activity_kind("future-widget") == "uninterpreted"
     assert activity_kind("trueorfalse") == "evaluable"
     assert activity_kind("lomloe") == "not_evaluable"
+
+
+def test_a_quiz_on_a_sibling_page_is_evidence_for_the_declaration(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "valid/lomloe-with-quiz.elpx"), curriculum)
+    [result] = [r for r in report["results"] if r["rule"] == "EVD-003"]
+    assert (result["status"], result["target"]) == ("PASS", "crit:SBIG01CE1.1")
+    assert [(e["page_name"], e["type"]) for e in result["evidence"]] == [("Comprueba lo aprendido", "trueorfalse")]

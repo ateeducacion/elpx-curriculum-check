@@ -20,7 +20,7 @@ El objetivo es una prueba de concepto local, reproducible y pequeña antes de in
 
 | Conjunto | Dónde | Qué prueba |
 | --- | --- | --- |
-| Casos de formato | [elpx-test-corpus](https://github.com/ateeducacion/elpx-test-corpus), v0.3.0 fijada en `sources.json` | El lector: paquetes válidos, defectuosos y en los límites, con resultados esperados. Los casos `lomloe` cubren las declaraciones del iDevice: válidas, interdisciplinares, visibles solo para el profesorado, con código inexistente, texto obsoleto, resumen discrepante, selecciones mal formadas y vacías, más pares que cambian la marca `partial` o eliminan un criterio. |
+| Casos de formato | [elpx-test-corpus](https://github.com/ateeducacion/elpx-test-corpus), v0.4.0 fijada en `sources.json` | El lector: paquetes válidos, defectuosos y en los límites, con resultados esperados. Los casos `lomloe` cubren las declaraciones del iDevice: válidas, interdisciplinares, visibles solo para el profesorado, junto a un cuestionario en otra página, con código inexistente, texto obsoleto, resumen discrepante, selecciones mal formadas y vacías, más pares que cambian la marca `partial` o eliminan un criterio. |
 | Conjunto de evaluación | Este repositorio | La alineación: cada recurso con etiquetas docentes (criterios trabajados, evidencia localizada, estado esperado por regla). Referencia los ELPX por SHA-256 y no copia material sin licencia compatible. |
 
 **Negativos por mutación.** Igual que los pares del corpus: partir de un recurso bien alineado y aplicar un único cambio conocido (criterio de otro curso, materia no impartida en el curso, actividad evaluable eliminada, texto copiado desactualizado, `pp_category` que contradice la declaración). Cada mutación sabe qué regla debe saltar y con qué estado.

@@ -60,7 +60,7 @@ El informe registrará versión del esquema de informe y del conjunto de reglas,
 
 Versión 0.2 del informe y del conjunto de reglas ([#2](https://github.com/ateeducacion/elpx-curriculum-check/issues/2), [#5](https://github.com/ateeducacion/elpx-curriculum-check/issues/5)):
 
-- **Fuentes.** [`sources.json`](../sources.json) fija la URL y el SHA-256 del currículo (v1.1.5) y del corpus de pruebas (v0.3.0). Si los bytes descargados no coinciden, no se usan.
+- **Fuentes.** [`sources.json`](../sources.json) fija la URL y el SHA-256 del currículo (v1.1.5) y del corpus de pruebas (v0.4.0). Si los bytes descargados no coinciden, no se usan.
 - **Lector** (`elpx.py`). Lee el ZIP en memoria, sin escribir nada en disco. Rechaza rutas fuera del paquete (`UNSAFE_PATH`), declaraciones de entidades XML (`XML_ENTITY`), más de 10 000 entradas o un `content.xml` de más de 64 MiB descomprimido (`PACKAGE_TOO_LARGE`). Abre paquetes envueltos en una carpeta y un único `.elpx` anidado, a un solo nivel. Los códigos de error coinciden con los del corpus. Marca cada iDevice como visible o no para el alumnado con la semántica del exportador de eXeLearning: una página oculta oculta sus subpáginas, salvo la primera, que siempre se ve; los bloques e iDevices con `visibility=false`, `teacherOnly=true` o `visibilityType=teacher` no se ven.
 - **Reglas** (`rules.py`), por cada iDevice `lomloe`:
   - `DEC-003`: FAIL si `jsonProperties` no es JSON o una selección no tiene tipo `criterio` o `saber` con su código.
@@ -72,7 +72,7 @@ Versión 0.2 del informe y del conjunto de reglas ([#2](https://github.com/ateed
 - **Estados especiales.** Sin iDevice `lomloe`, todas las reglas dan NOT_APPLICABLE. Con un dataset distinto de `ES-CN`, todas dan UNKNOWN. Una declaración vacía da NOT_APPLICABLE salvo en `DEC-002`.
 - **Informe.** Incluye `reportVersion`, `rulesetVersion`, el SHA-256 del paquete, la versión y el SHA-256 del currículo, las declaraciones normalizadas y los resultados (`rule`, `status`, `target`, `message`, `location` con página, bloque e iDevice, y `evidence`, con las localizaciones que apoyan el resultado), además de las limitaciones. Todavía no hay JSON Schema del informe.
 
-Cada caso `lomloe` del corpus tiene en los tests el conjunto exacto de FAIL que debe producir.
+Cada caso `lomloe` del corpus tiene en los tests el conjunto exacto de FAIL que debe producir. `valid/lomloe-with-quiz` (corpus v0.4.0) da PASS en `EVD-003` con el cuestionario de una página hermana como evidencia.
 
 ### Tipos de iDevice para `EVD-003`
 
