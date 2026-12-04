@@ -91,9 +91,12 @@ CRITERION = {
 }
 
 
-def lomloe_package(properties):
+def lomloe_package(properties, *others):
+    """A package with one lomloe iDevice and, after it, the (type, learner_visible) iDevices given."""
     raw = properties if isinstance(properties, str) else json.dumps(properties)
-    return Package(sha256="0" * 64, idevices=[Idevice("p", "Page", "b", "i", "lomloe", raw)])
+    idevices = [Idevice("p", "Page", "b", "i", "lomloe", raw, True)]
+    idevices += [Idevice("p", "Page", "b", f"i{n}", kind, None, shown) for n, (kind, shown) in enumerate(others)]
+    return Package(sha256="0" * 64, idevices=idevices)
 
 
 def declaring(code, dataset="ES-CN"):
@@ -148,3 +151,44 @@ def test_copied_descriptors_that_differ_from_the_official_ones_fail():
     [result] = [r for r in check(lomloe_package(properties), curriculum)["results"] if r["rule"] == "DEC-001"]
     assert result["status"] == "FAIL"
     assert "descriptores" in result["message"]
+
+
+def evd003(report):
+    return [
+        (r["status"], r["target"], [e["idevice_id"] for e in r["evidence"]])
+        for r in report["results"]
+        if r["rule"] == "EVD-003"
+    ]
+
+
+def test_a_visible_evaluable_activity_is_evidence_for_each_declared_criterion():
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION})
+    package = lomloe_package(declaring("X01CE1.1"), ("trueorfalse", True), ("quick-questions", False), ("text", True))
+    assert evd003(check(package, curriculum)) == [("PASS", "crit:X01CE1.1", ["i0"])]
+
+
+def test_without_evaluable_activities_a_person_reviews_the_texts():
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION})
+    package = lomloe_package(declaring("X01CE1.1"), ("text", True), ("trueorfalse", False))
+    assert evd003(check(package, curriculum)) == [("REVIEW", "crit:X01CE1.1", [])]
+
+
+def test_an_idevice_that_is_not_interpreted_makes_the_evidence_unknown():
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION})
+    package = lomloe_package(declaring("X01CE1.1"), ("text", True), ("future-widget", True))
+    [(status, _, _)] = evd003(check(package, curriculum))
+    assert status == "UNKNOWN"
+
+
+def test_the_corpus_declarations_beside_a_text_need_review(corpus, curriculum):
+    root, _ = corpus
+    report = check(read_package(root / "valid/lomloe-es-cn.elpx"), curriculum)
+    assert evd003(report) == [("REVIEW", "crit:SBIG01CE1.1", [])]
+
+
+def test_an_unknown_idevice_type_in_the_corpus_is_not_interpreted():
+    from elpx_curriculum_check.rules import activity_kind
+
+    assert activity_kind("future-widget") == "uninterpreted"
+    assert activity_kind("trueorfalse") == "evaluable"
+    assert activity_kind("lomloe") == "not_evaluable"

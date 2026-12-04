@@ -4,31 +4,55 @@ import json
 import unicodedata
 from html.parser import HTMLParser
 
-REPORT_VERSION = "0.1.0"
-RULESET_VERSION = "0.1.0"
-RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002")
+REPORT_VERSION = "0.2.0"
+RULESET_VERSION = "0.2.0"
+RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003")
 DATASET = "ES-CN"
 CODE_FIELD = {"criterio": "codigoCriterio", "saber": "nombre"}
 PREFIX = {"criterio": "crit", "saber": "sb"}
 SUMMARY_BADGES = {"lomloe-criterio-code-badge": "criterio", "lomloe-saber-link-badge": "saber"}
+# eXeLearning iDevice types by whether they produce an evaluable learner activity. Based on the category in each
+# iDevice's config.xml; a pedagogical decision, documented in docs/arquitectura.md. Any other type is uninterpreted.
+EVALUABLE = {
+    # Assessment and tracking (but progress-report)
+    *("adaptative-quiz", "checklist", "form", "guess", "interactive-video", "quick-questions"),
+    *("quick-questions-multiple-choice", "quick-questions-video", "rubric", "select-media-files", "trueorfalse"),
+    # Games
+    *("az-quiz-game", "challenge", "crossword", "discover", "hidden-image", "padlock", "puzzle", "trivial"),
+    "word-search",
+    # Interactive activities (but beforeafter and flipcards)
+    *("classify", "complete", "dragdrop", "identify", "relate", "scrambled-list", "sort"),
+    # Science
+    *("mathematicaloperations", "mathproblems"),
+}
+NOT_EVALUABLE = {
+    # Information and presentation (but casestudy)
+    *("digcompedu", "download-source-file", "example", "external-website", "file-attachment", "image-gallery"),
+    *("lomloe", "magnifier", "map", "markdown-text", "slide", "text", "three-d-viewer", "three-sixty-viewer"),
+    "udl-content",
+    # Viewers and simulations, a before/after slider and a progress report
+    *("3dmol", "periodic-table", "electrical-circuits", "beforeafter", "progress-report"),
+}
 LIMITATIONS = [
-    "Solo se comprueban las declaraciones del iDevice lomloe; no se analiza si las actividades trabajan los criterios.",
+    "Se comprueban las declaraciones y si hay actividades evaluables visibles, no qué actividad trabaja cada criterio.",
     "DEC-001 compara el texto y los descriptores de los criterios; el texto copiado de los saberes no se compara.",
     "Solo hay currículo fijado para el dataset ES-CN.",
 ]
 
 
+def activity_kind(idevice_type):
+    if idevice_type in EVALUABLE:
+        return "evaluable"
+    return "not_evaluable" if idevice_type in NOT_EVALUABLE else "uninterpreted"
+
+
 def check(package, curriculum):
     declarations, results = [], []
+    activities = _activities(package)
     lomloe = [i for i in package.idevices if i.type == "lomloe"]
     for idevice in lomloe:
-        location = {
-            "page_id": idevice.page_id,
-            "page_name": idevice.page_name,
-            "block_id": idevice.block_id,
-            "idevice_id": idevice.idevice_id,
-        }
-        declaration, found = _check_idevice(idevice, curriculum)
+        location = _location(idevice)
+        declaration, found = _check_idevice(idevice, curriculum, activities)
         if declaration is not None:
             declarations.append({"location": location} | declaration)
         results += [r | {"location": location} for r in found]
@@ -45,11 +69,57 @@ def check(package, curriculum):
     }
 
 
-def _result(rule, status, target, message):
-    return {"rule": rule, "status": status, "target": target, "message": message, "location": None}
+def _location(idevice):
+    return {
+        "page_id": idevice.page_id,
+        "page_name": idevice.page_name,
+        "block_id": idevice.block_id,
+        "idevice_id": idevice.idevice_id,
+    }
 
 
-def _check_idevice(idevice, curriculum):
+def _result(rule, status, target, message, evidence=()):
+    return {
+        "rule": rule,
+        "status": status,
+        "target": target,
+        "message": message,
+        "location": None,
+        "evidence": list(evidence),
+    }
+
+
+def _activities(package):
+    """Learner-visible iDevices of the whole resource, grouped by activity_kind."""
+    groups = {"evaluable": [], "not_evaluable": [], "uninterpreted": []}
+    for idevice in package.idevices:
+        if idevice.learner_visible:
+            groups[activity_kind(idevice.type)].append(_location(idevice) | {"type": idevice.type})
+    return groups
+
+
+def _check_activities(target, activities):
+    """EVD-003: some evaluable activity learners can see. Absence is never a FAIL."""
+    if activities["evaluable"]:
+        return _result(
+            "EVD-003",
+            "PASS",
+            target,
+            "El recurso tiene actividades evaluables visibles; no se comprueba cuál trabaja este criterio.",
+            activities["evaluable"],
+        )
+    if activities["uninterpreted"]:
+        kinds = sorted({a["type"] for a in activities["uninterpreted"]})
+        return _result("EVD-003", "UNKNOWN", target, f"No se interpretan los iDevices de tipo {kinds}.")
+    return _result(
+        "EVD-003",
+        "REVIEW",
+        target,
+        "No hay actividades evaluables visibles; puede haber tareas dentro de los textos.",
+    )
+
+
+def _check_idevice(idevice, curriculum, activities):
     try:
         props = json.loads(idevice.json_properties or "")
     except ValueError:
@@ -86,6 +156,8 @@ def _check_idevice(idevice, curriculum):
             {"type": kind, "code": code} | ({"partial": selection.get("partial") is True} if kind == "criterio" else {})
         )
         results += _check_selection(kind, target, selection, curriculum)
+        if kind == "criterio":
+            results.append(_check_activities(target, activities))
 
     if not selections and not results:
         results = [
