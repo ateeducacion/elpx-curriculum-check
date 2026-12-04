@@ -1,0 +1,40 @@
+"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json]"""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from .curriculum import load_curriculum
+from .elpx import ElpxError, read_package
+from .rules import check
+from .sources import fetch, load_manifest
+
+CACHE = Path(".cache/sources")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="elpx-curriculum-check", description=__doc__)
+    parser.add_argument("package", type=Path, help="ELPX package to check")
+    parser.add_argument(
+        "--curriculum", type=Path, help="local curriculo.json; by default the pinned release is downloaded and verified"
+    )
+    args = parser.parse_args(argv)
+
+    curriculum = load_curriculum(args.curriculum or fetch(load_manifest()["curriculum"], CACHE))
+    try:
+        report = check(read_package(args.package), curriculum)
+    except ElpxError as error:
+        _print({"error": {"code": error.code, "message": str(error)}})
+        return 2
+    _print(report)
+    return 1 if any(r["status"] == "FAIL" for r in report["results"]) else 0
+
+
+def _print(data):
+    json.dump(data, sys.stdout, ensure_ascii=False, indent=2)
+    sys.stdout.write("\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

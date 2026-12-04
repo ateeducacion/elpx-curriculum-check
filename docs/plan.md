@@ -5,7 +5,7 @@ El objetivo es una prueba de concepto local, reproducible y pequeña antes de in
 ## Fases
 
 - [ ] **Fase 1: fuentes y corpus de evaluación.** Fijar versiones ELPX y currículo; conseguir muestras sintéticas o autorizadas de REA y SA con casos positivos, negativos y ambiguos. Definir el protocolo de revisión docente.
-- [ ] **Fase 2: extracción segura.** Implementar lector ELPX y adaptador curricular, con CLI mínima en Python, fixtures y tests de seguridad. Registrar formatos y elementos no soportados.
+- [ ] **Fase 2: extracción segura.** Implementar lector ELPX y adaptador curricular, con CLI mínima en Python, fixtures y tests de seguridad. Registrar formatos y elementos no soportados. *Primera versión hecha ([#2](https://github.com/ateeducacion/elpx-curriculum-check/issues/2)): lector seguro, adaptador del currículo fijado y cinco reglas sobre las declaraciones `lomloe`. Falta extraer texto y actividades, necesarios para `EVD-*`.*
 - [ ] **Fase 3: validación determinista.** Definir esquemas JSON y reglas, alcance de cobertura explícito e informe con evidencias. Configurar CI con pruebas y sin credenciales.
 - [ ] **Fase 4: análisis semántico.** Añadir adaptador opcional para LLM, con citas localizables, abstención y revisión humana; permitir ejecución local o simulada en tests.
 - [ ] **Fase 5: Z3.** Probar restricciones de cobertura y planificación cuando existan alternativas o decisiones desconocidas. Comparar con algoritmos sencillos.
@@ -20,10 +20,12 @@ El objetivo es una prueba de concepto local, reproducible y pequeña antes de in
 
 | Conjunto | Dónde | Qué prueba |
 | --- | --- | --- |
-| Casos de formato | [elpx-test-corpus](https://github.com/ateeducacion/elpx-test-corpus), versión fijada | El lector: paquetes válidos, defectuosos y en los límites, con resultados esperados. Los casos `lomloe` (en revisión en [elpx-test-corpus#1](https://github.com/ateeducacion/elpx-test-corpus/pull/1)) cubren las declaraciones del iDevice: válidas, interdisciplinares, visibles solo para el profesorado, con código inexistente, texto obsoleto, resumen discrepante, selecciones mal formadas y vacías, más pares que cambian la marca `partial` o eliminan un criterio. |
+| Casos de formato | [elpx-test-corpus](https://github.com/ateeducacion/elpx-test-corpus), v0.3.0 fijada en `sources.json` | El lector: paquetes válidos, defectuosos y en los límites, con resultados esperados. Los casos `lomloe` cubren las declaraciones del iDevice: válidas, interdisciplinares, visibles solo para el profesorado, con código inexistente, texto obsoleto, resumen discrepante, selecciones mal formadas y vacías, más pares que cambian la marca `partial` o eliminan un criterio. |
 | Conjunto de evaluación | Este repositorio | La alineación: cada recurso con etiquetas docentes (criterios trabajados, evidencia localizada, estado esperado por regla). Referencia los ELPX por SHA-256 y no copia material sin licencia compatible. |
 
 **Negativos por mutación.** Igual que los pares del corpus: partir de un recurso bien alineado y aplicar un único cambio conocido (criterio de otro curso, materia no impartida en el curso, actividad evaluable eliminada, texto copiado desactualizado, `pp_category` que contradice la declaración). Cada mutación sabe qué regla debe saltar y con qué estado.
+
+El conjunto de evaluación se sigue en [#3](https://github.com/ateeducacion/elpx-curriculum-check/issues/3).
 
 **Recursos reales.** Las situaciones de aprendizaje publicadas por la Consejería incluyen su fundamentación curricular y serían una buena referencia. Antes de incorporar ninguna hay que comprobar su licencia; si no permite redistribuir, solo se guarda el hash y las etiquetas.
 
