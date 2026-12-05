@@ -12,7 +12,7 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import unquote_to_bytes
 
-from .rules import effective_type
+from .rules import effective_type, template_guidance
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
 END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
@@ -329,7 +329,7 @@ def _element(selection, nodes, resource=None):
 def _content(package, max_chars, include):
     pages, order = {}, []
     for idevice in package.idevices:
-        if not include(idevice) or idevice.type == "lomloe":
+        if not include(idevice) or idevice.type == "lomloe" or template_guidance(idevice):
             continue
         if idevice.page_name not in pages:
             pages[idevice.page_name] = []
