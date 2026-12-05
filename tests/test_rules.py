@@ -553,3 +553,46 @@ def test_oa_rules_do_not_apply_to_an_sa_or_an_unknown_type():
     assert statuses(sa, "EVD-003") == ["PASS"]
     unknown = check(Package("0" * 64, []), two_subjects())
     assert oa_results(unknown) == {}
+
+
+# The official template's guidance boxes, left in by the author (#45 review).
+
+
+def test_the_template_example_does_not_pass_the_justification():
+    example = (
+        "<p>Ejemplo de redacción (pulsa la papelera cuando lo hayas leído): En este REA se aprenderá a reconocer "
+        "volcanes a través de mapas con la finalidad de comprender el relieve.</p>"
+    )
+    package = full_oa("X01CE1.1", justification="<p>Escribir aquí la justificación del REA.</p>")
+    box = Idevice("p0", "Justificación", "b0", "x", "text", None, True, example)
+    package = Package(package.sha256, [*package.idevices, box], package.properties, package.pages)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-005") == ["REVIEW"]
+
+
+def test_a_negated_grade_or_the_template_advice_is_not_a_grade():
+    for text in ("<p>No es una prueba ni recoge calificación.</p>", "<p>Actividad sin calificación.</p>"):
+        report = check(full_oa("X01CE1.1", texts=(text,)), two_subjects(), resource_type="oa")
+        assert statuses(report, "OA-003") == ["PASS"], text
+    package = full_oa("X01CE1.1")
+    advice = Idevice(
+        "p3",
+        "Volcanes",
+        "b9",
+        "r",
+        "text",
+        None,
+        True,
+        "<p>Calificación sobre 10.</p>",
+        "Recomendaciones para el profesorado",
+    )
+    package = Package(package.sha256, [*package.idevices, advice], package.properties, package.pages)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["PASS"]
+
+
+def test_the_template_evaluation_page_does_not_make_an_oa_include_assessment():
+    package = full_oa("X01CE1.1", texts=("<p>Nota mínima: 5.</p>",))
+    pages = [*package.pages, Page("p9", "Evaluación", "", 9, True)]
+    hint = "<p>Si la propuesta del REA lo requiere, indica los instrumentos (borrar antes de publicar).</p>"
+    box = Idevice("p9", "Evaluación", "b", "e", "text", None, True, hint)
+    package = Package(package.sha256, [*package.idevices, box], package.properties, pages)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["REVIEW"]

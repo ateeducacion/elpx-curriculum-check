@@ -215,6 +215,8 @@ def _effective_type(kind):
 
 # Grades or pass marks shown to learners; matched on lowercase text without accents.
 GRADES = re.compile(r"\bsobre (10|diez|100)\b|\bnota minima\b|\bpuntuacion minima\b|\bcalificacion")
+# «sin calificación», «ni recoge calificación»: what is recommended in an OA, not a grade.
+NO_GRADE = re.compile(r"\b(?:sin|no|ni)\b(?:\s+\w+){0,2}\s+calificacion\w*")
 JUSTIFICATION_PARTS = {
     "qué se aprenderá": re.compile(r"\baprender"),
     "a través de qué": re.compile(r"\ba traves de\b|\bmediante\b"),
@@ -225,7 +227,7 @@ JUSTIFICATION_PARTS = {
 def _check_oa(package, curriculum, declarations, kind, activities):
     """OA-001 to OA-005: orientations for a learning object. Never a FAIL."""
     found = _sections(package)
-    visible = [i for i in package.idevices if i.learner_visible]
+    visible = [i for i in package.idevices if i.learner_visible and not template_guidance(i)]
     return [
         _check_oa_scope(*_criteria(declarations, curriculum)),
         _check_oa_activities(activities),
@@ -258,7 +260,9 @@ def _check_oa_grades(visible, includes_evaluation):
     if includes_evaluation:
         message = "El OA incluye evaluación: la revisarán las reglas SA-003 a SA-007 cuando existan."
         return _result("OA-003", "NOT_APPLICABLE", None, message)
-    graded = [_location(i) | {"type": i.type} for i in visible if GRADES.search(_fold(_plain(i.html_view)))]
+    graded = [
+        _location(i) | {"type": i.type} for i in visible if GRADES.search(NO_GRADE.sub("", _fold(_plain(i.html_view))))
+    ]
     if graded:
         message = "Hay notas o puntuaciones, pero no un apartado de evaluación."
         return _result("OA-003", "REVIEW", None, message, graded)
