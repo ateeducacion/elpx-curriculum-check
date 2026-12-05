@@ -339,6 +339,15 @@ main {
   font-size: 0.92rem;
 }
 
+.kind-glossary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.6rem;
+  font-weight: 700;
+}
+
 .kind-evaluation {
   margin-left: 1.6rem;
 }

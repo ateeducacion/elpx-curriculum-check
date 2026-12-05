@@ -38,7 +38,7 @@ def render(report):
     by_status = {status: [r for r in report["results"] if r["status"] == status] for status in SECTIONS}
     lines += [f"| {title} | {len(by_status[status])} |" for status, title in SECTIONS.items()]
     lines += _where(report["results"])
-    lines += _assessment(report.get("assessment", []))
+    lines += _assessment(report.get("assessment", []), report.get("glossary") == "general")
     for status, title in SECTIONS.items():
         if by_status[status]:
             lines += ["", f"## {title}", ""] + [_result(r) for r in by_status[status]]
@@ -74,7 +74,14 @@ def _where(results):
     ]
 
 
-def _assessment(rows):
+COLUMNS = {
+    False: "| Criterio | Instrumento | Dónde se realiza | Técnica | Herramienta |",
+    True: "| Criterio | Lo que produce el alumnado | Dónde se realiza | Cómo se recoge la información "
+    "| Con qué se valora |",
+}
+
+
+def _assessment(rows, general=False):
     """One row per criterion: declared instrument, where it is done, technique and tool."""
     if not rows:
         return []
@@ -83,7 +90,7 @@ def _assessment(rows):
         "",
         "## Evaluación",
         "",
-        "| Criterio | Instrumento | Dónde se realiza | Técnica | Herramienta |",
+        COLUMNS[general],
         "| --- | --- | --- | --- | --- |",
     ] + ["| " + " | ".join(_text(row[f]) if row[f] else "no consta" for f in fields) + " |" for row in rows]
 

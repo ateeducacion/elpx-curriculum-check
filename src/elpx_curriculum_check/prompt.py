@@ -171,6 +171,22 @@ Como mucho tres mejoras concretas para que el recurso trabaje mejor los criterio
 ### Límites
 Lo que no has podido comprobar (enlaces que no abriste, texto recortado, actividades que no se ven)."""
 
+# The general vocabulary: outside Canarias a rubric is often called an instrument, so each element is named by its
+# function, and the Canarian assessment norms are left out.
+RULES_ASSESSMENT_GENERAL = """\
+11. Distingue lo que produce el alumnado (productos o evidencias), el procedimiento con el que el profesorado \
+recoge la información (técnicas) y el soporte con el que valora el logro (rúbricas, listas de cotejo, escalas). \
+Usa la terminología del marco autonómico que se indique y, si no se indica, nombra cada elemento por su función.
+12. Toma lo que produce el alumnado de lo que declaran la guía o el texto, esté dentro o fuera del recurso; no lo \
+deduzcas de las actividades. Si no consta, escribe «no consta»."""
+ANSWER_ASSESSMENT_GENERAL = """\
+### Evaluación
+Una tabla por criterio: Criterio | Lo que produce el alumnado | Dónde se realiza (en qué página del recurso o \
+fuera) | Cómo recoge la información el profesorado | Con qué valora el logro. Lo que no conste, «no consta»."""
+NO_REGIONAL_NORMS = """\
+Falta la normativa autonómica de evaluación de la comunidad del recurso: no se incluye la de Canarias porque se ha \
+elegido otro marco. Si la conoces, cítala; si no, dilo."""
+
 ANSWER_HEAD = """\
 Responde con estos apartados:
 ### Resumen
@@ -208,14 +224,16 @@ def build(package, report, curriculum, max_chars=MAX_CHARS):
         r["rule"] == "SA-003" and r["status"] != "NOT_APPLICABLE" for r in report.get("results", [])
     )
     rules = [RULES_COMMON, {"oa": RULES_OA, "sa": RULES_SA}.get(resource, "")]
-    rules += [RULES_ASSESSMENT] if assessed else []
+    general = report.get("glossary") == "general"
+    rules += [RULES_ASSESSMENT_GENERAL if general else RULES_ASSESSMENT] if assessed else []
     rules = "\n".join(r for r in rules if r)
     selections = [s for d in report.get("declarations", []) for s in d["selections"] if s.get("code")]
     header = f"## Currículo (LOMLOE de Canarias, versión {curriculum.version})"
     if any(s["type"] == "criterio" for s in selections):
         task = {"oa": TASK_OA, "sa": TASK_SA}.get(resource, TASK)
         parts = [f"{ROLE} {task}", rules, header, *(_element(s, nodes, resource) for s in selections)]
-        answer = "\n".join([ANSWER_HEAD, *([ANSWER_ASSESSMENT] if assessed else []), ANSWER_TAIL])
+        table = ANSWER_ASSESSMENT_GENERAL if general else ANSWER_ASSESSMENT
+        answer = "\n".join([ANSWER_HEAD, *([table] if assessed else []), ANSWER_TAIL])
     else:
         selections = _scope_criteria(report.get("scope", []), nodes)
         if not selections:
@@ -223,7 +241,7 @@ def build(package, report, curriculum, max_chars=MAX_CHARS):
         task = DISCOVER_TASK + (f" {DISCOVER_OA}" if resource == "oa" else "")
         parts = [f"{ROLE} {task}", rules, header, *_subjects(selections, nodes)]
         answer = DISCOVER_ANSWER
-    parts.append(_norms(selections, nodes))
+    parts.append(_norms(selections, nodes, general))
     parts.append(CORPORA)
     content, cut = _content(package, max_chars, lambda i: i.learner_visible)
     guide, guide_cut = _content(package, max_chars // 4, lambda i: i.teacher_only)
@@ -277,17 +295,19 @@ def _subjects(selections, nodes):
     return parts
 
 
-def _norms(selections, nodes):
+def _norms(selections, nodes, general=False):
     stages = []
     for selection in selections:
         stage = nodes.get(f"{PREFIX.get(selection['type'])}:{selection['code']}", {}).get("etapa")
         if stage in STAGE_NORMS and stage not in stages:
             stages.append(stage)
-    norms = [LOE] + [n for stage in stages for n in STAGE_NORMS[stage]] + [EVALUATION]
+    norms = [LOE] + [n for stage in stages for n in STAGE_NORMS[stage]] + ([] if general else [EVALUATION])
     lines = ["## Normativa aplicable"]
     for title, official, mirror in dict.fromkeys(norms):
         extra = f" (texto en Markdown: {mirror})" if mirror else ""
         lines.append(f"- {title}. Fuente oficial: {official}{extra}")
+    if general:
+        lines.append(NO_REGIONAL_NORMS)
     return "\n".join(lines)
 
 

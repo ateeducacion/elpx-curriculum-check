@@ -145,7 +145,7 @@ def test_a_dataset_without_a_pinned_curriculum_is_unknown():
         ("CUR-002", "NOT_APPLICABLE"),
         ("CUR-005", "NOT_APPLICABLE"),
         ("TIP-001", "UNKNOWN"),
-        ("TERM-001", "PASS"),
+        ("TERM-001", "NOT_APPLICABLE"),
     }
 
 
@@ -846,3 +846,23 @@ def test_every_template_box_marked_to_delete_is_guidance():
     """The official template's «Ejemplo de Primaria (borrar)» and similar headings (#47 review)."""
     for text in ("Ejemplo de Educación Infantil (borrar)", "Ejemplo de Primaria (borrar)", "Ejemplo de ESO (borrar)"):
         assert template_guidance(Idevice("p", "Fundamentación curricular", "b", "t", "text", None, False, text)), text
+
+
+# The assessment vocabulary: Canarias or a general one, #38.
+
+
+def test_the_canarian_vocabulary_is_the_default_with_the_canarian_curriculum():
+    assert check(sa_package(), two_subjects(), resource_type="sa")["glossary"] == "canarias"
+    assert check(Package("0" * 64, []), two_subjects())["glossary"] == "canarias"
+    other = lomloe_package(declaring("X01CE1.1", dataset="ES-AN"))
+    assert check(other, two_subjects())["glossary"] == "general"
+
+
+def test_with_the_general_vocabulary_no_message_labels_instruments_or_tools():
+    package = sa_package("<p>Instrumento de evaluación: rúbrica del criterio.</p>", rubric=True)
+    report = check(package, two_subjects(), resource_type="sa", glossary="general")
+    assert report["glossary"] == "general"
+    assert statuses(report, "TERM-001") == ["NOT_APPLICABLE"]
+    messages = " ".join(r["message"] for r in report["results"] if r["rule"] != "TERM-001").lower()
+    assert "herramienta" not in messages
+    assert "instrumento" not in messages
