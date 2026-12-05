@@ -347,9 +347,16 @@ def _check_selection(kind, target, selection, curriculum, scope):
         results.append(_result("CUR-004", "PASS", target, "Elemento vigente."))
     if kind == "criterio":
         same_text = _norm(selection.get("descripcionCriterio")) == _norm(node.get("definition"))
-        same_descriptors = set(selection.get("competenciasClave") or []) == set(node.get("descriptores") or [])
+        copied = set(selection.get("competenciasClave") or [])
+        same_descriptors = copied == set(node.get("descriptores") or [])
         if same_text and same_descriptors:
             results.append(_result("DEC-001", "PASS", target, "Texto y descriptores coinciden con los oficiales."))
+        elif same_text and copied and copied <= KEY_COMPETENCES:
+            message = (
+                "La copia guarda las competencias clave en lugar de los descriptores operativos: "
+                "vuelve a marcar el criterio. Es deriva del dataset, no error pedagógico."
+            )
+            results.append(_result("DEC-001", "FAIL", target, message))
         else:
             differs = " y ".join(
                 w for w, same in (("el texto", same_text), ("los descriptores", same_descriptors)) if not same
@@ -363,6 +370,10 @@ def _check_selection(kind, target, selection, curriculum, scope):
                 )
             )
     return results
+
+
+# The eight key competences (Real Decreto 217/2022, anexo I); descriptors add a number (CCL1, STEM2…).
+KEY_COMPETENCES = {"CCL", "CP", "STEM", "CD", "CPSAA", "CC", "CE", "CCEC"}
 
 
 def _check_course(target, curriculum):

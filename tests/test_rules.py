@@ -162,6 +162,18 @@ def test_copied_descriptors_that_differ_from_the_official_ones_fail():
     assert "descriptores" in result["message"]
 
 
+def test_a_copy_with_only_key_competences_says_so():
+    """eXeLearning once saved the key competences (CCL, STEM…) instead of the descriptors (#29)."""
+    descriptors = ["CCL1", "STEM1", "STEM2", "CD3", "CPSAA3", "CE1", "CCEC4"]
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION | {"descriptores": descriptors}})
+    properties = declaring("X01CE1.1")
+    properties["lomloeSelections"][0]["competenciasClave"] = ["CCL", "STEM", "CD", "CPSAA", "CE", "CCEC"]
+    [result] = [r for r in check(lomloe_package(properties), curriculum)["results"] if r["rule"] == "DEC-001"]
+    assert result["status"] == "FAIL"
+    assert "competencias clave en lugar de los descriptores operativos" in result["message"]
+    assert "vuelve a marcar el criterio" in result["message"]
+
+
 def evd003(report):
     return [
         (r["status"], r["target"], [e["idevice_id"] for e in r["evidence"]])
