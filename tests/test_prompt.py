@@ -382,3 +382,16 @@ def test_template_guidance_does_not_reach_the_prompt(curriculum):
     assert "Explica qué es un volcán" in text
     assert "Ejemplo de redacción" not in text
     assert "Usa la diana" not in text
+
+
+def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
+    text = typed(curriculum, "sa", glossary="general")
+    rules = asked(text)
+    assert "herramienta" not in rules
+    assert "nombra cada elemento por su función" in rules
+    assert "la autoevaluación y la coevaluación no son evidencias para calificar" in rules
+    assert "Orden de 31 de mayo de 2023" not in text
+    assert "normativa autonómica de evaluación" in text
+    canarian = typed(curriculum, "sa")
+    assert "Orden de 31 de mayo de 2023" in canarian
+    assert "herramienta" in asked(canarian)

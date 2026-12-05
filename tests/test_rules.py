@@ -145,7 +145,7 @@ def test_a_dataset_without_a_pinned_curriculum_is_unknown():
         ("CUR-002", "NOT_APPLICABLE"),
         ("CUR-005", "NOT_APPLICABLE"),
         ("TIP-001", "UNKNOWN"),
-        ("TERM-001", "PASS"),
+        ("TERM-001", "NOT_APPLICABLE"),
     }
 
 
@@ -828,3 +828,30 @@ def test_everyday_words_are_not_a_context_a_challenge_or_a_product():
     text = "<p>Calcula el producto de dos números y resuelve el problema según el contexto.</p>"
     rules = sa(check(sa_package(text), two_subjects(), resource_type="sa"))
     assert (rules["SA-001"]["status"], rules["SA-002"]["status"]) == ("REVIEW", "REVIEW")
+
+
+# The assessment vocabulary: Canarias or a general one, #38.
+
+
+def test_the_canarian_vocabulary_is_the_default_with_the_canarian_curriculum():
+    assert check(sa_package(), two_subjects(), resource_type="sa")["glossary"] == "canarias"
+    assert check(Package("0" * 64, []), two_subjects())["glossary"] == "canarias"
+    other = lomloe_package(declaring("X01CE1.1", dataset="ES-AN"))
+    assert check(other, two_subjects())["glossary"] == "general"
+
+
+def test_with_the_general_vocabulary_no_message_labels_instruments_or_tools():
+    package = sa_package("<p>Instrumento de evaluación: rúbrica del criterio.</p>", rubric=True)
+    report = check(package, two_subjects(), resource_type="sa", glossary="general")
+    assert report["glossary"] == "general"
+    assert statuses(report, "TERM-001") == ["NOT_APPLICABLE"]
+    messages = " ".join(r["message"] for r in report["results"] if r["rule"] != "TERM-001").lower()
+    assert "herramienta" not in messages
+    assert "instrumento" not in messages
+
+
+def test_a_declaration_without_dataset_keeps_the_canarian_vocabulary():
+    """A missing lomloeDataset is not another curriculum (code review)."""
+    properties = declaring("X01CE1.1")
+    del properties["lomloeDataset"]
+    assert check(lomloe_package(properties), two_subjects())["glossary"] == "canarias"
