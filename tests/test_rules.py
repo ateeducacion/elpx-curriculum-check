@@ -78,7 +78,9 @@ def test_report_pins_the_package_and_the_curriculum(corpus, curriculum):
     assert report["curriculum"] == {"version": "1.1.5", "sha256": curriculum.sha256}
     assert report["curriculum"]["sha256"] == "7ee3b1330a3e3feb52b3ec02c3a169a60ba82f9372efb76358687c2a7176aa27"
     location = report["results"][0]["location"]
-    assert location["idevice_id"] and location["page_id"] and location["block_id"]
+    assert location["idevice_id"]
+    assert location["page_id"]
+    assert location["block_id"]
 
 
 # Synthetic inputs for what the corpus does not cover.
@@ -245,7 +247,8 @@ def test_a_subject_is_not_taught_in_every_course(corpus, curriculum):
     report = check(read_package(root / "valid/lomloe-es-cn.elpx"), curriculum, scope=["SBIG02"])
     [result] = [r for r in report["results"] if r["rule"] == "CUR-005"]
     assert (result["status"], result["target"]) == ("FAIL", "asig:SBIG02")
-    assert "curso:S01" in result["message"] and "curso:S03" in result["message"]
+    assert "curso:S01" in result["message"]
+    assert "curso:S03" in result["message"]
     assert results(report, "CUR-002") == [
         ("FAIL", "crit:SBIG01CE1.1"),
         ("FAIL", "sb:SBIG01SBI.1"),

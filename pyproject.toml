@@ -14,6 +14,7 @@ elpx-curriculum-check = "elpx_curriculum_check.__main__:main"
 dev = [
     "jsonschema>=4.23",
     "pytest>=8",
+    "pytest-cov>=7",
     "ruff>=0.17.6",
 ]
 
@@ -26,3 +27,15 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify, pytest style, comprehensions, returns and ruff's own.
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "PT", "C4", "PIE", "RET", "RUF"]
+
+[tool.coverage.run]
+source = ["elpx_curriculum_check"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true

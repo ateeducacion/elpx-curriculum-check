@@ -1,4 +1,6 @@
-"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json] [--scope SBIG01 ...] [--format markdown]"""
+"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json] [--scope SBIG01 ...]
+[--format markdown]
+"""
 
 import argparse
 import json
