@@ -1,0 +1,371 @@
+[
+  {
+    "id": "mut/criterio-de-otro-curso",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "El criterio declarado es de 3.º ESO (SBIG03CE1.1) en un recurso de 1.º; texto, descriptores y resumen son coherentes con el nuevo criterio.",
+      "set": [
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "codigoCriterio"
+          ],
+          "value": "SBIG03CE1.1"
+        },
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "descripcionCriterio"
+          ],
+          "value": "Analizar conceptos y procesos biológicos y geológicos interpretando información en diferentes formatos con el fin de extraer conclusiones propias y fundamentadas."
+        },
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "competenciasClave"
+          ],
+          "value": [
+            "CCL1",
+            "CCL2",
+            "STEM4",
+            "CD2"
+          ]
+        }
+      ],
+      "replace": [
+        {
+          "field": "lomloeSummaryHtml",
+          "old": "SBIG01CE1.1",
+          "new": "SBIG03CE1.1"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "CUR-002",
+        "target": "crit:SBIG03CE1.1",
+        "status": "FAIL"
+      }
+    ]
+  },
+  {
+    "id": "mut/materia-no-impartida",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "scope": [
+      "SBIG02"
+    ],
+    "mutation": {
+      "description": "El alcance declara Biología y Geología de 2.º ESO, curso en que no se imparte (Anexo 5 del Decreto 30/2023)."
+    },
+    "expected": [
+      {
+        "rule": "CUR-005",
+        "target": "asig:SBIG02",
+        "status": "FAIL"
+      },
+      {
+        "rule": "CUR-002",
+        "target": "crit:SBIG01CE1.1",
+        "status": "FAIL"
+      }
+    ]
+  },
+  {
+    "id": "mut/actividad-eliminada",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "Se elimina el único cuestionario; queda el texto de la situación de aprendizaje.",
+      "drop": [
+        "trueorfalse"
+      ]
+    },
+    "expected": [
+      {
+        "rule": "EVD-003",
+        "target": "crit:SBIG01CE1.1",
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/actividad-oculta",
+    "split": "tuning",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "El cuestionario pasa a ser invisible para el alumnado.",
+      "hide": [
+        "trueorfalse"
+      ]
+    },
+    "expected": [
+      {
+        "rule": "EVD-003",
+        "target": "crit:SBIG01CE1.1",
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/texto-desactualizado",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "El texto copiado del criterio está truncado, como en el dataset ES-CN anterior a exelearning#2875.",
+      "set": [
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "descripcionCriterio"
+          ],
+          "value": "Explicar conceptos y procesos biológicos y geológicos interpretando información en diferentes formatos,"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "DEC-001",
+        "target": "crit:SBIG01CE1.1",
+        "status": "FAIL"
+      }
+    ]
+  },
+  {
+    "id": "mut/descriptores-incompletos",
+    "split": "tuning",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "Faltan descriptores operativos en la copia del criterio.",
+      "set": [
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "competenciasClave"
+          ],
+          "value": [
+            "CCL1"
+          ]
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "DEC-001",
+        "target": "crit:SBIG01CE1.1",
+        "status": "FAIL"
+      }
+    ]
+  },
+  {
+    "id": "mut/resumen-vacio",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "El resumen exportado (lomloeSummaryHtml) está vacío aunque haya selecciones.",
+      "set": [
+        {
+          "path": [
+            "lomloeSummaryHtml"
+          ],
+          "value": ""
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "DEC-002",
+        "target": "lomloeSummaryHtml",
+        "status": "FAIL"
+      }
+    ]
+  },
+  {
+    "id": "mut/codigo-inexistente",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "El código del criterio no existe en la versión fijada del currículo; el resumen muestra el mismo código.",
+      "set": [
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "codigoCriterio"
+          ],
+          "value": "SBIG01CE9.9"
+        }
+      ],
+      "replace": [
+        {
+          "field": "lomloeSummaryHtml",
+          "old": "SBIG01CE1.1",
+          "new": "SBIG01CE9.9"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "CUR-001",
+        "target": "crit:SBIG01CE9.9",
+        "status": "FAIL"
+      }
+    ],
+    "notes": "EVD-003 sigue dando PASS: busca actividades evaluables, no comprueba el código."
+  },
+  {
+    "id": "mut/marca-parcial",
+    "split": "tuning",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "La selección se marca como parcial, pero el resumen no lo muestra.",
+      "set": [
+        {
+          "path": [
+            "lomloeSelections",
+            0,
+            "partial"
+          ],
+          "value": true
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "DEC-002",
+        "target": "lomloeSummaryHtml",
+        "status": "FAIL"
+      }
+    ]
+  },
+  {
+    "id": "mut/dataset-desconocido",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "La declaración usa un dataset sin currículo fijado (ES-AN).",
+      "set": [
+        {
+          "path": [
+            "lomloeDataset"
+          ],
+          "value": "ES-AN"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "DEC-003",
+        "target": null,
+        "status": "UNKNOWN"
+      },
+      {
+        "rule": "CUR-001",
+        "target": null,
+        "status": "UNKNOWN"
+      },
+      {
+        "rule": "CUR-004",
+        "target": null,
+        "status": "UNKNOWN"
+      },
+      {
+        "rule": "DEC-001",
+        "target": null,
+        "status": "UNKNOWN"
+      },
+      {
+        "rule": "DEC-002",
+        "target": null,
+        "status": "UNKNOWN"
+      },
+      {
+        "rule": "EVD-003",
+        "target": null,
+        "status": "UNKNOWN"
+      },
+      {
+        "rule": "CUR-002",
+        "target": null,
+        "status": "UNKNOWN"
+      }
+    ],
+    "notes": "Abstención: sin currículo para el dataset no se juzga nada. CUR-005 sigue dando PASS porque solo depende del alcance."
+  }
+]

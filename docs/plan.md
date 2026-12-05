@@ -25,7 +25,7 @@ El objetivo es una prueba de concepto local, reproducible y pequeña antes de in
 
 **Negativos por mutación.** Igual que los pares del corpus: partir de un recurso bien alineado y aplicar un único cambio conocido (criterio de otro curso, materia no impartida en el curso, actividad evaluable eliminada, texto copiado desactualizado, `pp_category` que contradice la declaración). Cada mutación sabe qué regla debe saltar y con qué estado.
 
-El conjunto de evaluación se sigue en [#3](https://github.com/ateeducacion/elpx-curriculum-check/issues/3).
+El conjunto de evaluación se sigue en [#3](https://github.com/ateeducacion/elpx-curriculum-check/issues/3). Ya están el [protocolo de revisión docente](evaluacion.md), el formato de las etiquetas y diez negativos por mutación; faltan los recursos reales etiquetados por docentes.
 
 **Recursos reales.** Las situaciones de aprendizaje publicadas por la Consejería incluyen su fundamentación curricular y serían una buena referencia. Antes de incorporar ninguna hay que comprobar su licencia; si no permite redistribuir, solo se guarda el hash y las etiquetas.
 

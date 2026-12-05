@@ -67,6 +67,7 @@ uv run pytest
 - [Arquitectura y contrato de validación](docs/arquitectura.md).
 - [Marco normativo y consecuencias para las reglas](docs/marco-normativo.md).
 - [Plan de trabajo y evaluación experimental](docs/plan.md).
+- [Conjunto de evaluación y protocolo de revisión docente](docs/evaluacion.md).
 - [Cómo contribuir](CONTRIBUTING.md).
 - [Instrucciones para agentes de desarrollo](AGENTS.md).
 - [Seguridad y privacidad](SECURITY.md).

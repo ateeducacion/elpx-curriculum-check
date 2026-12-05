@@ -1,0 +1,312 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ateeducacion/elpx-curriculum-check/schemas/labels.schema.json",
+  "title": "Etiquetas del conjunto de evaluación",
+  "description": "Recursos etiquetados por docentes y negativos por mutación. Véase docs/evaluacion.md.",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/label"
+  },
+  "$defs": {
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "split",
+        "source",
+        "expected"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9/-]*$"
+        },
+        "split": {
+          "description": "tuning: se puede usar para ajustar prompts y reglas. evaluation: reservado para medir; nunca pasa a tuning.",
+          "enum": [
+            "tuning",
+            "evaluation"
+          ]
+        },
+        "source": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/resource"
+            },
+            {
+              "$ref": "#/$defs/mutationBase"
+            }
+          ]
+        },
+        "scope": {
+          "description": "Alcance con el que se ejecuta el validador (--scope).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(asig:)?[A-Z0-9]+$"
+          }
+        },
+        "mutation": {
+          "$ref": "#/$defs/mutation"
+        },
+        "criteria": {
+          "description": "Etiquetas docentes por criterio.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/criterion"
+          }
+        },
+        "expected": {
+          "description": "Resultados distintos de PASS que debe producir el validador. En una mutación, solo los que no da el recurso base.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule",
+              "target",
+              "status"
+            ],
+            "properties": {
+              "rule": {
+                "type": "string",
+                "pattern": "^[A-Z]{2,4}-\\d{3}$"
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "FAIL",
+                  "REVIEW",
+                  "UNKNOWN",
+                  "NOT_APPLICABLE"
+                ]
+              }
+            }
+          }
+        },
+        "reviewers": {
+          "description": "Seudónimos de los revisores; nunca nombres ni correos.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^R\\d+$"
+          }
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "source": {
+            "properties": {
+              "kind": {
+                "const": "mutation"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "mutation"
+        ]
+      },
+      "else": {
+        "required": [
+          "criteria",
+          "reviewers"
+        ]
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sha256",
+        "license",
+        "redistributable"
+      ],
+      "properties": {
+        "kind": {
+          "const": "resource"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "license": {
+          "description": "Identificador SPDX o «permiso del autor».",
+          "type": "string"
+        },
+        "redistributable": {
+          "description": "Si es false, en el repositorio solo están el hash y las etiquetas.",
+          "type": "boolean"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "mutationBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "base",
+        "sha256",
+        "scope"
+      ],
+      "properties": {
+        "kind": {
+          "const": "mutation"
+        },
+        "base": {
+          "description": "Caso del corpus de pruebas ELPX, bien alineado.",
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description"
+      ],
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "set": {
+          "description": "Asignaciones en el jsonProperties del iDevice lomloe.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "value"
+            ],
+            "properties": {
+              "path": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                }
+              },
+              "value": true
+            }
+          }
+        },
+        "replace": {
+          "description": "Sustituciones de texto en un campo del jsonProperties del iDevice lomloe.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "field",
+              "old",
+              "new"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "old": {
+                "type": "string",
+                "minLength": 1
+              },
+              "new": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "drop": {
+          "description": "Tipos de iDevice que se eliminan.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "hide": {
+          "description": "Tipos de iDevice que dejan de ser visibles para el alumnado.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "worked"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^crit:"
+        },
+        "worked": {
+          "description": "Si el recurso trabaja el criterio, según el revisor.",
+          "enum": [
+            "yes",
+            "partial",
+            "no"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "idevice_id"
+            ],
+            "properties": {
+              "page_id": {
+                "type": "string"
+              },
+              "idevice_id": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "agreement": {
+          "description": "Cómo se llegó a la etiqueta.",
+          "enum": [
+            "unanimous",
+            "adjudicated"
+          ]
+        }
+      }
+    }
+  }
+}
