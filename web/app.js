@@ -126,10 +126,10 @@ const ADVICE = {
     what: "Las Instrucciones de evaluación no permiten otorgar puntuación o ponderación a los instrumentos.",
     todo: "Quita los porcentajes y valora el criterio con su herramienta.",
   },
-  "SA-008 REVIEW": {
-    title: "Falta un momento de autoevaluación o metacognición",
-    what: "El alumnado no reflexiona sobre su aprendizaje ni valora su trabajo o el de sus compañeros.",
-    todo: "Añade una autoevaluación, una coevaluación o una página «¿Qué he aprendido?».",
+  "SA-008 SUGGESTION": {
+    title: "Puedes añadir un momento de autoevaluación, coevaluación o metacognición",
+    what: "No se encuentra ningún momento en el que el alumnado reflexione sobre su aprendizaje o valore su trabajo o el de sus compañeros. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
+    todo: "Puedes añadir una autoevaluación, una coevaluación o una página «¿Qué he aprendido?», sin calificación.",
   },
   "TERM-001 REVIEW": {
     title: "Se llama instrumento a una herramienta",

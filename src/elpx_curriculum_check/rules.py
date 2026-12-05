@@ -316,6 +316,9 @@ def _check_oa_justification(idevices):
 
 # Assessment vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools
 # are what teachers use to value them; techniques are how teachers gather the information.
+# Self and peer assessment inform learners; only the teacher's assessment decides, so they are neither instruments
+# nor tools for grading a criterion.
+SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
 TOOLS = re.compile(r"\brubricas?\b|\blistas? de cotejo\b|\bescalas? de valoracion\b|\bdianas?\b")
 TECHNIQUES = re.compile(
     r"\banalisis de (las )?producciones\b|\bobservacion sistematica\b|\bencuestas?\b|\bcuestionarios?\b"
@@ -402,10 +405,14 @@ def _assessment_rows(declared, criteria):
 def _check_sa(package, texts, criteria, activities):
     """SA-001 to SA-008: orientations for a learning situation. Never a FAIL."""
     pages = [p.name for p in package.pages if p.learner_visible and not re.search(r"\bguia\b", _fold(p.name))]
-    declared = _declared_instruments(texts, criteria, pages)
+    declared = [
+        d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
+    ]
     folded = _fold(" ".join(text for _, text in texts))
     names = _fold(" ".join(p.name for p in package.pages))
-    tool_idevices = [i for i in package.idevices if i.type in TOOL_OR_SELF]
+    # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment.
+    tool_idevices = [i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only]
+    teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
 
     def found(rule, ok, yes, no, target=None, evidence=()):
         return _result(rule, "PASS" if ok else "REVIEW", None if ok else target, yes if ok else no, evidence)
@@ -414,7 +421,7 @@ def _check_sa(package, texts, criteria, activities):
         return [_location(i) | {"type": i.type} for i in dict.fromkeys(idevices)]
 
     instruments = {_fold(row["instrument"]) for _, row, _ in declared}
-    has_tool = bool(tool_idevices) or bool(TOOLS.search(folded))
+    has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
     weighted = [i for i, text in texts if WEIGHT.search(_fold(text)) and ASSESSMENT_WORDS.search(_fold(text))]
     results = [
         found(
@@ -454,11 +461,16 @@ def _check_sa(package, texts, criteria, activities):
             "Se puntúa o pondera un instrumento.",
             evidence=() if not weighted else where(weighted),
         ),
-        found(
-            "SA-008",
-            REFLECTION.search(folded) or REFLECTION.search(names) or activities["autoevaluacion"],
-            "Hay un momento de autoevaluación, coevaluación o metacognición.",
-            "No hay autoevaluación, coevaluación ni metacognición.",
+        # Advisable, not required: a suggestion that never counts as something to review.
+        (
+            _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
+            if REFLECTION.search(folded) or REFLECTION.search(names) or activities["autoevaluacion"]
+            else _result(
+                "SA-008",
+                "SUGGESTION",
+                None,
+                "Puedes añadir un momento de autoevaluación, coevaluación o metacognición.",
+            )
         ),
     ]
     return results, _assessment_rows(declared, criteria)
