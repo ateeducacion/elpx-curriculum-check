@@ -273,9 +273,13 @@ def _lines(idevice):
     return lines
 
 
+# Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15".
+ENCODED_BLOB = re.compile(r"(%[0-9A-Fa-f]{2}){2}")
+
+
 def _expand_encoded(line, *, require_space):
     """Decrypt eXeLearning XOR-146 game/checklist payloads; always drop raw %-encoded blobs."""
-    if line.startswith("%") and " " not in line:
+    if ENCODED_BLOB.match(line) and " " not in line:
         obj = _decrypt_game(line)
         if not obj:
             return []

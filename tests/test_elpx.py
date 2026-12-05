@@ -180,3 +180,8 @@ def test_reader_extracts_ode_properties_pages_block_name_and_teacher_only(tmp_pa
     assert by_id["i2"].learner_visible is False
     assert by_id["i3"].teacher_only is False
     assert by_id["i3"].learner_visible is False
+
+
+def test_a_page_without_order_has_no_order(tmp_path):
+    xml = CONTENT.replace("<odeNavStructures/>", "<odeNavStructures>" + page_xml("p", order="") + "</odeNavStructures>")
+    assert [p.order for p in read_package(package(tmp_path, {"content.xml": xml})).pages] == [None]
