@@ -694,9 +694,9 @@ def test_weighting_an_instrument_asks_for_review():
 
 def test_a_bare_sa_asks_for_context_product_and_self_assessment():
     rules = sa(check(sa_package("<p>Instrumento: cuaderno.</p>"), two_subjects(), resource_type="sa"))
-    assert {rule: rules[rule]["status"] for rule in ("SA-001", "SA-002", "SA-008")} == dict.fromkeys(
-        ("SA-001", "SA-002", "SA-008"), "REVIEW"
-    )
+    assert (rules["SA-001"]["status"], rules["SA-002"]["status"]) == ("REVIEW", "REVIEW")
+    # Self-assessment, peer assessment and metacognition are advisable, not required (#47 review).
+    assert rules["SA-008"]["status"] == "SUGGESTION"
 
 
 def test_calling_a_tool_an_instrument_asks_for_review_with_the_quote():
@@ -758,3 +758,29 @@ def test_sa_rules_do_not_read_template_guidance():
     package = Package(package.sha256, [*package.idevices, advice, example], package.properties, package.pages)
     results = sa(check(package, two_subjects(), resource_type="sa"))
     assert [results[r]["status"] for r in ("SA-003", "SA-004", "SA-005")] == ["REVIEW"] * 3
+
+
+# Only the teacher's assessment of the learners decides; self and peer assessment only inform (#47 review).
+
+
+def test_a_rubric_visible_to_learners_is_not_an_assessment_tool():
+    package = sa_package("<p>Instrumento: cuaderno.</p>")
+    rubric = Idevice("p5", "Actividades", "b5", "r", "rubric", None, True)
+    package = Package(package.sha256, [*package.idevices, rubric], package.properties, package.pages)
+    assert sa(check(package, two_subjects(), resource_type="sa"))["SA-004"]["status"] == "REVIEW"
+    teacher = sa(check(sa_package("<p>Instrumento: cuaderno.</p>", rubric=True), two_subjects(), resource_type="sa"))
+    assert teacher["SA-004"]["status"] == "PASS"
+
+
+def test_a_tool_named_only_for_self_assessment_does_not_count():
+    package = sa_package("<p>Instrumento: cuaderno.</p><p>Al final, autoevaluación con una diana.</p>")
+    assert sa(check(package, two_subjects(), resource_type="sa"))["SA-004"]["status"] == "REVIEW"
+
+
+def test_self_and_peer_assessment_are_not_instruments():
+    guide = "<p>Instrumento: autoevaluación.</p><p>Instrumento: coevaluación de la exposición.</p>"
+    rules = sa(check(sa_package(guide), two_subjects(), resource_type="sa"))
+    assert rules["SA-003"]["status"] == "REVIEW"
+    assert rules["SA-006"]["status"] == "NOT_APPLICABLE"
+    mixed = sa(check(sa_package(guide + "<p>Instrumento: maqueta.</p>"), two_subjects(), resource_type="sa"))
+    assert (mixed["SA-003"]["status"], mixed["SA-006"]["status"]) == ("PASS", "REVIEW")
