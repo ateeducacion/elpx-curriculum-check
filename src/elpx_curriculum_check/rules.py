@@ -5,7 +5,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.3.0"
-RULESET_VERSION = "0.3.0"
+RULESET_VERSION = "0.3.1"
 RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005")
 # Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
 SCOPE_RULES = ("CUR-002", "CUR-005")
@@ -14,28 +14,29 @@ DATASET = "ES-CN"
 CODE_FIELD = {"criterio": "codigoCriterio", "saber": "nombre"}
 PREFIX = {"criterio": "crit", "saber": "sb"}
 SUMMARY_BADGES = {"lomloe-criterio-code-badge": "criterio", "lomloe-saber-link-badge": "saber"}
-# eXeLearning iDevice types by whether they ask learners for an answer (an interactive activity). Based on the
-# category in each iDevice's config.xml; a pedagogical decision, documented in docs/arquitectura.md. Any other type
-# is uninterpreted.
-EVALUABLE = {
-    # Assessment and tracking (but progress-report)
-    *("adaptative-quiz", "checklist", "form", "guess", "interactive-video", "quick-questions"),
-    *("quick-questions-multiple-choice", "quick-questions-video", "rubric", "select-media-files", "trueorfalse"),
+# eXeLearning iDevice types classified by their pedagogical role (not by assessment), documented in
+# docs/arquitectura.md. Any other type is uninterpreted (`sin_interpretar`).
+ACTIVIDAD = {
+    # Assessment and tracking (except checklist, rubric and progress-report)
+    *("adaptative-quiz", "form", "guess", "interactive-video", "quick-questions"),
+    *("quick-questions-multiple-choice", "quick-questions-video", "select-media-files", "trueorfalse"),
     # Games
     *("az-quiz-game", "challenge", "crossword", "discover", "hidden-image", "padlock", "puzzle", "trivial"),
     "word-search",
-    # Interactive activities (but beforeafter and flipcards)
+    # Interactive activities (except beforeafter and flipcards)
     *("classify", "complete", "dragdrop", "identify", "relate", "scrambled-list", "sort"),
     # Science
     *("mathematicaloperations", "mathproblems"),
 }
-NOT_EVALUABLE = {
-    # Information and presentation (but casestudy)
+TOOL_OR_SELF = {"checklist", "rubric"}
+SEGUIMIENTO = {"progress-report"}
+INFORMATIVO = {
+    # Information and presentation (except casestudy)
     *("digcompedu", "download-source-file", "example", "external-website", "file-attachment", "image-gallery"),
     *("lomloe", "magnifier", "map", "markdown-text", "slide", "text", "three-d-viewer", "three-sixty-viewer"),
     "udl-content",
-    # Viewers and simulations, a before/after slider and a progress report
-    *("3dmol", "periodic-table", "electrical-circuits", "beforeafter", "progress-report"),
+    # Viewers and simulations, and a before/after slider
+    *("3dmol", "periodic-table", "electrical-circuits", "beforeafter"),
 }
 LIMITATIONS = [
     "Se comprueban las declaraciones y si hay actividades interactivas visibles, "
@@ -45,10 +46,15 @@ LIMITATIONS = [
 ]
 
 
-def activity_kind(idevice_type):
-    if idevice_type in EVALUABLE:
-        return "evaluable"
-    return "not_evaluable" if idevice_type in NOT_EVALUABLE else "uninterpreted"
+def activity_kind(idevice):
+    """Classify an iDevice by its role and teacher-only visibility."""
+    if idevice.type in ACTIVIDAD:
+        return "actividad"
+    if idevice.type in TOOL_OR_SELF:
+        return "herramienta" if idevice.teacher_only else "autoevaluacion"
+    if idevice.type in SEGUIMIENTO:
+        return "seguimiento"
+    return "informativo" if idevice.type in INFORMATIVO else "sin_interpretar"
 
 
 def check(package, curriculum, scope=()):
@@ -104,26 +110,34 @@ def _result(rule, status, target, message, evidence=()):
 
 
 def _activities(package):
-    """Learner-visible iDevices of the whole resource, grouped by activity_kind."""
-    groups = {"evaluable": [], "not_evaluable": [], "uninterpreted": []}
+    """iDevices of the whole resource grouped by activity_kind."""
+    groups = {
+        "actividad": [],
+        "autoevaluacion": [],
+        "herramienta": [],
+        "seguimiento": [],
+        "informativo": [],
+        "sin_interpretar": [],
+    }
     for idevice in package.idevices:
-        if idevice.learner_visible:
-            groups[activity_kind(idevice.type)].append(_location(idevice) | {"type": idevice.type})
+        kind = activity_kind(idevice)
+        if idevice.learner_visible or (idevice.teacher_only and kind == "herramienta"):
+            groups[kind].append(_location(idevice) | {"type": idevice.type})
     return groups
 
 
 def _check_activities(target, activities):
-    """EVD-003: some evaluable activity learners can see. Absence is never a FAIL."""
-    if activities["evaluable"]:
+    """EVD-003: some interactive activity learners can see. Absence is never a FAIL."""
+    if activities["actividad"]:
         return _result(
             "EVD-003",
             "PASS",
             target,
             "El recurso tiene actividades interactivas visibles; no se comprueba cuál trabaja este criterio.",
-            activities["evaluable"],
+            activities["actividad"],
         )
-    if activities["uninterpreted"]:
-        kinds = sorted({a["type"] for a in activities["uninterpreted"]})
+    if activities["sin_interpretar"]:
+        kinds = sorted({a["type"] for a in activities["sin_interpretar"]})
         return _result("EVD-003", "UNKNOWN", target, f"No se interpretan los iDevices de tipo {kinds}.")
     return _result(
         "EVD-003",

@@ -91,15 +91,18 @@ Cada caso `lomloe` del corpus tiene en los tests el conjunto exacto de FAIL que 
 
 ### Tipos de iDevice para `EVD-003`
 
-Clasificación a partir de la categoría del `config.xml` de cada iDevice en eXeLearning. Es una decisión pedagógica revisable; está en `EVALUABLE` y `NOT_EVALUABLE` de `rules.py`.
+Clasificación a partir de la categoría del `config.xml` de cada iDevice en eXeLearning y de su visibilidad docente (`teacher_only`). Es una decisión pedagógica revisable; está en `ACTIVIDAD`, `TOOL_OR_SELF`, `SEGUIMIENTO` e `INFORMATIVO` de `rules.py` (`activity_kind(idevice)`).
 
-| Grupo | iDevices |
+| Clase | iDevices |
 | --- | --- |
-| Evaluables | «Assessment and tracking» salvo `progress-report`; «Games»; «Interactive activities» salvo `beforeafter` y `flipcards`; `mathematicaloperations` y `mathproblems`. |
-| No evaluables | «Information and presentation» salvo `casestudy`; `3dmol`, `periodic-table`, `electrical-circuits`, `beforeafter` y `progress-report`. |
-| Sin interpretar | `flipcards` (puede usarse para estudiar o como prueba), `casestudy` (puede incluir actividades), `geogebra-activity` (puede puntuar o no) y cualquier tipo desconocido. |
+| `actividad` | «Assessment and tracking» salvo `checklist`, `rubric` y `progress-report`; «Games»; «Interactive activities» salvo `beforeafter` y `flipcards`; `mathematicaloperations` y `mathproblems`. |
+| `autoevaluacion` | `checklist` y `rubric` visibles para el alumnado (`teacher_only=False`). |
+| `herramienta` | `checklist` y `rubric` solo en modo docente (`teacher_only=True`). |
+| `seguimiento` | `progress-report`. |
+| `informativo` | «Information and presentation» salvo `casestudy`; `3dmol`, `periodic-table`, `electrical-circuits` y `beforeafter`. |
+| `sin_interpretar` | `flipcards` (puede usarse para estudiar o como prueba), `casestudy` (puede incluir actividades), `geogebra-activity` (puede puntuar o no) y cualquier tipo desconocido. |
 
-Un juego cifrado (por ejemplo, `quick-questions`) cuenta como evaluable: para saber si existe no hace falta leer su contenido. Leerlo sí hará falta para `EVD-002`.
+Un juego cifrado (por ejemplo, `quick-questions`) cuenta como `actividad`: para saber si existe no hace falta leer su contenido. Mientras no lleguen las reglas por tipología, `EVD-003` da PASS solo con la clase `actividad`; con solo `autoevaluacion` o `herramienta` da REVIEW.
 
 ## Límites formales
 
