@@ -83,6 +83,8 @@ Versión 0.3 del informe y del conjunto de reglas ([#2](https://github.com/ateed
   - enlaces a [normativa_educativa_canaria](https://github.com/ateeducacion/normativa_educativa_canaria) y a [curriculo_lomloe_canarias](https://github.com/ateeducacion/curriculo_lomloe_canarias);
   - reglas estrictas para la respuesta: marcar ✅ sí, 🟡 parcial, ❌ no o ⬜ sin evidencia; dar cita literal y página; fundamentar en la norma sin inventar artículos; y separar el texto literal de la interpretación.
 
+  Si el proyecto no declara ningún criterio pero hay materia en el alcance, el prompt lleva todos los criterios de esa materia y curso (cada competencia específica una sola vez) y pide a la IA que diga cuáles trabaja el recurso y cuáles convendría marcar en el iDevice «Fundamentación curricular». Sin criterios declarados ni materia no hay prompt: la web pide elegir la materia.
+
   El contenido del recurso va entre marcas que el propio recurso no puede contener, con el aviso de que no son instrucciones. Ni la web ni la CLI llaman a ninguna IA. La respuesta es una opinión: no cuenta como evidencia ni cambia el estado de ninguna regla.
 
 Cada caso `lomloe` del corpus tiene en los tests el conjunto exacto de FAIL que debe producir. `valid/lomloe-with-quiz` (corpus v0.4.0) da PASS en `EVD-003` con el cuestionario de una página hermana como evidencia.

@@ -108,6 +108,8 @@ const ICONS = {
   review: "M12 3 2 20h20L12 3zm0 7v4.5m0 2.7v.3",
   unknown: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-2.6 6.6a2.7 2.7 0 1 1 3.8 2.5c-.8.4-1.2 1-1.2 1.9v.4m0 2.8v.3",
   pass: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-4 9.2 2.8 2.8 5.4-5.6",
+  spark: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
+  copy: "M9 9h11v11H9zM5 15H4V4h11v1",
 };
 
 function icon(name, size = 24) {
@@ -337,6 +339,7 @@ function explain(report, markdown, details, prompt) {
   const general = attention.filter((r) => !keys.has(r.target));
   return [
     summary(report, count("FAIL"), count("REVIEW") + count("UNKNOWN"), count("PASS")),
+    prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio")) : askSubject(),
     ...selections.map((s) => card(s, details[s.code], attention)),
     general.length
       ? el(
@@ -354,19 +357,19 @@ function explain(report, markdown, details, prompt) {
       el(
         "p",
         {},
-        "Esta revisión mira lo que marcaste, no si las actividades trabajan de verdad cada criterio. Eso solo puedes valorarlo tú.",
+        "Esta revisión mira lo que marcaste, no si las actividades trabajan de verdad cada criterio. La última palabra es tuya.",
       ),
     ),
-    prompt ? secondOpinion(prompt) : null,
     actions(report, markdown),
   ];
 }
 
 // A prompt the teacher can paste into an AI of their choice. Nothing is sent from here.
-function secondOpinion(prompt) {
-  const text = el("textarea", { class: "prompt-text", readonly: true, rows: "10", "aria-label": "Prompt para la IA" });
+// Without declared criteria, it asks which criteria of the chosen subject the project works.
+function secondOpinion(prompt, declared) {
+  const text = el("textarea", { class: "prompt-text", readonly: true, rows: "12", "aria-label": "Prompt para la IA" });
   text.value = prompt;
-  const copy = el("button", { type: "button", class: "primary" }, "Copiar el prompt");
+  const copy = el("button", { type: "button", class: "primary" }, icon("copy", 20), "Copiar el prompt");
   const done = el("span", { class: "copied", role: "status" });
   copy.addEventListener("click", async () => {
     try {
@@ -377,36 +380,53 @@ function secondOpinion(prompt) {
     }
     done.textContent = "Copiado. Pégalo en la IA que uses.";
   });
+  const [title, lead] = declared
+    ? [
+        "¿Trabajan de verdad tus actividades cada criterio?",
+        "Esta revisión solo mira lo que marcaste. Para saber si las actividades trabajan cada criterio, copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu proyecto.",
+      ]
+    : [
+        `¿Qué criterios de ${state.scope.map(scopeLabel).join(" y ")} trabaja tu proyecto?`,
+        "Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva todos los criterios oficiales de la materia, la normativa y el contenido que ve el alumnado, y pide que te diga cuáles trabaja de verdad y cuáles marcar en la Fundamentación curricular.",
+      ];
   return el(
-    "details",
-    { class: "card fold ai" },
+    "section",
+    { class: "card ai", "aria-labelledby": "ai-title" },
+    el("div", { class: "ai-head" }, icon("spark", 28), el("div", {}, el("h2", { id: "ai-title" }, title), el("p", {}, lead))),
+    el("p", { class: "ai-actions" }, copy, done),
     el(
-      "summary",
-      {},
-      el(
-        "span",
-        { class: "ai-title" },
-        "¿Trabajan de verdad las actividades cada criterio?",
-        el("span", { class: "muted" }, "Pide una segunda opinión a una IA"),
-      ),
+      "p",
+      { class: "ai-warning" },
+      el("strong", {}, "Antes de pegarlo: "),
+      "vas a enviar el contenido de tu proyecto a un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
     ),
+    el("details", { class: "prompt-full" }, el("summary", {}, "Ver el prompt completo"), text),
+  );
+}
+
+// Without declared criteria and without a subject there is nothing to ask the AI about yet.
+function askSubject() {
+  const choose = el("button", { type: "button", class: "primary" }, "Elegir materia y curso");
+  choose.addEventListener("click", () => $("change-scope").click());
+  return el(
+    "section",
+    { class: "card ai", "aria-labelledby": "ai-title" },
     el(
       "div",
-      { class: "ai-body" },
+      { class: "ai-head" },
+      icon("spark", 28),
       el(
-        "p",
+        "div",
         {},
-        "Este prompt lleva el texto oficial de tus criterios y el contenido que ve el alumnado. Cópialo y pégalo en la IA que uses (ChatGPT, Gemini, Claude…): le pide que valore cada criterio con citas literales de tu proyecto.",
+        el("h2", { id: "ai-title" }, "¿Qué criterios trabaja tu proyecto?"),
+        el(
+          "p",
+          {},
+          "Elige la materia y el curso, y te preparo un prompt para que una IA te diga qué criterios trabajan tus actividades y cuáles marcar.",
+        ),
       ),
-      el(
-        "p",
-        { class: "ai-warning" },
-        el("strong", {}, "Antes de copiar: "),
-        "vas a pegar el contenido de tu proyecto en un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
-      ),
-      text,
-      el("p", { class: "ai-actions" }, copy, done),
     ),
+    el("p", { class: "ai-actions" }, choose),
   );
 }
 

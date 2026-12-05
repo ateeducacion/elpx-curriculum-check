@@ -768,20 +768,53 @@ select {
   padding-block: 0.2rem;
 }
 
-.ai .ai-title {
-  display: flex;
-  flex-direction: column;
-}
-
-.ai .ai-title .muted {
-  font-weight: 400;
-  font-size: 0.95rem;
-}
-
-.ai-body {
+.ai {
   display: grid;
-  gap: 0.8rem;
-  padding: 0 1.5rem 1.3rem;
+  gap: 1rem;
+  padding: 1.4rem 1.5rem;
+  border: 2px solid var(--ate);
+  background: linear-gradient(var(--soft), var(--card) 9rem);
+}
+
+.ai-head {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-start;
+}
+
+.ai-head svg {
+  flex: none;
+  color: var(--ate);
+  margin-top: 0.2rem;
+}
+
+.ai-head h2 {
+  margin: 0 0 0.3rem;
+  font-size: 1.3rem;
+}
+
+.ai-head p {
+  margin: 0;
+}
+
+.ai-actions .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.05rem;
+}
+
+.prompt-full > summary {
+  cursor: pointer;
+  color: var(--ate);
+  font-weight: 700;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+}
+
+.prompt-full[open] > summary {
+  margin-bottom: 0.5rem;
 }
 
 .ai-warning {
@@ -803,6 +836,7 @@ select {
 }
 
 .ai-actions {
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

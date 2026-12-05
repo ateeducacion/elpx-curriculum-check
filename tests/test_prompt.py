@@ -159,3 +159,36 @@ def test_the_prompt_asks_for_rigour_marks_and_a_legal_basis(corpus, curriculum):
         assert mark in text
     assert "### Fundamento normativo" in text
     assert "No inventes artículos" in text
+
+
+def scoped_prompt(corpus, curriculum, case, scope):
+    root, _ = corpus
+    package = read_package(root / f"{case}.elpx")
+    return build(package, check(package, curriculum, scope), curriculum)
+
+
+def test_without_declared_criteria_the_chosen_subject_gives_a_prompt_with_all_its_criteria(corpus, curriculum):
+    text = scoped_prompt(corpus, curriculum, "valid/quiz-trueorfalse", ["asig:SBIG01"])
+    criteria = [
+        n for n in curriculum.nodes.values() if n["id"].startswith("crit:") and n["materia_curso"] == "asig:SBIG01"
+    ]
+    assert len(criteria) > 1
+    for node in criteria:
+        assert f"### Criterio de evaluación {node['notation']}\nTexto oficial: {node['definition']}" in text
+    assert curriculum.nodes["ce:SBIGC1"]["definition"] in text
+    assert text.count(curriculum.nodes["ce:SBIGC1"]["definition"]) == 1
+    assert "no ha marcado" in text
+    assert "Fundamentación curricular" in text
+    assert "Decreto 30/2023" in text
+    assert START in text
+
+
+def test_declared_criteria_win_over_the_whole_subject(corpus, curriculum):
+    text = scoped_prompt(corpus, curriculum, "valid/lomloe-with-quiz", ["asig:SBIG01"])
+    assert "### Criterio de evaluación SBIG01CE1.1" in text
+    assert "### Criterio de evaluación SBIG01CE2.1" not in text
+    assert "no ha marcado" not in text
+
+
+def test_a_subject_without_criteria_gives_no_prompt(corpus, curriculum):
+    assert scoped_prompt(corpus, curriculum, "valid/quiz-trueorfalse", ["asig:XXXX99"]) is None
