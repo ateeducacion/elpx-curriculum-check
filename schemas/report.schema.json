@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ateeducacion/elpx-curriculum-check/schemas/report.schema.json",
+  "title": "Informe de elpx-curriculum-check",
+  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.3 del informe.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/error"
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reportVersion",
+        "rulesetVersion",
+        "package",
+        "curriculum",
+        "scope",
+        "declarations",
+        "results",
+        "limitations"
+      ],
+      "properties": {
+        "reportVersion": {
+          "const": "0.3.0"
+        },
+        "rulesetVersion": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "package": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sha256"
+          ],
+          "properties": {
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "curriculum": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "sha256"
+          ],
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "scope": {
+          "description": "Materias y cursos declarados con --scope; vacío si no se declararon.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^asig:"
+          }
+        },
+        "declarations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/declaration"
+          }
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/result"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "location": {
+      "description": "Dónde está un iDevice dentro del paquete.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page_id",
+        "page_name",
+        "block_id",
+        "idevice_id"
+      ],
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "page_name": {
+          "type": "string"
+        },
+        "block_id": {
+          "type": "string"
+        },
+        "idevice_id": {
+          "type": "string"
+        }
+      }
+    },
+    "declaration": {
+      "description": "Selecciones normalizadas de un iDevice lomloe: lo que declara el autor.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "location",
+        "dataset",
+        "selections"
+      ],
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/location"
+        },
+        "dataset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "code"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "criterio",
+                  "saber"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "minLength": 1
+              },
+              "partial": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "status",
+        "target",
+        "message",
+        "location",
+        "evidence"
+      ],
+      "properties": {
+        "rule": {
+          "enum": [
+            "DEC-003",
+            "CUR-001",
+            "CUR-004",
+            "DEC-001",
+            "DEC-002",
+            "EVD-003",
+            "CUR-002",
+            "CUR-005"
+          ]
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "REVIEW",
+            "UNKNOWN",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "target": {
+          "description": "Elemento comprobado (crit:…, sb:…, asig:…, un campo del iDevice) o null si la regla no se aplica a ninguno.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "location": {
+          "description": "iDevice lomloe que origina el resultado; null en los resultados del recurso entero.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/location"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "description": "iDevices que apoyan el resultado.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page_id",
+              "page_name",
+              "block_id",
+              "idevice_id",
+              "type"
+            ],
+            "properties": {
+              "page_id": {
+                "type": "string"
+              },
+              "page_name": {
+                "type": "string"
+              },
+              "block_id": {
+                "type": "string"
+              },
+              "idevice_id": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "description": "Tipo de iDevice (odeIdeviceTypeName)."
+              }
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "message"
+          ],
+          "properties": {
+            "code": {
+              "enum": [
+                "ZIP_INVALID",
+                "UNSAFE_PATH",
+                "CONTENT_XML_MISSING",
+                "NESTED_PACKAGE_AMBIGUOUS",
+                "PACKAGE_TOO_LARGE",
+                "XML_MALFORMED",
+                "XML_ENTITY"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}
