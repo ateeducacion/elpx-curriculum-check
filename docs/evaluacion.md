@@ -1,0 +1,67 @@
+# Conjunto de evaluación
+
+Sirve para medir las reglas deterministas, la IA y los enfoques híbridos (fases 4 a 7 del [plan](plan.md)). No es el [corpus de pruebas ELPX](https://github.com/ateeducacion/elpx-test-corpus): aquel prueba el lector y sus actividades son de relleno; este prueba la alineación curricular.
+
+Hay dos tipos de elementos, con el mismo formato ([`schemas/labels.schema.json`](../schemas/labels.schema.json)):
+
+- **Recursos reales etiquetados por docentes.** Todavía no hay ninguno; se siguen en [#3](https://github.com/ateeducacion/elpx-curriculum-check/issues/3).
+- **Negativos por mutación**, en [`evaluation/mutations.json`](../evaluation/mutations.json): un recurso bien alineado con un único cambio conocido.
+
+## Protocolo de revisión docente
+
+**1. Selección de recursos.** Situaciones de aprendizaje o REA de 1.º de ESO, de Biología y Geología o de Matemáticas, del alcance inicial del plan.
+
+- Antes de incorporar un recurso se comprueba su licencia. Valen CC BY, CC BY-SA o un permiso escrito del autor.
+- Si la licencia no permite redistribuirlo, en el repositorio solo se guardan su SHA-256 y las etiquetas (`redistributable: false`).
+- Se revisa que no contenga datos personales: nombres o fotos del alumnado, correos o datos de contacto. Si los tiene, no se incorpora.
+
+**2. Qué etiqueta cada revisor.** Cada revisor trabaja sin ver el informe del validador ni la propuesta de la IA, para no sesgar la etiqueta. Etiqueta cada criterio del alcance (`criteria`):
+
+- `worked`: si el recurso trabaja el criterio (`yes`, `partial` o `no`). Se juzga el recurso, no la declaración del autor.
+- `evidence`: las actividades (página e iDevice) en las que lo ve. Un criterio trabajado sin una evidencia localizable se etiqueta como `partial`.
+
+Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rellena `expected`: los resultados distintos de PASS que debería dar cada regla determinista. Los revisores comprueban esa lista.
+
+**3. Revisores.** Dos por recurso, que etiquetan de forma independiente.
+
+- En el repositorio figuran con seudónimos (`R1`, `R2`…). La correspondencia entre seudónimos y personas queda fuera del repositorio.
+- No se guardan nombres, correos ni centros.
+
+**4. Desacuerdos.**
+
+- Antes de discutir, se anotan las dos etiquetas de `worked` para calcular el acuerdo entre revisores (kappa de Cohen). Esa medida forma parte de los resultados de la fase 7.
+- Después, un tercer revisor decide. Esos criterios llevan `agreement: adjudicated`, y los demás, `agreement: unanimous`.
+
+**5. Separación entre ajuste y evaluación** (`split`).
+
+- Cada elemento se asigna al añadirlo, antes de ejecutar sobre él el validador o la IA. Aproximadamente un tercio va a `tuning` y el resto a `evaluation`.
+- Los elementos de `tuning` se pueden usar para escribir prompts y ajustar reglas.
+- Los de `evaluation` solo sirven para medir: nunca pasan a `tuning`. Si se usa uno para ajustar algo, se marca en `notes` y se sustituye por otro.
+
+## Negativos por mutación
+
+Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`, ese caso da PASS en todas las reglas.
+
+| Mutación | Cambio | Resultado esperado |
+| --- | --- | --- |
+| `criterio-de-otro-curso` | El criterio pasa a ser de 3.º (`SBIG03CE1.1`), con texto, descriptores y resumen coherentes. | `CUR-002` FAIL |
+| `materia-no-impartida` | Alcance `SBIG02`: Biología y Geología no se imparte en 2.º. | `CUR-005` y `CUR-002` FAIL |
+| `actividad-eliminada` | Se elimina el cuestionario. | `EVD-003` REVIEW |
+| `actividad-oculta` | El cuestionario deja de ser visible para el alumnado. | `EVD-003` REVIEW |
+| `texto-desactualizado` | El texto copiado del criterio está truncado. | `DEC-001` FAIL |
+| `descriptores-incompletos` | Faltan descriptores en la copia. | `DEC-001` FAIL |
+| `resumen-vacio` | `lomloeSummaryHtml` está vacío. | `DEC-002` FAIL |
+| `codigo-inexistente` | El código no existe en la versión fijada. | `CUR-001` FAIL |
+| `marca-parcial` | La selección es parcial, pero el resumen no lo muestra. | `DEC-002` FAIL |
+| `dataset-desconocido` | El dataset es `ES-AN`, sin currículo fijado. | UNKNOWN en las reglas de la declaración |
+
+- **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
+- **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base.
+- **Qué falta.** La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
+
+## Cómo añadir un recurso
+
+1. Comprobar la licencia y que no tenga datos personales.
+2. Calcular su SHA-256 (`shasum -a 256 recurso.elpx`) y asignar el `split`.
+3. Recoger las etiquetas de los dos revisores y resolver los desacuerdos.
+4. Añadir la entrada a `evaluation/resources.json` (se crea con el primer recurso) y ejecutar `uv run pytest`. El test valida contra el esquema todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.
