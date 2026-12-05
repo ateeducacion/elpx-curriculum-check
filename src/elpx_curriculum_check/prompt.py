@@ -150,7 +150,9 @@ entrevista) y la herramienta (con qué valora el logro: rúbrica, lista de cotej
 12. Toma los instrumentos de lo que declaran la guía o el texto, estén dentro o fuera del recurso; no los \
 deduzcas de las actividades. Si no constan, escribe «no consta».
 13. Las Instrucciones de evaluación de Canarias no permiten puntuar ni ponderar los instrumentos: señala \
-cualquier porcentaje o puntuación asignada a un instrumento."""
+cualquier porcentaje o puntuación asignada a un instrumento.
+14. La autoevaluación y la coevaluación no son evidencias para calificar: informan al alumnado, pero la \
+calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), individual o grupal."""
 
 DISCOVER_ANSWER = """\
 Responde con estos apartados:
