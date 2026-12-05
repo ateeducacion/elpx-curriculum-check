@@ -477,7 +477,7 @@ function explain(report, markdown, details, prompt) {
   return [
     summary(report, count("FAIL"), count("REVIEW") + count("UNKNOWN"), count("PASS")),
     kindNote(report.resourceType),
-    prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio")) : askSubject(),
+    prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio"), effectiveKind(report.resourceType)) : askSubject(),
     ...selections.map((s) => card(s, details[s.code], attention)),
     where(report.results),
     assessmentCard(report.assessment ?? []),
@@ -507,7 +507,14 @@ function explain(report, markdown, details, prompt) {
 
 // A prompt the teacher can paste into an AI of their choice. Nothing is sent from here.
 // Without declared criteria, it asks which criteria of the chosen subject the project works.
-function secondOpinion(prompt, declared) {
+// The type the rules used: declared, or detected with high or medium confidence. Never read from the prompt,
+// which carries the resource's own text.
+function effectiveKind(type) {
+  if (!type) return null;
+  return type.declared ?? (["high", "medium"].includes(type.confidence) ? type.detected : null);
+}
+
+function secondOpinion(prompt, declared, kind) {
   const text = el("textarea", { class: "prompt-text", readonly: true, rows: "12", "aria-label": "Prompt para la IA" });
   text.value = prompt;
   const copy = el("button", { type: "button", class: "primary" }, icon("copy", 20), "Copiar el prompt");
@@ -521,7 +528,18 @@ function secondOpinion(prompt, declared) {
     }
     done.textContent = "Copiado. Pégalo en la IA que uses.";
   });
-  const [title, lead] = declared
+  const teacher = prompt.includes("<<<INICIO DE LA GUÍA DOCENTE>>>");
+  const [title, lead] = declared && kind === "sa"
+    ? [
+        "¿Trabajan tus actividades cada criterio? ¿Con qué evidencias?",
+        "Esta revisión solo mira lo que marcaste y lo que declara la guía. Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa, el contenido que ve el alumnado y la guía docente, y pide citas literales y una tabla con el instrumento, la técnica y la herramienta de cada criterio.",
+      ]
+    : declared && kind === "oa"
+    ? [
+        "¿Trabaja cada criterio al menos una actividad?",
+        "En un OA, cada criterio y cada saber marcado necesita al menos una actividad que lo trabaje. Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…): lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu propuesta didáctica.",
+      ]
+    : declared
     ? [
         "¿Trabajan de verdad tus actividades cada criterio?",
         "Esta revisión solo mira lo que marcaste. Para saber si las actividades trabajan cada criterio, copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu propuesta didáctica.",
@@ -540,6 +558,7 @@ function secondOpinion(prompt, declared) {
       { class: "ai-warning" },
       el("strong", {}, "Antes de pegarlo: "),
       "vas a enviar el contenido de tu propuesta didáctica a un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
+      teacher ? " El prompt incluye el contenido en modo docente: revisa que no haya datos del alumnado." : null,
     ),
     el("details", { class: "prompt-full" }, el("summary", {}, "Ver el prompt completo"), text),
   );
