@@ -143,6 +143,47 @@ const ADVICE = {
   },
 };
 
+// With the general vocabulary each element is named by its function: elsewhere a rubric is often an instrument.
+const ADVICE_GENERAL = {
+  "SA-003 REVIEW": {
+    title: "No consta qué produce el alumnado",
+    what: "La SA declara criterios, pero no se encuentra qué producciones del alumnado aportarán las evidencias. Que haya actividades interactivas no basta: pueden ser solo práctica, y las producciones pueden estar fuera del recurso (una exposición, una maqueta, un cuaderno).",
+    todo: "Indica en la guía didáctica, para cada criterio, qué produce el alumnado, dónde lo hace (en el recurso o fuera), cómo recoges la información y con qué valoras el logro.",
+  },
+  "SA-003 REVIEW herramienta": {
+    title: "Hay una rúbrica o lista de cotejo, pero no consta qué valora",
+    what: "La rúbrica o la lista de cotejo sirven al profesorado para valorar el logro; no son producciones del alumnado.",
+    todo: "Indica qué producción del alumnado se valorará con ella, esté o no en el recurso.",
+  },
+  "SA-004 REVIEW": {
+    title: "No consta con qué se valora el logro",
+    what: "No hay rúbrica, lista de cotejo, escala de valoración ni diana.",
+    todo: "Añade en modo docente con qué valorarás el logro de cada criterio.",
+  },
+  "SA-005 REVIEW": {
+    title: "No consta cómo se recoge la información",
+    what: "No se indica cómo recogerá el profesorado la información sobre el aprendizaje.",
+    todo: "Indícalo en la guía didáctica: análisis de producciones, observación sistemática, encuesta o entrevista.",
+  },
+  "SA-006 REVIEW": {
+    title: "Solo consta un tipo de producción del alumnado",
+    what: "Conviene que el alumnado aporte evidencias de distinto tipo.",
+    todo: "Combina producciones de distinto tipo: un texto, una exposición, una maqueta…",
+  },
+  "SA-007 REVIEW": {
+    title: "Se puntúa o pondera una producción del alumnado",
+    what: "Hay porcentajes o puntuaciones asignados a las producciones del alumnado.",
+    todo: "Comprueba qué permite la normativa de evaluación de tu comunidad.",
+  },
+};
+const FINE_GENERAL = {
+  "SA-003": "Consta lo que produce el alumnado",
+  "SA-004": "Consta con qué se valora el logro",
+  "SA-005": "Consta cómo se recoge la información",
+  "SA-006": "Las producciones del alumnado son variadas",
+  "SA-007": "No se puntúan ni ponderan las producciones",
+};
+
 // What a passing check means, in one line, for the list of things that are fine.
 const FINE = {
   "DEC-003": "Las marcas están completas",
@@ -199,6 +240,8 @@ const state = {
   scope: [],
   kind: "auto",
   includesEvaluation: false,
+  glossary: "",
+  general: false,
   file: null,
   bytes: null,
   request: 0,
@@ -343,8 +386,9 @@ function setKind(kind) {
   $("kind-evaluation").hidden = kind !== "oa";
 }
 
-$("kind").addEventListener("change", () => {
-  setKind(document.querySelector('input[name="kind"]:checked').value);
+$("kind").addEventListener("change", (event) => {
+  if (event.target.id === "glossary") state.glossary = event.target.value;
+  else setKind(document.querySelector('input[name="kind"]:checked').value);
   if (state.bytes) analyse();
 });
 
@@ -379,6 +423,7 @@ function analyse() {
     scope: state.scope,
     resourceType: state.kind,
     includesEvaluation: state.kind === "oa" && state.includesEvaluation,
+    glossary: state.glossary,
   });
 }
 
@@ -469,6 +514,7 @@ const ATTENTION = new Set(["FAIL", "REVIEW", "UNKNOWN"]);
 const ORDER = { FAIL: 0, REVIEW: 1, UNKNOWN: 2 };
 
 function explain(report, markdown, details, prompt) {
+  state.general = report.glossary === "general";
   const count = (status) => report.results.filter((r) => r.status === status).length;
   const attention = report.results.filter((r) => ATTENTION.has(r.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const selections = report.declarations.flatMap((d) => d.selections);
@@ -532,7 +578,7 @@ function secondOpinion(prompt, declared, kind) {
   const [title, lead] = declared && kind === "sa"
     ? [
         "¿Trabajan tus actividades cada criterio? ¿Con qué evidencias?",
-        "Esta revisión solo mira lo que marcaste y lo que declara la guía. Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa, el contenido que ve el alumnado y la guía docente, y pide citas literales y una tabla con el instrumento, la técnica y la herramienta de cada criterio.",
+        `Esta revisión solo mira lo que marcaste y lo que declara la guía. Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa, el contenido que ve el alumnado y la guía docente, y pide citas literales y una tabla con ${state.general ? "lo que produce el alumnado, cómo se recoge la información y con qué se valora" : "el instrumento, la técnica y la herramienta"} en cada criterio.`,
       ]
     : declared && kind === "oa"
     ? [
@@ -710,7 +756,14 @@ function assessmentCard(rows) {
         el(
           "thead",
           {},
-          el("tr", {}, ["Criterio", "Instrumento", "Dónde se realiza", "Técnica", "Herramienta"].map((h) => el("th", { scope: "col" }, h))),
+          el(
+            "tr",
+            {},
+            (state.general
+              ? ["Criterio", "Lo que produce el alumnado", "Dónde se realiza", "Cómo se recoge la información", "Con qué se valora"]
+              : ["Criterio", "Instrumento", "Dónde se realiza", "Técnica", "Herramienta"]
+            ).map((h) => el("th", { scope: "col" }, h)),
+          ),
         ),
         el(
           "tbody",
@@ -736,7 +789,8 @@ function suggestions(results, details) {
 function finding(result, details) {
   const kind = result.status.toLowerCase();
   const variant = result.rule === "DEC-001" && result.message.includes("competencias clave") ? " competencias" : "";
-  const advice = ADVICE[`${result.rule} ${result.status} ${result.target}`] ?? ADVICE[`${result.rule} ${result.status}${variant}`];
+  const texts = state.general ? { ...ADVICE, ...ADVICE_GENERAL } : ADVICE;
+  const advice = texts[`${result.rule} ${result.status} ${result.target}`] ?? texts[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
   const general = details[code];
   return el(
@@ -780,7 +834,7 @@ function fine(passes) {
         el(
           "li",
           {},
-          FINE[rule] ?? rule,
+          (state.general ? FINE_GENERAL[rule] : null) ?? FINE[rule] ?? rule,
           rule === "EVD-003" && evidence.length
             ? el("span", { class: "muted" }, ` (${evidence.map((e) => `«${e.page_name}»`).join(", ")})`)
             : null,

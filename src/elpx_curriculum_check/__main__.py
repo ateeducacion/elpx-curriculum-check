@@ -1,5 +1,5 @@
 """Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json] [--scope SBIG01 ...]
-[--type oa|sa|auto] [--includes-evaluation] [--format markdown]
+[--type oa|sa|auto] [--includes-evaluation] [--glossary canarias|general] [--format markdown]
 """
 
 import argparse
@@ -37,6 +37,11 @@ def main(argv=None):
     )
     parser.add_argument("--includes-evaluation", action="store_true", help="the learning object includes assessment")
     parser.add_argument(
+        "--glossary",
+        choices=("canarias", "general"),
+        help="assessment vocabulary; by default Canarias with the Canarian curriculum and general otherwise",
+    )
+    parser.add_argument(
         "--format", choices=("json", "markdown"), default="json", help="json (the contract) or markdown (for people)"
     )
     args = parser.parse_args(argv)
@@ -45,7 +50,12 @@ def main(argv=None):
     curriculum = load_curriculum(args.curriculum or fetch(load_manifest()["curriculum"], CACHE))
     try:
         report = check(
-            read_package(args.package), curriculum, args.scope, args.type, includes_evaluation=args.includes_evaluation
+            read_package(args.package),
+            curriculum,
+            args.scope,
+            args.type,
+            includes_evaluation=args.includes_evaluation,
+            glossary=args.glossary,
         )
     except ElpxError as error:
         output({"error": {"code": error.code, "message": str(error)}})

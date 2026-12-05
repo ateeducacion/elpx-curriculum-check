@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ateeducacion/elpx-curriculum-check/schemas/report.schema.json",
   "title": "Informe de elpx-curriculum-check",
-  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.5 del informe.",
+  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.6 del informe.",
   "oneOf": [
     {
       "$ref": "#/$defs/report"
@@ -26,6 +26,7 @@
         "curriculum",
         "scope",
         "resourceType",
+        "glossary",
         "declarations",
         "assessment",
         "results",
@@ -33,7 +34,7 @@
       ],
       "properties": {
         "reportVersion": {
-          "const": "0.5.0"
+          "const": "0.6.0"
         },
         "rulesetVersion": {
           "type": "string",
@@ -77,6 +78,13 @@
         },
         "resourceType": {
           "$ref": "#/$defs/resourceType"
+        },
+        "glossary": {
+          "description": "Terminología de evaluación: la de Canarias (instrumento, técnica, herramienta) o la general (cada elemento por su función).",
+          "enum": [
+            "canarias",
+            "general"
+          ]
         },
         "declarations": {
           "type": "array",
