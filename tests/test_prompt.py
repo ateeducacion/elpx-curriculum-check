@@ -353,3 +353,30 @@ def test_a_criterion_without_a_block_explanation_adds_nothing():
 
     assert _block({"bloque": "bc:X"}, {"bc:X": {"notation": "X"}}) == []
     assert _block({}, {}) == []
+
+
+def test_template_guidance_does_not_reach_the_prompt(curriculum):
+    """The template's «Ejemplo de redacción» boxes and «Recomendaciones para el profesorado» blocks (#44 review)."""
+    selection = {"type": "criterio", "codigoCriterio": "SBIG01CE1.1"}
+    props = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
+    idevices = [
+        Idevice("p0", "Fundamentación", "b0", "i0", "lomloe", props, True),
+        Idevice("p1", "Volcanes", "b1", "i1", "text", None, True, "<p>Explica qué es un volcán.</p>"),
+        Idevice("p1", "Volcanes", "b2", "i2", "text", None, True, "<p>Ejemplo de redacción: se aprenderá…</p>"),
+        Idevice(
+            "p1",
+            "Volcanes",
+            "b3",
+            "i3",
+            "text",
+            None,
+            True,
+            "<p>Usa la diana.</p>",
+            "Recomendaciones para el profesorado",
+        ),
+    ]
+    package = Package("0" * 64, idevices)
+    text = build(package, check(package, curriculum, resource_type="sa"), curriculum)
+    assert "Explica qué es un volcán" in text
+    assert "Ejemplo de redacción" not in text
+    assert "Usa la diana" not in text
