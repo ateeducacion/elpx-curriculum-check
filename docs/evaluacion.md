@@ -63,7 +63,7 @@ Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`,
 - **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Sin `options.resourceType`, la mutación se revisa sin tipología y el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` y `OA-005` dan REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
 - **Qué falta.**
   - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
-  - No hay mutación para `OA-004` (sin metacognición) ni para las reglas `SA-`: el recurso base no tiene «¿Qué he aprendido?» ni guía didáctica. Necesitan los casos de OA y SA del corpus de pruebas ([#39](https://github.com/ateeducacion/elpx-curriculum-check/issues/39)).
+  - De las reglas `SA-` solo hay mutación para `SA-007` (`mut/sa-ponderacion`, un instrumento con porcentaje de la nota). No hay mutación para `OA-004` (sin metacognición) ni para el resto de las `SA-`: el recurso base no tiene «¿Qué he aprendido?» ni guía didáctica, así que ya da esos avisos y una mutación no puede añadirlos. Necesitan los casos de OA y SA del corpus de pruebas ([#39](https://github.com/ateeducacion/elpx-curriculum-check/issues/39)).
 
 ## Cómo añadir un recurso
 
