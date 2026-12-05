@@ -8,6 +8,7 @@ sys.path.insert(0, "/home/pyodide/lib")
 from elpx_curriculum_check.curriculum import load_curriculum
 from elpx_curriculum_check.elpx import ElpxError, read_package
 from elpx_curriculum_check.markdown import render
+from elpx_curriculum_check.prompt import build as build_prompt
 from elpx_curriculum_check.rules import PREFIX, check
 
 CURRICULUM = load_curriculum("/home/pyodide/curriculo.json")
@@ -41,11 +42,14 @@ def describe(report):
 
 
 def run(path, scope_json):
+    prompt = None
     try:
-        report = check(read_package(path), CURRICULUM, json.loads(scope_json))
+        package = read_package(path)
+        report = check(package, CURRICULUM, json.loads(scope_json))
+        prompt = build_prompt(package, report, CURRICULUM)
     except ElpxError as error:
         report = {"error": {"code": error.code, "message": str(error)}}
-    result = {"report": report, "markdown": render(report), "details": describe(report)}
+    result = {"report": report, "markdown": render(report), "details": describe(report), "prompt": prompt}
     return json.dumps(result, ensure_ascii=False)
 `;
 

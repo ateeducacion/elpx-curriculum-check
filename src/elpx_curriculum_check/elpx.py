@@ -34,6 +34,7 @@ class Idevice:
     type: str
     json_properties: str | None
     learner_visible: bool
+    html_view: str | None = None
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,7 @@ def _idevices(root):
                         learner_visible=page_id in visible_pages
                         and block_shown
                         and _shown(_properties(component, "odeComponentsProperties")),
+                        html_view=_child_text(component, "htmlView"),
                     )
                 )
     return idevices

@@ -754,6 +754,52 @@ select {
   padding-block: 0.2rem;
 }
 
+.ai .ai-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai .ai-title .muted {
+  font-weight: 400;
+  font-size: 0.95rem;
+}
+
+.ai-body {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0 1.5rem 1.3rem;
+}
+
+.ai-warning {
+  background: var(--review-bg);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.95rem;
+}
+
+.prompt-text {
+  width: 100%;
+  font: 0.85rem/1.45 var(--mono);
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.7rem;
+  resize: vertical;
+}
+
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.copied {
+  color: var(--pass);
+  font-weight: 700;
+}
+
 .keep-in-mind {
   padding: 1.1rem 1.5rem;
   border-radius: 0.9rem;
@@ -936,6 +982,7 @@ dialog ul {
   .app-header button,
   .file-bar button,
   .report-end,
+  .ai,
   .app-footer .footer-links {
     display: none !important;
   }

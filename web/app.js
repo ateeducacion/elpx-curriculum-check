@@ -151,7 +151,7 @@ worker.onmessage = ({ data }) => {
     if (state.bytes) analyse();
     else say("");
   } else if (data.type === "result" && data.id === state.request) {
-    showReport(data.report, data.markdown, data.details ?? {});
+    showReport(data.report, data.markdown, data.details ?? {}, data.prompt);
   } else if (data.type === "failure") {
     say(`No se ha podido completar la revisión: ${data.message}`, "error");
   }
@@ -281,14 +281,14 @@ for (const button of document.querySelectorAll("[data-example]")) {
 
 // --- the report -------------------------------------------------------------------------------------
 
-function showReport(report, markdown, details) {
+function showReport(report, markdown, details, prompt) {
   say("");
   state.details = details;
   ui.start.hidden = true;
   ui.result.hidden = false;
   $("file-name").textContent = state.file?.name ?? "Tu proyecto";
   $("file-scope").textContent = state.scope.length ? state.scope.map(scopeLabel).join("; ") : "Sin materia indicada";
-  const parts = report.error ? unreadable(report.error) : explain(report, markdown, details);
+  const parts = report.error ? unreadable(report.error) : explain(report, markdown, details, prompt);
   $("report").replaceChildren(...parts.filter(Boolean));
   ui.result.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -313,7 +313,7 @@ function unreadable(error) {
 const ATTENTION = new Set(["FAIL", "REVIEW", "UNKNOWN"]);
 const ORDER = { FAIL: 0, REVIEW: 1, UNKNOWN: 2 };
 
-function explain(report, markdown, details) {
+function explain(report, markdown, details, prompt) {
   const count = (status) => report.results.filter((r) => r.status === status).length;
   const attention = report.results.filter((r) => ATTENTION.has(r.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const selections = report.declarations.flatMap((d) => d.selections);
@@ -341,8 +341,57 @@ function explain(report, markdown, details) {
         "Esta revisión mira lo que marcaste, no si las actividades trabajan de verdad cada criterio. Eso solo puedes valorarlo tú.",
       ),
     ),
+    prompt ? secondOpinion(prompt) : null,
     actions(report, markdown),
   ];
+}
+
+// A prompt the teacher can paste into an AI of their choice. Nothing is sent from here.
+function secondOpinion(prompt) {
+  const text = el("textarea", { class: "prompt-text", readonly: true, rows: "10", "aria-label": "Prompt para la IA" });
+  text.value = prompt;
+  const copy = el("button", { type: "button", class: "primary" }, "Copiar el prompt");
+  const done = el("span", { class: "copied", role: "status" });
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+    } catch {
+      text.select();
+      document.execCommand("copy");
+    }
+    done.textContent = "Copiado. Pégalo en la IA que uses.";
+  });
+  return el(
+    "details",
+    { class: "card fold ai" },
+    el(
+      "summary",
+      {},
+      el(
+        "span",
+        { class: "ai-title" },
+        "¿Trabajan de verdad las actividades cada criterio?",
+        el("span", { class: "muted" }, "Pide una segunda opinión a una IA"),
+      ),
+    ),
+    el(
+      "div",
+      { class: "ai-body" },
+      el(
+        "p",
+        {},
+        "Este prompt lleva el texto oficial de tus criterios y el contenido que ve el alumnado. Cópialo y pégalo en la IA que uses (ChatGPT, Gemini, Claude…): le pide que valore cada criterio con citas literales de tu proyecto.",
+      ),
+      el(
+        "p",
+        { class: "ai-warning" },
+        el("strong", {}, "Antes de copiar: "),
+        "vas a pegar el contenido de tu proyecto en un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
+      ),
+      text,
+      el("p", { class: "ai-actions" }, copy, done),
+    ),
+  );
 }
 
 function summary(report, fails, reviews, passes) {
