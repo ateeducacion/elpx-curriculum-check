@@ -7,10 +7,13 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.4.0"
-RULESET_VERSION = "0.4.0"
-RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001")
+RULESET_VERSION = "0.5.0"
+OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
+RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001", *OA_RULES)
 # Rules about the whole resource, answered once and never per lomloe iDevice.
-RESOURCE_RULES = ("CUR-005", "TIP-001")
+RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES)
+# A learning object works one or two criteria; three only as an exception. An orientation, not a norm.
+OA_MAX_CRITERIA = 2
 # Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
 SCOPE_RULES = ("CUR-002", "CUR-005")
 NO_SCOPE = "No se ha declarado el alcance (--scope): no se infiere de las declaraciones."
@@ -85,6 +88,10 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         results += [_result(rule, "NOT_APPLICABLE", None, NO_SCOPE) for rule in SCOPE_RULES]
     kind = _resource_type(package, curriculum, declarations, resource_type, includes_evaluation)
     results.append(_check_type(kind))
+    # OA rules only appear in a learning object, where OA-002 replaces EVD-003.
+    if _effective_type(kind) == "oa":
+        results = [r for r in results if r["rule"] != "EVD-003"]
+        results += _check_oa(package, curriculum, declarations, kind, activities)
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
@@ -143,23 +150,14 @@ def _type_signals(package, curriculum, declarations):
     if match:
         kind = match.group(1).lower()
         signals.append({"supports": kind, "reason": f"el título empieza por «{match.group(1)}»", "title": True})
-    names = [p.name for p in package.pages] or [i.page_name for i in package.idevices]
-    names += [i.block_name for i in package.idevices]
-    found = {}
-    for name in names:
-        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS, *SA_SECTIONS):
-            if re.search(rf"\b{key}\b", _fold(name)):
-                found.setdefault(key, " ".join(name.split()))
-    if "evaluacion" in found and not _own_evaluation(package):
-        del found["evaluacion"]
+    found = _sections(package)
     assessment = [found[k] for k in SA_SECTIONS if k in found]
     if OA_GUIDE in found and not assessment:
         signals.append({"supports": "oa", "reason": "su guía didáctica no tiene evaluación con contenido propio"})
     if assessment:
         quoted = ", ".join(f"«{n}»" for n in assessment[:3])
         signals.append({"supports": "sa", "reason": f"tiene apartados de evaluación o de secuencia ({quoted})"})
-    criteria = sorted({s["code"] for d in declarations for s in d["selections"] if s["type"] == "criterio"})
-    subjects = {curriculum.nodes.get(f"crit:{c}", {}).get("materia_curso") for c in criteria} - {None}
+    criteria, subjects = _criteria(declarations, curriculum)
     if len(criteria) >= 3:
         signals.append({"supports": "sa", "reason": f"declara {len(criteria)} criterios"})
     elif criteria and len(subjects) < 2:
@@ -186,6 +184,103 @@ def template_guidance(idevice):
     """Guidance boxes of the official template, which authors should delete: never content of the resource."""
     return bool(
         TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
+    )
+
+
+def _sections(package):
+    """Template section keys found in page and block names, with the first name that matched each one."""
+    names = [p.name for p in package.pages] or [i.page_name for i in package.idevices]
+    names += [i.block_name for i in package.idevices]
+    found = {}
+    for name in names:
+        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS, *SA_SECTIONS):
+            if re.search(rf"\b{key}\b", _fold(name)):
+                found.setdefault(key, " ".join(name.split()))
+    if "evaluacion" in found and not _own_evaluation(package):
+        del found["evaluacion"]
+    return found
+
+
+def _criteria(declarations, curriculum):
+    criteria = sorted({s["code"] for d in declarations for s in d["selections"] if s["type"] == "criterio"})
+    subjects = {curriculum.nodes.get(f"crit:{c}", {}).get("materia_curso") for c in criteria} - {None}
+    return criteria, subjects
+
+
+def _effective_type(kind):
+    if kind["declared"]:
+        return kind["declared"]
+    return kind["detected"] if kind["confidence"] in ("high", "medium") else None
+
+
+# Grades or pass marks shown to learners; matched on lowercase text without accents.
+GRADES = re.compile(r"\bsobre (10|diez|100)\b|\bnota minima\b|\bpuntuacion minima\b|\bcalificacion")
+JUSTIFICATION_PARTS = {
+    "qué se aprenderá": re.compile(r"\baprender"),
+    "a través de qué": re.compile(r"\ba traves de\b|\bmediante\b"),
+    "con qué finalidad": re.compile(r"\bfinalidad\b|\bcon el fin de\b|\bcon el objetivo de\b|\bproposito\b"),
+}
+
+
+def _check_oa(package, curriculum, declarations, kind, activities):
+    """OA-001 to OA-005: orientations for a learning object. Never a FAIL."""
+    found = _sections(package)
+    visible = [i for i in package.idevices if i.learner_visible]
+    return [
+        _check_oa_scope(*_criteria(declarations, curriculum)),
+        _check_oa_activities(activities),
+        _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
+        _check_oa_metacognition(found, activities),
+        _check_oa_justification([i for i in visible if re.search(r"\bjustificacion\b", _fold(i.page_name))]),
+    ]
+
+
+def _check_oa_scope(criteria, subjects):
+    if not criteria:
+        return _result("OA-001", "NOT_APPLICABLE", None, "No hay criterios declarados.")
+    if len(criteria) > OA_MAX_CRITERIA or len(subjects) > 1:
+        message = f"Declara {len(criteria)} criterios de {len(subjects)} materias y cursos; un OA trabaja uno o dos."
+        return _result("OA-001", "REVIEW", None, message)
+    return _result("OA-001", "PASS", None, f"Declara {len(criteria)} criterios de una sola materia y curso.")
+
+
+def _check_oa_activities(activities):
+    if activities["actividad"]:
+        message = "Hay actividades interactivas visibles; el prompt valora si cada criterio y saber tiene la suya."
+        return _result("OA-002", "PASS", None, message, activities["actividad"])
+    if activities["sin_interpretar"]:
+        kinds = sorted({a["type"] for a in activities["sin_interpretar"]})
+        return _result("OA-002", "UNKNOWN", None, f"No se interpretan los iDevices de tipo {kinds}.")
+    return _result("OA-002", "REVIEW", None, "No hay ninguna actividad que trabaje lo declarado.")
+
+
+def _check_oa_grades(visible, includes_evaluation):
+    if includes_evaluation:
+        message = "El OA incluye evaluación: la revisarán las reglas SA-003 a SA-007 cuando existan."
+        return _result("OA-003", "NOT_APPLICABLE", None, message)
+    graded = [_location(i) | {"type": i.type} for i in visible if GRADES.search(_fold(_plain(i.html_view)))]
+    if graded:
+        message = "Hay notas o puntuaciones, pero no un apartado de evaluación."
+        return _result("OA-003", "REVIEW", None, message, graded)
+    return _result("OA-003", "PASS", None, "No se encuentran notas ni puntuaciones dirigidas al alumnado.")
+
+
+def _check_oa_metacognition(found, activities):
+    if "que he aprendido" in found or activities["autoevaluacion"]:
+        return _result("OA-004", "PASS", None, "Hay una página «¿Qué he aprendido?» o una autoevaluación visible.")
+    return _result("OA-004", "REVIEW", None, "No hay página «¿Qué he aprendido?» ni autoevaluación visible.")
+
+
+def _check_oa_justification(idevices):
+    if not idevices:
+        return _result("OA-005", "REVIEW", None, "No se encuentra una página de justificación.")
+    text = _fold(" ".join(_plain(i.html_view) for i in idevices))
+    missing = [part for part, pattern in JUSTIFICATION_PARTS.items() if not pattern.search(text)]
+    evidence = [_location(i) | {"type": i.type} for i in idevices]
+    if missing:
+        return _result("OA-005", "REVIEW", None, f"A la justificación le falta: {', '.join(missing)}.", evidence)
+    return _result(
+        "OA-005", "PASS", None, "La justificación dice qué se aprenderá, a través de qué y para qué.", evidence
     )
 
 

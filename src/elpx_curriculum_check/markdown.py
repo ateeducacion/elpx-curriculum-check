@@ -36,6 +36,7 @@ def render(report):
     ]
     by_status = {status: [r for r in report["results"] if r["status"] == status] for status in SECTIONS}
     lines += [f"| {title} | {len(by_status[status])} |" for status, title in SECTIONS.items()]
+    lines += _where(report["results"])
     for status, title in SECTIONS.items():
         if by_status[status]:
             lines += ["", f"## {title}", ""] + [_result(r) for r in by_status[status]]
@@ -56,6 +57,19 @@ def _type(kind):
     reasons = "; ".join(_text(s["reason"]) for s in kind["signals"] if s["supports"] == kind["detected"])
     confidence = CONFIDENCE[kind["confidence"]]
     return f"{kind['detected'].upper()} (detectada, confianza {confidence}{evaluation}: {reasons})"
+
+
+def _where(results):
+    """Activities of an OA by page, from the evidence of OA-002: what is worked and where."""
+    activities = next((r["evidence"] for r in results if r["rule"] == "OA-002" and r["status"] == "PASS"), [])
+    pages = {}
+    for activity in activities:
+        pages.setdefault(activity["page_name"], []).append(activity["type"])
+    if not pages:
+        return []
+    return ["", "## Qué se trabaja y dónde", ""] + [
+        f"- {_text(page)}: {', '.join(_text(t) for t in types)}" for page, types in pages.items()
+    ]
 
 
 def _result(result):

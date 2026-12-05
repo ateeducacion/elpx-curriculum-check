@@ -56,6 +56,36 @@ const ADVICE = {
     what: "No lo has indicado y el revisor no lo detecta con seguridad, así que no se aplican las comprobaciones propias de cada tipo.",
     todo: "Indícalo con «Cambiar tipo de recurso».",
   },
+  "OA-001 REVIEW": {
+    title: "Este OA trabaja muchos criterios",
+    what: "Un OA trabaja uno o dos criterios; tres solo de forma excepcional.",
+    todo: "Quédate con los criterios que de verdad trabajan las actividades, divide el recurso en varios OA o plántealo como SA.",
+  },
+  "OA-002 REVIEW": {
+    title: "No hay ninguna actividad que trabaje lo declarado",
+    what: "El alumnado no tiene a la vista ninguna actividad interactiva. Sin actividades, los criterios y saberes marcados se quedan en una declaración de intenciones.",
+    todo: "Añade al menos una actividad por cada criterio y cada saber marcado, junto a la explicación que trabaja.",
+  },
+  "OA-002 UNKNOWN": {
+    title: "Hay actividades que el revisor no sabe clasificar",
+    what: "No se puede saber si piden al alumnado una respuesta (por ejemplo, unas tarjetas de memoria).",
+    todo: "Revisa si alguna de esas actividades trabaja los criterios y saberes marcados.",
+  },
+  "OA-003 REVIEW": {
+    title: "El OA plantea una calificación",
+    what: "El OA pone notas o puntuaciones al alumnado, pero no tiene un apartado de evaluación. Por norma general, un OA no incluye evaluación: la evaluación corresponde a la SA en la que el profesorado lo integre.",
+    todo: "Quita las notas y las puntuaciones mínimas, y desactiva la puntuación de los iDevices cuando no sea imprescindible. Si el OA debe incluir evaluación, añade el apartado con sus instrumentos, técnicas y herramientas, y marca «Este OA incluye evaluación».",
+  },
+  "OA-004 REVIEW": {
+    title: "Falta un momento de metacognición",
+    what: "El alumnado no reflexiona sobre lo que ha aprendido en ningún punto.",
+    todo: "Añade al final de cada bloque una página «¿Qué he aprendido?», sin calificación.",
+  },
+  "OA-005 REVIEW": {
+    title: "La justificación no sigue el modelo",
+    what: "No se encuentran las tres partes: qué se aprenderá, a través de qué y con qué finalidad.",
+    todo: "Redacta la justificación con «se aprenderá… a través de… con la finalidad de…», tomando el qué de los criterios marcados.",
+  },
   "CUR-005 FAIL": {
     title: "Esa materia no se imparte en ese curso",
     what: "Según el currículo, la materia no existe en el curso elegido.",
@@ -74,6 +104,11 @@ const FINE = {
   "CUR-002": "Los criterios son de la materia y el curso indicados",
   "CUR-005": "La materia se imparte en ese curso",
   "TIP-001": "Se sabe qué tipo de recurso es",
+  "OA-001": "El OA trabaja uno o dos criterios",
+  "OA-002": "Hay actividades interactivas para el alumnado",
+  "OA-003": "El OA no plantea calificación",
+  "OA-004": "Hay momentos de metacognición",
+  "OA-005": "La justificación sigue el modelo",
 };
 
 const ERRORS = {
@@ -385,6 +420,7 @@ function explain(report, markdown, details, prompt) {
     kindNote(report.resourceType),
     prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio")) : askSubject(),
     ...selections.map((s) => card(s, details[s.code], attention)),
+    where(report.results),
     general.length
       ? el(
           "section",
@@ -555,6 +591,25 @@ function card(selection, info, attention) {
     mine.length
       ? mine.map((r) => finding(r, {}))
       : el("p", { class: "finding-ok" }, icon("pass", 20), "Sin avisos"),
+  );
+}
+
+// What is worked and where: the activities of an OA by page, from the evidence of OA-002.
+function where(results) {
+  const activities = results.find((r) => r.rule === "OA-002" && r.status === "PASS")?.evidence ?? [];
+  if (!activities.length) return null;
+  const pages = Map.groupBy(activities, (a) => a.page_name);
+  return el(
+    "section",
+    { class: "card" },
+    el("div", { class: "card-head" }, el("h2", {}, "Qué se trabaja y dónde")),
+    el(
+      "ul",
+      { class: "fine" },
+      [...pages].map(([page, items]) =>
+        el("li", {}, el("strong", {}, `«${page}»`), el("span", { class: "muted" }, ` ${items.map((a) => a.type).join(", ")}`)),
+      ),
+    ),
   );
 }
 

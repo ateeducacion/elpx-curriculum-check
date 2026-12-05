@@ -102,3 +102,21 @@ def test_an_undetected_type_is_reported_as_undetermined():
         "limitations": [],
     }
     assert "- Tipología: sin determinar" in render(report)
+
+
+def test_the_markdown_report_lists_what_is_worked_and_where(corpus, curriculum_path, capsys):
+    root, _ = corpus
+    main(
+        [
+            str(root / "valid/lomloe-with-quiz.elpx"),
+            "--curriculum",
+            str(curriculum_path),
+            "--type",
+            "oa",
+            "--format",
+            "markdown",
+        ]
+    )
+    text = capsys.readouterr().out
+    assert "## Qué se trabaja y dónde" in text
+    assert "trueorfalse" in text.split("## Qué se trabaja y dónde", 1)[1]

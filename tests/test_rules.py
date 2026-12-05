@@ -4,7 +4,7 @@ import pytest
 
 from elpx_curriculum_check.curriculum import Curriculum, load_curriculum
 from elpx_curriculum_check.elpx import Idevice, Package, Page, read_package
-from elpx_curriculum_check.rules import RULES, check
+from elpx_curriculum_check.rules import OA_RULES, RULES, check
 
 # FAIL results (rule, target) that each lomloe case of the corpus must produce, and nothing else.
 EXPECTED_FAILS = {
@@ -53,7 +53,7 @@ def test_resources_without_a_declaration_are_not_applicable(corpus, curriculum):
         assert report["declarations"] == [], case["id"]
         about_declarations = [r for r in report["results"] if r["rule"] != "TIP-001"]
         assert {r["status"] for r in about_declarations} == {"NOT_APPLICABLE"}, case["id"]
-        assert {r["rule"] for r in report["results"]} == set(RULES), case["id"]
+        assert {r["rule"] for r in report["results"]} == set(RULES) - set(OA_RULES), case["id"]
 
 
 def test_pairs_change_the_declaration(corpus, curriculum):
@@ -466,3 +466,90 @@ def test_includes_evaluation_only_applies_to_a_declared_oa():
         ]
         is True
     )
+
+
+# Rules for a learning object (OA), #35.
+
+JUSTIFICATION = (
+    "<p>Se aprenderá a reconocer los volcanes de Canarias a través de imágenes y mapas, "
+    "con la finalidad de valorar el paisaje de las islas.</p>"
+)
+
+
+def full_oa(*criteria, justification=JUSTIFICATION, activities=("complete",), learned=True, texts=()):
+    """A complete OA: justification, guide with the lomloe iDevice, activities and «¿Qué he aprendido?»."""
+    base = oa_package(*criteria)
+    names = ["Justificación", "Guía didáctica", "Fundamentación curricular", "Volcanes"]
+    names += ["¿Qué he aprendido?"] if learned else []
+    pages = [Page(f"p{n}", name, "", n, True) for n, name in enumerate(names)]
+    idevices = [
+        Idevice("p0", "Justificación", "b0", "j", "text", None, True, justification),
+        base.idevices[0],
+        *(Idevice("p3", "Volcanes", "b3", f"a{n}", kind, None, True) for n, kind in enumerate(activities)),
+        *(Idevice("p3", "Volcanes", "b3", f"t{n}", "text", None, True, html) for n, html in enumerate(texts)),
+    ]
+    return Package("0" * 64, idevices, {"pp_title": "Volcanes"}, pages)
+
+
+def oa_results(report):
+    return {
+        r["rule"]: (r["status"], [e["idevice_id"] for e in r["evidence"]])
+        for r in report["results"]
+        if r["rule"].startswith("OA-")
+    }
+
+
+def test_a_complete_oa_without_assessment_passes_every_oa_rule():
+    report = check(full_oa("X01CE1.1"), two_subjects(), resource_type="oa")
+    assert {rule: status for rule, (status, _) in oa_results(report).items()} == {
+        "OA-001": "PASS",
+        "OA-002": "PASS",
+        "OA-003": "PASS",
+        "OA-004": "PASS",
+        "OA-005": "PASS",
+    }
+    assert oa_results(report)["OA-002"] == ("PASS", ["a0"])
+    assert statuses(report, "EVD-003") == []
+
+
+def test_more_than_two_criteria_or_two_subjects_ask_for_review_in_oa001():
+    many = check(full_oa("X01CE1.1", "X01CE1.2", "Y01CE1.1"), two_subjects(), resource_type="oa")
+    assert statuses(many, "OA-001") == ["REVIEW"]
+    mixed = check(full_oa("X01CE1.1", "Y01CE1.1"), two_subjects(), resource_type="oa")
+    assert statuses(mixed, "OA-001") == ["REVIEW"]
+
+
+def test_an_oa_without_activities_or_with_uninterpreted_ones():
+    none = check(full_oa("X01CE1.1", activities=()), two_subjects(), resource_type="oa")
+    assert statuses(none, "OA-002") == ["REVIEW"]
+    cards = check(full_oa("X01CE1.1", activities=("flipcards",)), two_subjects(), resource_type="oa")
+    assert statuses(cards, "OA-002") == ["UNKNOWN"]
+
+
+def test_grades_in_an_oa_without_assessment_ask_for_review():
+    graded = full_oa("X01CE1.1", texts=("<p>Necesitas una <b>nota mínima</b> de 5 sobre 10.</p>",))
+    assert oa_results(check(graded, two_subjects(), resource_type="oa"))["OA-003"] == ("REVIEW", ["t0"])
+    declared = check(graded, two_subjects(), resource_type="oa", includes_evaluation=True)
+    assert statuses(declared, "OA-003") == ["NOT_APPLICABLE"]
+
+
+def test_metacognition_is_a_learned_page_or_a_visible_self_assessment():
+    without = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
+    assert statuses(without, "OA-004") == ["REVIEW"]
+    checklist = full_oa("X01CE1.1", learned=False, activities=("complete", "checklist"))
+    assert statuses(check(checklist, two_subjects(), resource_type="oa"), "OA-004") == ["PASS"]
+
+
+def test_the_justification_needs_what_how_and_why():
+    partial = full_oa("X01CE1.1", justification="<p>Se aprenderá a reconocer volcanes a través de mapas.</p>")
+    assert statuses(check(partial, two_subjects(), resource_type="oa"), "OA-005") == ["REVIEW"]
+    missing = oa_package("X01CE1.1")
+    assert statuses(check(missing, two_subjects(), resource_type="oa"), "OA-005") == ["REVIEW"]
+
+
+def test_oa_rules_do_not_apply_to_an_sa_or_an_unknown_type():
+    sa = check(full_oa("X01CE1.1"), two_subjects(), resource_type="sa")
+    assert oa_results(sa) == {}
+    assert statuses(sa, "EVD-003") == ["PASS"]
+    unknown = check(Package("0" * 64, []), two_subjects())
+    assert oa_results(unknown) == {}
