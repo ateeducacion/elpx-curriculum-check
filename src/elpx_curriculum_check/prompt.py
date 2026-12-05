@@ -178,7 +178,9 @@ RULES_ASSESSMENT_GENERAL = """\
 recoge la información (técnicas) y el soporte con el que valora el logro (rúbricas, listas de cotejo, escalas). \
 Usa la terminología del marco autonómico que se indique y, si no se indica, nombra cada elemento por su función.
 12. Toma lo que produce el alumnado de lo que declaran la guía o el texto, esté dentro o fuera del recurso; no lo \
-deduzcas de las actividades. Si no consta, escribe «no consta»."""
+deduzcas de las actividades. Si no consta, escribe «no consta».
+13. La autoevaluación y la coevaluación no son evidencias para calificar: informan al alumnado, pero la \
+calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), individual o grupal."""
 ANSWER_ASSESSMENT_GENERAL = """\
 ### Evaluación
 Una tabla por criterio: Criterio | Lo que produce el alumnado | Dónde se realiza (en qué página del recurso o \

@@ -389,6 +389,7 @@ def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
     rules = asked(text)
     assert "herramienta" not in rules
     assert "nombra cada elemento por su función" in rules
+    assert "la autoevaluación y la coevaluación no son evidencias para calificar" in rules
     assert "Orden de 31 de mayo de 2023" not in text
     assert "normativa autonómica de evaluación" in text
     canarian = typed(curriculum, "sa")
