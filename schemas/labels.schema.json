@@ -47,6 +47,29 @@
             "pattern": "^(asig:)?[A-Z0-9]+$"
           }
         },
+        "options": {
+          "description": "Opciones del validador para el recurso base y la mutación: tipología (--type), evaluación en un OA (--includes-evaluation) y marco terminológico (--glossary).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "resourceType": {
+              "enum": [
+                "oa",
+                "sa",
+                "auto"
+              ]
+            },
+            "includesEvaluation": {
+              "type": "boolean"
+            },
+            "glossary": {
+              "enum": [
+                "canarias",
+                "general"
+              ]
+            }
+          }
+        },
         "mutation": {
           "$ref": "#/$defs/mutation"
         },
@@ -257,6 +280,28 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "add": {
+          "description": "Textos visibles para el alumnado que se añaden, cada uno en un iDevice de texto de la página indicada.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page",
+              "html"
+            ],
+            "properties": {
+              "page": {
+                "type": "string",
+                "minLength": 1
+              },
+              "html": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         }
       }

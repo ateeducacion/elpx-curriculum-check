@@ -367,5 +367,215 @@
       }
     ],
     "notes": "Abstención: sin currículo para el dataset no se juzga nada. CUR-005 sigue dando PASS porque solo depende del alcance."
+  },
+  {
+    "id": "mut/oa-sin-actividades",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "resourceType": "oa"
+    },
+    "mutation": {
+      "description": "Declarado como OA, se elimina el cuestionario: no queda ninguna actividad interactiva.",
+      "drop": [
+        "trueorfalse"
+      ]
+    },
+    "expected": [
+      {
+        "rule": "OA-002",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/oa-cuatro-criterios",
+    "split": "tuning",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "resourceType": "oa"
+    },
+    "mutation": {
+      "description": "Declarado como OA, marca cuatro criterios de 1.º ESO (con texto, descriptores y resumen coherentes); un OA trabaja uno o dos.",
+      "set": [
+        {
+          "path": [
+            "lomloeSelections"
+          ],
+          "value": [
+            {
+              "type": "criterio",
+              "codigoCriterio": "SBIG01CE1.1",
+              "descripcionCriterio": "Explicar conceptos y procesos biológicos y geológicos interpretando información en diferentes formatos, con el fin de elaborar conclusiones y compartir conocimiento con actitud cooperativa y respetuosa.",
+              "competenciasClave": [
+                "CCL1",
+                "CCL2",
+                "STEM4"
+              ],
+              "partial": false
+            },
+            {
+              "type": "criterio",
+              "codigoCriterio": "SBIG01CE1.2",
+              "descripcionCriterio": "Transmitir información sobre procesos biológicos y geológicos o textos científicos divulgativos sencillos de forma clara y utilizando el vocabulario y los formatos adecuados con el fin de facilitar su comprensión y generar curiosidad e interés por la ciencia.",
+              "competenciasClave": [
+                "CCL1",
+                "CCL2",
+                "CCL5",
+                "STEM4",
+                "CD3",
+                "CCEC4"
+              ],
+              "partial": false
+            },
+            {
+              "type": "criterio",
+              "codigoCriterio": "SBIG01CE1.3",
+              "descripcionCriterio": "Explicar fenómenos biológicos y geológicos representándolos mediante modelos y diagramas utilizando, cuando sea posible, algún paso del diseño de ingeniería y herramientas digitales, para crear nuevos contenidos y generar de forma colaborativa productos comunicativos en diversos soportes.",
+              "competenciasClave": [
+                "CCL1",
+                "STEM4",
+                "CD2",
+                "CCEC4"
+              ],
+              "partial": false
+            },
+            {
+              "type": "criterio",
+              "codigoCriterio": "SBIG01CE2.1",
+              "descripcionCriterio": "Localizar, seleccionar y organizar de manera guiada información de distintas fuentes, respetando la propiedad intelectual, para resolver cuestiones biológicas y geológicas relacionadas con el medio natural",
+              "competenciasClave": [
+                "CCL3",
+                "CD1",
+                "CD2"
+              ],
+              "partial": false
+            }
+          ]
+        }
+      ],
+      "replace": [
+        {
+          "field": "lomloeSummaryHtml",
+          "old": "SBIG01CE1.1</span>",
+          "new": "SBIG01CE1.1</span><span class=\"lomloe-criterio-code-badge\">SBIG01CE1.2</span><span class=\"lomloe-criterio-code-badge\">SBIG01CE1.3</span><span class=\"lomloe-criterio-code-badge\">SBIG01CE2.1</span>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "OA-001",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/oa-nota-sobre-10",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "resourceType": "oa"
+    },
+    "mutation": {
+      "description": "Declarado como OA, un texto visible pide una nota mínima sobre 10.",
+      "add": [
+        {
+          "page": "Comprueba lo aprendido",
+          "html": "<p>Necesitas una nota mínima de 5 sobre 10 para superar el reto.</p>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "OA-003",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/instrumento-rubrica",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "glossary": "canarias"
+    },
+    "mutation": {
+      "description": "Un texto visible llama instrumento a la rúbrica (en Canarias es una herramienta).",
+      "add": [
+        {
+          "page": "Situación de aprendizaje",
+          "html": "<p>Instrumento de evaluación: rúbrica del criterio.</p>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "TERM-001",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/sa-ponderacion",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "resourceType": "sa"
+    },
+    "mutation": {
+      "description": "Declarado como SA, se añade un texto que da un porcentaje de la nota a un instrumento: en Canarias se califican los criterios, no los instrumentos.",
+      "add": [
+        {
+          "page": "Evaluación",
+          "html": "<p>Instrumento de evaluación: cuestionario en línea, 40 % de la nota.</p>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "SA-007",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
   }
 ]
