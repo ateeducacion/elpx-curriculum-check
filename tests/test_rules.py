@@ -196,9 +196,15 @@ def test_the_corpus_declarations_beside_a_text_need_review(corpus, curriculum):
 def test_an_unknown_idevice_type_in_the_corpus_is_not_interpreted():
     from elpx_curriculum_check.rules import activity_kind
 
-    assert activity_kind("future-widget") == "uninterpreted"
-    assert activity_kind("trueorfalse") == "evaluable"
-    assert activity_kind("lomloe") == "not_evaluable"
+    def dev(kind, *, teacher_only=False):
+        return Idevice("p", "Page", "b", "i", kind, None, not teacher_only, teacher_only=teacher_only)
+
+    assert activity_kind(dev("future-widget")) == "sin_interpretar"
+    assert activity_kind(dev("trueorfalse")) == "actividad"
+    assert activity_kind(dev("checklist")) == "autoevaluacion"
+    assert activity_kind(dev("rubric", teacher_only=True)) == "herramienta"
+    assert activity_kind(dev("progress-report")) == "seguimiento"
+    assert activity_kind(dev("lomloe")) == "informativo"
 
 
 def test_a_quiz_on_a_sibling_page_is_evidence_for_the_declaration(corpus, curriculum):
@@ -272,3 +278,35 @@ def test_the_scope_is_checked_even_without_a_declaration(corpus, curriculum):
     report = check(read_package(root / "valid/seeded-small.elpx"), curriculum, scope=["SBIG01"])
     assert results(report, "CUR-005") == [("PASS", "asig:SBIG01")]
     assert statuses(report, "CUR-002") == ["NOT_APPLICABLE"]
+
+
+def test_evd003_cites_only_actividad_idevices_and_excludes_checklists():
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION})
+    package = lomloe_package(
+        declaring("X01CE1.1"),
+        ("complete", True),
+        ("sort", True),
+        ("classify", True),
+        ("complete", True),
+        ("sort", True),
+        ("checklist", True),
+        ("checklist", True),
+        ("checklist", True),
+        ("checklist", True),
+    )
+    assert evd003(check(package, curriculum)) == [("PASS", "crit:X01CE1.1", ["i0", "i1", "i2", "i3", "i4"])]
+
+
+def test_only_visible_rubric_or_teacher_tool_gives_review_in_evd003():
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION})
+    visible_rubric = lomloe_package(declaring("X01CE1.1"), ("rubric", True))
+    assert evd003(check(visible_rubric, curriculum)) == [("REVIEW", "crit:X01CE1.1", [])]
+
+    teacher_rubric = Package(
+        sha256="0" * 64,
+        idevices=[
+            Idevice("p", "Page", "b", "i", "lomloe", json.dumps(declaring("X01CE1.1")), True),
+            Idevice("p", "Page", "b", "i0", "rubric", None, False, teacher_only=True),
+        ],
+    )
+    assert evd003(check(teacher_rubric, curriculum)) == [("REVIEW", "crit:X01CE1.1", [])]
