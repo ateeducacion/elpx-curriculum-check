@@ -6,6 +6,7 @@ SECTIONS = {
     "FAIL": "Para corregir",
     "REVIEW": "Para revisar",
     "UNKNOWN": "Sin datos suficientes",
+    "SUGGESTION": "Sugerencias",
     "PASS": "Correctos",
     "NOT_APPLICABLE": "No aplicables",
 }

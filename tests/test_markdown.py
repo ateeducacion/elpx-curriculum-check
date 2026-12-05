@@ -120,3 +120,26 @@ def test_the_markdown_report_lists_what_is_worked_and_where(corpus, curriculum_p
     text = capsys.readouterr().out
     assert "## Qué se trabaja y dónde" in text
     assert "trueorfalse" in text.split("## Qué se trabaja y dónde", 1)[1]
+
+
+def test_suggestions_have_their_own_section_and_are_not_findings():
+    report = {
+        "package": {"sha256": "0" * 64},
+        "curriculum": {"version": "1.1.5", "sha256": "0" * 64},
+        "scope": [],
+        "results": [
+            {
+                "rule": "OA-004",
+                "status": "SUGGESTION",
+                "target": None,
+                "message": "Puedes añadir metacognición.",
+                "location": None,
+                "evidence": [],
+            }
+        ],
+        "limitations": [],
+    }
+    text = render(report)
+    assert "| Sugerencias | 1 |" in text
+    assert "| Para revisar | 0 |" in text
+    assert "## Sugerencias" in text

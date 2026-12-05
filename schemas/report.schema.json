@@ -205,8 +205,10 @@
             "FAIL",
             "REVIEW",
             "UNKNOWN",
+            "SUGGESTION",
             "NOT_APPLICABLE"
-          ]
+          ],
+          "description": "SUGGESTION: una recomendación que no es obligatoria; no cuenta entre lo que hay que revisar."
         },
         "target": {
           "description": "Elemento comprobado (crit:…, sb:…, asig:…, un campo del iDevice) o null si la regla no se aplica a ninguno.",

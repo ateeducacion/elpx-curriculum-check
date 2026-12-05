@@ -535,7 +535,8 @@ def test_grades_in_an_oa_without_assessment_ask_for_review():
 
 def test_metacognition_is_a_learned_page_or_a_visible_self_assessment():
     without = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
-    assert statuses(without, "OA-004") == ["REVIEW"]
+    # Metacognition is advisable, not required: a suggestion, never a REVIEW (#45 review).
+    assert statuses(without, "OA-004") == ["SUGGESTION"]
     checklist = full_oa("X01CE1.1", learned=False, activities=("complete", "checklist"))
     assert statuses(check(checklist, two_subjects(), resource_type="oa"), "OA-004") == ["PASS"]
 

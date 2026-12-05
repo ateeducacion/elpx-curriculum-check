@@ -272,7 +272,9 @@ def _check_oa_grades(visible, includes_evaluation):
 def _check_oa_metacognition(found, activities):
     if "que he aprendido" in found or activities["autoevaluacion"]:
         return _result("OA-004", "PASS", None, "Hay una página «¿Qué he aprendido?» o una autoevaluación visible.")
-    return _result("OA-004", "REVIEW", None, "No hay página «¿Qué he aprendido?» ni autoevaluación visible.")
+    # Advisable, not required: a suggestion that never counts as something to review.
+    message = "Puedes añadir una página «¿Qué he aprendido?» o una autoevaluación visible."
+    return _result("OA-004", "SUGGESTION", None, message)
 
 
 def _check_oa_justification(idevices):

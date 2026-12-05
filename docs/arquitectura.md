@@ -51,6 +51,7 @@ Los códigos son propuestas; se estabilizarán al definir el contrato. La justif
 - **FAIL:** existe una violación demostrable de la regla definida.
 - **REVIEW:** hay una inferencia semántica o decisión pedagógica pendiente.
 - **UNKNOWN:** faltan datos, el formato no se interpreta completamente o el solver no concluye.
+- **SUGGESTION:** una recomendación que no es obligatoria (por ejemplo, la metacognición en `OA-004`). No cuenta entre lo que hay que revisar: la web y el Markdown la muestran aparte, como sugerencia.
 - **NOT_APPLICABLE:** la regla no corresponde al alcance seleccionado.
 
 No reducir los estados a una puntuación única de calidad. La falta de datos no equivale automáticamente a incumplimiento.
@@ -77,7 +78,7 @@ Versión 0.4 del informe y del conjunto de reglas ([#2](https://github.com/ateed
   - `OA-001`: REVIEW con más de dos criterios (`OA_MAX_CRITERIA`, orientativo) o con criterios de más de una materia y curso.
   - `OA-002`: PASS si hay actividades (clase `actividad`) visibles, que se listan como evidencia y alimentan «Qué se trabaja y dónde»; UNKNOWN si solo hay iDevices sin interpretar; REVIEW si no hay ninguna. Que cada criterio y saber tenga su actividad lo valora el prompt.
   - `OA-003`: si el OA incluye evaluación (casilla o apartado de evaluación), NOT_APPLICABLE hasta que existan `SA-003` a `SA-007`. Si no, REVIEW cuando el texto visible para el alumnado habla de «sobre 10», «nota mínima», «puntuación mínima» o «calificación».
-  - `OA-004`: PASS con una página «¿Qué he aprendido?» o una autoevaluación visible (`checklist` o `rubric`).
+  - `OA-004`: PASS con una página «¿Qué he aprendido?» o una autoevaluación visible (`checklist` o `rubric`). Si no, SUGGESTION: la metacognición es recomendable, no obligatoria.
   - `OA-005`: PASS si el texto de la página de justificación tiene qué se aprenderá («aprender…»), a través de qué («a través de», «mediante») y con qué finalidad («finalidad», «con el fin de», «con el objetivo de», «propósito»). Es una búsqueda de expresiones, no una lectura del sentido.
 - **Alcance** (`--scope`, repetible). Materias y cursos a los que va dirigido el recurso, con la notación del currículo (`SBIG01` o `asig:SBIG01`). No se deduce de las declaraciones, porque entonces `CUR-002` siempre daría PASS. Por cada uno:
   - `CUR-005`: FAIL si la materia no se imparte en ese curso, con los cursos en que sí se imparte (Biología y Geología, `SBIG02`, solo está en 1.º, 3.º y 4.º de ESO), o si el código no existe.

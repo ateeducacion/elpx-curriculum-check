@@ -76,10 +76,10 @@ const ADVICE = {
     what: "El OA pone notas o puntuaciones al alumnado, pero no tiene un apartado de evaluación. Por norma general, un OA no incluye evaluación: la evaluación corresponde a la SA en la que el profesorado lo integre.",
     todo: "Quita las notas y las puntuaciones mínimas, y desactiva la puntuación de los iDevices cuando no sea imprescindible. Si el OA debe incluir evaluación, añade el apartado con sus instrumentos, técnicas y herramientas, y marca «Este OA incluye evaluación».",
   },
-  "OA-004 REVIEW": {
-    title: "Falta un momento de metacognición",
-    what: "El alumnado no reflexiona sobre lo que ha aprendido en ningún punto.",
-    todo: "Añade al final de cada bloque una página «¿Qué he aprendido?», sin calificación.",
+  "OA-004 SUGGESTION": {
+    title: "Puedes añadir un momento de metacognición",
+    what: "No se encuentra ningún momento en el que el alumnado reflexione sobre lo aprendido. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
+    todo: "Puedes añadir una página «¿Qué he aprendido?» o una autoevaluación, sin calificación.",
   },
   "OA-005 REVIEW": {
     title: "La justificación no sigue el modelo",
@@ -429,6 +429,7 @@ function explain(report, markdown, details, prompt) {
           general.map((r) => finding(r, details)),
         )
       : null,
+    suggestions(report.results.filter((r) => r.status === "SUGGESTION"), details),
     fine(report.results.filter((r) => r.status === "PASS")),
     el(
       "aside",
@@ -610,6 +611,17 @@ function where(results) {
         el("li", {}, el("strong", {}, `«${page}»`), el("span", { class: "muted" }, ` ${items.map((a) => a.type).join(", ")}`)),
       ),
     ),
+  );
+}
+
+// Advisable, not required: shown apart and never counted among the things to review.
+function suggestions(results, details) {
+  if (!results.length) return null;
+  return el(
+    "section",
+    { class: "card" },
+    el("div", { class: "card-head" }, el("h2", {}, "Sugerencias")),
+    results.map((r) => finding(r, details)),
   );
 }
 
