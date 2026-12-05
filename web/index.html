@@ -21,15 +21,28 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <div class="ribbon" aria-hidden="true"><span><b>Experimental</b></span></div>
-
     <header class="app-header">
       <div class="wrap">
         <a class="brand" href="./">
-          <img src="./ate-logo.png" alt="Área de Tecnología Educativa" width="34" height="35" />
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="34" height="34">
+            <path d="M6 2.5h8l5 5v14H6z" fill="currentColor" opacity=".15" />
+            <path d="M6 2.5h8l5 5v14H6zM14 2.5v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="m9 14 2.4 2.4L16 11.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
           <span>Revisor de fundamentación curricular</span>
         </a>
+        <span class="badge-experimental">Experimental</span>
+        <span class="spacer"></span>
         <button type="button" class="ghost" id="open-help" aria-haspopup="dialog">¿Cómo funciona?</button>
+        <button type="button" class="ghost icon" id="theme" aria-label="Cambiar a modo oscuro">
+          <svg class="moon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+            <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          </svg>
+          <svg class="sun" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+            <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+            <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -47,17 +60,11 @@
     </div>
 
     <main class="wrap">
-      <ol class="steps" aria-label="Pasos">
-        <li id="step-1" class="current"><span>1</span> Tu proyecto</li>
-        <li id="step-2"><span>2</span> El informe</li>
-      </ol>
-
       <section id="start" class="start">
         <h1>¿Está bien fundamentado tu proyecto?</h1>
         <p class="subtitle">
-          Compara los criterios de evaluación y los saberes que has marcado en el iDevice
-          <strong>Fundamentación curricular</strong> con el currículo oficial de Canarias, y te dice qué conviene
-          corregir o revisar.
+          Revisa los criterios y saberes que marcaste en el iDevice <strong>Fundamentación curricular</strong>
+          contra el currículo oficial de Canarias, y te dice qué arreglar.
         </p>
 
         <label class="drop" id="drop">
@@ -73,25 +80,32 @@
           <input class="sr" type="file" id="file" accept=".elpx,.zip" />
         </label>
 
-        <div class="scope">
-          <label for="scope-add">¿Para qué materia y curso es? <span class="optional">Opcional</span></label>
+        <div class="examples">
+          <span>¿Sin proyecto a mano? Prueba un ejemplo:</span>
+          <button type="button" class="example good" data-example="bien">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-4 9.2 2.8 2.8 5.4-5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            Uno bien hecho
+          </button>
+          <button type="button" class="example bad" data-example="mal">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm-3.2 5.8 6.4 6.4m0-6.4-6.4 6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+            Uno con errores
+          </button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+
+        <details class="scope" id="scope">
+          <summary><span aria-hidden="true">+</span> Indicar materia y curso <span class="optional">(opcional)</span></summary>
           <p class="hint" id="scope-help">
-            Si lo indicas, también se comprueba que los criterios marcados son de esa materia y ese curso. Si el
-            proyecto es interdisciplinar, añade todas sus materias.
+            También se comprobará que los criterios marcados son de esa materia y ese curso. Si el proyecto es
+            interdisciplinar, añade todas sus materias.
           </p>
           <div class="scope-row">
-            <select id="scope-add" aria-describedby="scope-help" disabled>
+            <select id="scope-add" aria-describedby="scope-help" aria-label="Materia y curso" disabled>
               <option value="">Cargando las materias…</option>
             </select>
             <ul class="chips" id="scope-chips" aria-label="Materias elegidas"></ul>
           </div>
-        </div>
-
-        <p class="status" id="status" role="status" aria-live="polite"></p>
-        <p class="example">
-          ¿No tienes un proyecto a mano?
-          <button type="button" class="link" id="example">Prueba con uno de ejemplo</button>
-        </p>
+        </details>
 
         <ul class="benefits">
           <li>
@@ -101,7 +115,7 @@
             </svg>
             <div>
               <strong>Privado</strong>
-              <p>Tu proyecto no sale de tu ordenador: todo se hace en este navegador.</p>
+              <p>El archivo no sale de tu ordenador: todo se hace en este navegador.</p>
             </div>
           </li>
           <li>
@@ -109,8 +123,8 @@
               <path d="M4 4.5h6a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5H4zM20 4.5h-6a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5H20z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
             </svg>
             <div>
-              <strong>Con el currículo oficial</strong>
-              <p>Los decretos LOMLOE de Canarias, en la versión <span id="curriculum-version">fijada</span> del currículo.</p>
+              <strong>Currículo oficial</strong>
+              <p>LOMLOE de Canarias, versión <span id="curriculum-version">fijada</span>.</p>
             </div>
           </li>
           <li>
@@ -120,13 +134,24 @@
             </svg>
             <div>
               <strong>Te dice qué hacer</strong>
-              <p>Cada aviso explica qué ocurre y cómo arreglarlo en eXeLearning.</p>
+              <p>Cada aviso, con su solución en eXeLearning.</p>
             </div>
           </li>
         </ul>
       </section>
 
-      <section id="result" class="result" tabindex="-1" hidden></section>
+      <section id="result" class="result" tabindex="-1" hidden>
+        <div class="file-bar">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28">
+            <path d="M6 2.5h8l5 5v14H6zM14 2.5v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <p><strong id="file-name"></strong><span id="file-scope"></span></p>
+          <span class="spacer"></span>
+          <button type="button" id="change-scope">Cambiar materia</button>
+          <button type="button" class="primary" id="another">Revisar otro proyecto</button>
+        </div>
+        <div id="report"></div>
+      </section>
 
       <noscript>Esta página necesita JavaScript.</noscript>
     </main>

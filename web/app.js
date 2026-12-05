@@ -42,9 +42,9 @@ const ADVICE = {
     todo: "Revisa tú si alguna de esas actividades evalúa el criterio.",
   },
   "CUR-002 FAIL": {
-    title: "Un criterio es de otra materia o de otro curso",
+    title: "Es de otra materia o de otro curso",
     what: "No pertenece a la materia y el curso que has indicado arriba.",
-    todo: "Si el proyecto es interdisciplinar, añade también esa materia arriba. Si no, comprueba que elegiste el curso correcto en el iDevice.",
+    todo: "Si el proyecto es interdisciplinar, añade también esa materia con «Cambiar materia». Si no, cambia el criterio en el iDevice.",
   },
   "CUR-005 FAIL": {
     title: "Esa materia no se imparte en ese curso",
@@ -88,7 +88,7 @@ const ui = {
 };
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-const state = { ready: false, subjects: new Map(), scope: [], file: null, bytes: null, request: 0 };
+const state = { ready: false, subjects: new Map(), scope: [], file: null, bytes: null, request: 0, details: {} };
 
 // --- DOM helpers -----------------------------------------------------------------------------------
 
@@ -137,11 +137,6 @@ function say(text, kind = "") {
 
 function size(bytes) {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
-function step(n) {
-  $("step-1").className = n === 1 ? "current" : "done";
-  $("step-2").className = n === 2 ? "current" : "";
 }
 
 // --- the engine ------------------------------------------------------------------------------------
@@ -266,25 +261,37 @@ ui.drop.addEventListener("drop", (event) => {
 window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 
-$("example").addEventListener("click", async () => {
-  const blob = await (await fetch("./examples/ejemplo.elpx")).blob();
-  if (state.subjects.has("asig:SBIG01") && !state.scope.length) {
-    state.scope = ["asig:SBIG01"];
-    drawChips();
-  }
-  take(new File([blob], "volcanes-de-canarias.elpx"));
-});
+// Two corpus projects: one that passes and one with things to fix, each with the subject it was made for.
+const EXAMPLES = {
+  bien: { file: "ejemplo-bien-hecho.elpx", scope: "asig:SBIG01" },
+  mal: { file: "ejemplo-con-errores.elpx", scope: "asig:SBIG03" },
+};
+
+for (const button of document.querySelectorAll("[data-example]")) {
+  button.addEventListener("click", async () => {
+    const example = EXAMPLES[button.dataset.example];
+    const blob = await (await fetch(`./examples/${button.dataset.example}.elpx`)).blob();
+    if (state.subjects.has(example.scope)) {
+      state.scope = [example.scope];
+      drawChips();
+    }
+    take(new File([blob], example.file));
+  });
+}
 
 // --- the report -------------------------------------------------------------------------------------
 
 function showReport(report, markdown, details) {
   say("");
-  step(2);
+  state.details = details;
+  ui.start.hidden = true;
   ui.result.hidden = false;
+  $("file-name").textContent = state.file?.name ?? "Tu proyecto";
+  $("file-scope").textContent = state.scope.length ? state.scope.map(scopeLabel).join("; ") : "Sin materia indicada";
   const parts = report.error ? unreadable(report.error) : explain(report, markdown, details);
-  ui.result.replaceChildren(...parts.filter(Boolean));
+  $("report").replaceChildren(...parts.filter(Boolean));
   ui.result.focus({ preventScroll: true });
-  ui.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function unreadable(error) {
@@ -296,197 +303,201 @@ function unreadable(error) {
       el(
         "div",
         {},
-        el("h2", {}, "No se ha podido abrir el proyecto"),
+        el("h1", {}, "No se ha podido abrir el proyecto"),
         el("p", {}, ERRORS[error.code] ?? "El archivo no se ha podido revisar."),
       ),
     ),
-    again(false),
   ];
 }
 
+const ATTENTION = new Set(["FAIL", "REVIEW", "UNKNOWN"]);
+const ORDER = { FAIL: 0, REVIEW: 1, UNKNOWN: 2 };
+
 function explain(report, markdown, details) {
-  const by = (status) => report.results.filter((r) => r.status === status);
-  const [fails, reviews, unknowns, passes] = ["FAIL", "REVIEW", "UNKNOWN", "PASS"].map(by);
-  const attention = [...fails, ...reviews, ...unknowns];
+  const count = (status) => report.results.filter((r) => r.status === status).length;
+  const attention = report.results.filter((r) => ATTENTION.has(r.status)).sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+  const selections = report.declarations.flatMap((d) => d.selections);
+  const keys = new Set(selections.map((s) => `${s.type === "criterio" ? "crit" : "sb"}:${s.code}`));
+  const general = attention.filter((r) => !keys.has(r.target));
   return [
-    summary(report, fails, reviews, unknowns, passes),
-    declared(report, details),
-    attention.length
+    summary(report, count("FAIL"), count("REVIEW") + count("UNKNOWN"), count("PASS")),
+    ...selections.map((s) => card(s, details[s.code], attention)),
+    general.length
       ? el(
           "section",
-          { class: "block" },
-          el("h2", {}, "Qué conviene mirar"),
-          el("ol", { class: "findings" }, attention.map((r) => finding(r, details))),
+          { class: "card" },
+          el("div", { class: "card-head" }, el("h2", {}, "Sobre el proyecto en general")),
+          general.map((r) => finding(r, details)),
         )
       : null,
-    passes.length ? fine(passes) : null,
+    fine(report.results.filter((r) => r.status === "PASS")),
     el(
       "aside",
       { class: "keep-in-mind" },
-      el("h2", {}, "Ten en cuenta"),
+      el("strong", {}, "Ten en cuenta"),
       el(
         "p",
         {},
-        "Esta revisión mira lo que has marcado en la fundamentación curricular, no si las actividades trabajan de verdad cada criterio. Eso solo puedes valorarlo tú.",
+        "Esta revisión mira lo que marcaste, no si las actividades trabajan de verdad cada criterio. Eso solo puedes valorarlo tú.",
       ),
     ),
-    technical(report, markdown),
-    again(),
+    actions(report, markdown),
   ];
 }
 
-function summary(report, fails, reviews, unknowns, passes) {
+function summary(report, fails, reviews, passes) {
   const declaredSomething = report.declarations.some((d) => d.selections.length);
   let kind, title, text;
   if (!report.declarations.length) {
     [kind, title] = ["unknown", "Este proyecto no tiene fundamentación curricular"];
     text = "Añade el iDevice Fundamentación curricular en eXeLearning y marca los criterios y saberes que trabaja.";
-  } else if (!declaredSomething && !fails.length) {
+  } else if (!declaredSomething && !fails) {
     [kind, title] = ["unknown", "La fundamentación curricular está vacía"];
     text = "El iDevice está en el proyecto, pero no tiene ningún criterio ni saber marcado.";
-  } else if (fails.length) {
+  } else if (fails) {
     kind = "fail";
-    title = fails.length === 1 ? "Hay 1 cosa que corregir" : `Hay ${fails.length} cosas que corregir`;
-    text = reviews.length + unknowns.length ? `Y ${reviews.length + unknowns.length} más que conviene revisar.` : "";
-  } else if (reviews.length + unknowns.length) {
+    title = fails === 1 ? "Hay 1 cosa que corregir" : `Hay ${fails} cosas que corregir`;
+    text = reviews ? `Y ${reviews} que conviene revisar. Todo lo demás está bien.` : "Todo lo demás está bien.";
+  } else if (reviews) {
     kind = "review";
-    const n = reviews.length + unknowns.length;
-    title = n === 1 ? "Hay 1 cosa que conviene revisar" : `Hay ${n} cosas que conviene revisar`;
+    title = reviews === 1 ? "Hay 1 cosa que conviene revisar" : `Hay ${reviews} cosas que conviene revisar`;
     text = "No hay nada que corregir.";
   } else {
     [kind, title] = ["pass", "Todo en orden en lo que has marcado"];
     text = "Los criterios y saberes existen, están al día y el resumen coincide.";
   }
+  const pill = (n, cls, label) => (n ? el("li", { class: cls }, el("b", {}, String(n)), ` ${label}`) : null);
   return el(
     "div",
     { class: `summary ${kind}` },
-    icon(kind, 40),
+    icon(kind, 44),
     el(
       "div",
       {},
-      el("p", { class: "summary-file" }, state.file?.name ?? "Tu proyecto"),
-      el("h2", {}, title),
-      text ? el("p", {}, text) : null,
+      el("h1", {}, title),
+      el("p", {}, text),
       el(
         "ul",
         { class: "counts" },
-        el("li", { class: "fail" }, el("b", {}, String(fails.length)), " para corregir"),
-        el("li", { class: "review" }, el("b", {}, String(reviews.length + unknowns.length)), " para revisar"),
-        el("li", { class: "pass" }, el("b", {}, String(passes.length)), " correctas"),
+        pill(fails, "fail", "para corregir"),
+        pill(reviews, "review", "para revisar"),
+        pill(passes, "pass", passes === 1 ? "correcta" : "correctas"),
       ),
     ),
   );
 }
 
-function declared(report, details) {
-  const items = report.declarations.flatMap((d) =>
-    d.selections.map((s) => {
-      const info = details[s.code];
-      return el(
-        "li",
-        {},
-        el(
-          "p",
-          { class: "declared-head" },
-          el("span", { class: `tag ${s.type}` }, s.type === "criterio" ? "Criterio" : "Saber"),
-          el("span", { class: "code" }, s.code),
-          s.partial ? el("span", { class: "tag partial" }, "Parcial") : null,
-          info?.subject ? el("span", { class: "subject" }, info.subject) : null,
-        ),
-        info?.text ? el("p", { class: "declared-text" }, info.text) : null,
-      );
-    }),
-  );
-  if (!items.length) return null;
+function card(selection, info, attention) {
+  const key = `${selection.type === "criterio" ? "crit" : "sb"}:${selection.code}`;
+  const mine = attention.filter((r) => r.target === key);
   return el(
     "section",
-    { class: "block" },
-    el("h2", {}, "Lo que has marcado"),
-    el("ul", { class: "declared" }, items),
+    { class: "card" },
+    el(
+      "div",
+      { class: "card-head" },
+      el(
+        "p",
+        { class: "card-meta" },
+        el("span", { class: `tag ${selection.type}` }, selection.type === "criterio" ? "Criterio" : "Saber"),
+        el("strong", { class: "code" }, selection.code),
+        selection.partial ? el("span", { class: "tag partial" }, "Parcial") : null,
+        info?.subject ? el("span", { class: "subject" }, info.subject) : null,
+      ),
+      info?.text ? el("p", { class: "card-text" }, info.text) : null,
+    ),
+    mine.length
+      ? mine.map((r) => finding(r, {}))
+      : el("p", { class: "finding-ok" }, icon("pass", 20), "Sin avisos"),
   );
 }
 
 function finding(result, details) {
   const kind = result.status.toLowerCase();
   const advice = ADVICE[`${result.rule} ${result.status}`];
-  const code = result.target?.replace(/^(crit|sb|asig):/, "");
+  const code = result.target?.replace(/^(crit|sb):/, "");
+  const general = details[code];
   return el(
-    "li",
+    "div",
     { class: `finding ${kind}` },
-    icon(kind),
+    el("span", { class: "dot", "aria-hidden": "true" }),
     el(
       "div",
       {},
-      el("h3", {}, advice?.title ?? (result.status === "UNKNOWN" ? "No se ha podido comprobar" : "Conviene revisarlo")),
-      code && !code.startsWith("lomloe")
-        ? el(
-            "p",
-            { class: "finding-target" },
-            el("span", { class: "code" }, code),
-            details[code]?.text ? ` · ${details[code].text}` : "",
-          )
-        : null,
-      advice ? el("p", {}, whatFor(result, advice, details[code])) : el("p", {}, result.message),
-      advice ? el("p", { class: "todo" }, el("strong", {}, "Qué puedes hacer: "), advice.todo) : null,
+      el("h2", {}, advice?.title ?? (result.status === "UNKNOWN" ? "No se ha podido comprobar" : "Conviene revisarlo")),
+      general ? el("p", { class: "muted" }, `${code} · ${general.text}`) : null,
+      el("p", { class: "muted" }, advice ? whatFor(result, advice, state.details[code]) : result.message),
+      advice ? el("p", {}, el("strong", {}, "Qué hacer: "), advice.todo) : null,
       result.evidence.length
-        ? el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => e.page_name).join(", "))
+        ? el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "))
         : null,
-      el("p", { class: "rule-ref" }, `${result.rule} · ${result.message}`),
     ),
   );
 }
 
 function whatFor(result, advice, info) {
   if (result.rule === "CUR-002" && info?.subject) {
-    return `Es de ${info.subject}, no de la materia y el curso que has indicado arriba.`;
+    return `Es de ${info.subject}, no de la materia y el curso que has indicado.`;
   }
   return advice.what;
 }
 
 function fine(passes) {
   const rules = [...new Set(passes.map((r) => r.rule))];
+  if (!rules.length) return null;
   const evidence = passes.find((r) => r.rule === "EVD-003")?.evidence ?? [];
   return el(
     "details",
-    { class: "block fine" },
-    el("summary", {}, el("h2", {}, "Lo que está bien"), el("span", { class: "pill" }, String(rules.length))),
+    { class: "card fold" },
+    el("summary", {}, icon("pass", 22), "Lo que está bien", el("span", { class: "pill" }, String(rules.length))),
     el(
       "ul",
-      {},
+      { class: "fine" },
       rules.map((rule) =>
         el(
           "li",
           {},
-          icon("pass", 20),
           FINE[rule] ?? rule,
-          rule === "EVD-003" && evidence.length ? el("span", { class: "muted" }, ` (${evidence.map((e) => `«${e.page_name}»`).join(", ")})`) : null,
+          rule === "EVD-003" && evidence.length
+            ? el("span", { class: "muted" }, ` (${evidence.map((e) => `«${e.page_name}»`).join(", ")})`)
+            : null,
         ),
       ),
     ),
   );
 }
 
-function technical(report, markdown) {
+function actions(report, markdown) {
   const name = (state.file?.name ?? "proyecto").replace(/\.(elpx|zip)$/i, "");
+  const print = el("button", { type: "button", class: "primary" }, "Imprimir o guardar en PDF");
+  print.addEventListener("click", () => window.print());
   return el(
-    "details",
-    { class: "block technical" },
-    el("summary", {}, el("h2", {}, "Detalles técnicos")),
+    "div",
+    { class: "report-end" },
+    print,
     el(
-      "dl",
-      {},
-      el("dt", {}, "Currículo"),
-      el("dd", {}, `LOMLOE de Canarias, versión ${report.curriculum.version}`),
-      el("dt", {}, "Materia y curso"),
-      el("dd", {}, report.scope.length ? report.scope.map(scopeLabel).join("; ") : "Sin indicar"),
-      el("dt", {}, "Huella del archivo (SHA-256)"),
-      el("dd", { class: "code" }, report.package.sha256),
-    ),
-    el(
-      "p",
-      { class: "downloads" },
-      download("Descargar informe (JSON)", "application/json", `${JSON.stringify(report, null, 2)}\n`, `informe-${name}.json`),
-      download("Descargar informe (Markdown)", "text/markdown", markdown, `informe-${name}.md`),
+      "details",
+      { class: "technical" },
+      el("summary", {}, "Detalles técnicos y descargas"),
+      el(
+        "dl",
+        {},
+        el("dt", {}, "Currículo"),
+        el("dd", {}, `LOMLOE de Canarias, versión ${report.curriculum.version}`),
+        el("dt", {}, "Huella del archivo (SHA-256)"),
+        el("dd", { class: "code" }, report.package.sha256),
+      ),
+      el(
+        "ul",
+        { class: "rule-list" },
+        report.results.map((r) => el("li", {}, el("span", { class: "code" }, `${r.rule} ${r.status}`), ` · ${r.message}`)),
+      ),
+      el(
+        "p",
+        { class: "downloads" },
+        download("Descargar informe (JSON)", "application/json", `${JSON.stringify(report, null, 2)}\n`, `informe-${name}.json`),
+        download("Descargar informe (Markdown)", "text/markdown", markdown, `informe-${name}.md`),
+      ),
     ),
   );
 }
@@ -501,22 +512,49 @@ function download(label, type, text, filename) {
   return button;
 }
 
-function again(printable = true) {
-  const print = el("button", { type: "button", class: "primary" }, "Imprimir o guardar en PDF");
-  print.addEventListener("click", () => window.print());
-  const other = el("button", { type: "button" }, "Revisar otro proyecto");
-  other.addEventListener("click", () => {
-    step(1);
-    ui.result.hidden = true;
-    ui.drop.classList.remove("filled");
-    ui.dropTitle.textContent = "Arrastra aquí tu archivo .elpx";
-    ui.drop.querySelector(".button").textContent = "Elegir archivo…";
-    Object.assign(state, { file: null, bytes: null });
-    ui.file.value = "";
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
-  return el("p", { class: "result-actions" }, printable ? print : null, other);
+$("another").addEventListener("click", () => {
+  ui.result.hidden = true;
+  ui.start.hidden = false;
+  ui.drop.classList.remove("filled");
+  ui.dropTitle.textContent = "Arrastra aquí tu archivo .elpx";
+  ui.drop.querySelector(".button").textContent = "Elegir archivo…";
+  Object.assign(state, { file: null, bytes: null });
+  ui.file.value = "";
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+$("change-scope").addEventListener("click", () => {
+  ui.result.hidden = true;
+  ui.start.hidden = false;
+  $("scope").open = true;
+  ui.scopeAdd.focus();
+});
+
+// --- light and dark ---------------------------------------------------------------------------------
+// Light unless the person chose dark here; remembered in this browser if storage is allowed.
+
+const THEME_KEY = "elpx-curriculum-check-theme";
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $("theme").setAttribute("aria-label", theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
 }
+
+try {
+  applyTheme(localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light");
+} catch {
+  applyTheme("light");
+}
+
+$("theme").addEventListener("click", () => {
+  const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  applyTheme(theme);
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // Not remembered: the choice still applies to this page.
+  }
+});
 
 // --- footer and dialogs -----------------------------------------------------------------------------
 
