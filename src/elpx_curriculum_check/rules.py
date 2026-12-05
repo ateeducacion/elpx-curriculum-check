@@ -101,7 +101,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     effective, assessment = effective_type(kind), []
     texts = _texts(package)
     criteria = _criteria(declarations, curriculum)[0]
-    datasets = {d["dataset"] for d in declarations}
+    datasets = {d["dataset"] for d in declarations} - {None}
     if glossary not in GLOSSARIES:
         glossary = "general" if datasets and DATASET not in datasets else "canarias"
     words = SA_MESSAGES[glossary]

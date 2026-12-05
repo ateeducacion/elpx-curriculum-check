@@ -848,3 +848,10 @@ def test_with_the_general_vocabulary_no_message_labels_instruments_or_tools():
     messages = " ".join(r["message"] for r in report["results"] if r["rule"] != "TERM-001").lower()
     assert "herramienta" not in messages
     assert "instrumento" not in messages
+
+
+def test_a_declaration_without_dataset_keeps_the_canarian_vocabulary():
+    """A missing lomloeDataset is not another curriculum (code review)."""
+    properties = declaring("X01CE1.1")
+    del properties["lomloeDataset"]
+    assert check(lomloe_package(properties), two_subjects())["glossary"] == "canarias"
