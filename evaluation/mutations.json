@@ -546,5 +546,36 @@
         "status": "REVIEW"
       }
     ]
+  },
+  {
+    "id": "mut/sa-ponderacion",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "resourceType": "sa"
+    },
+    "mutation": {
+      "description": "Declarado como SA, se añade un texto que da un porcentaje de la nota a un instrumento: en Canarias se califican los criterios, no los instrumentos.",
+      "add": [
+        {
+          "page": "Evaluación",
+          "html": "<p>Instrumento de evaluación: cuestionario en línea, 40 % de la nota.</p>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "SA-007",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
   }
 ]
