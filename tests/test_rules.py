@@ -346,7 +346,7 @@ def test_an_oa_with_one_criterion_and_a_guide_without_assessment_is_detected_as_
     kind = report["resourceType"]
     assert (kind["declared"], kind["detected"], kind["confidence"]) == (None, "oa", "medium")
     assert [s["reason"] for s in kind["signals"]] == [
-        "su guía didáctica no tiene apartado de evaluación",
+        "su guía didáctica no tiene evaluación con contenido propio",
         "declara un solo criterio",
     ]
     assert statuses(report, "TIP-001") == ["PASS"]
@@ -419,6 +419,19 @@ def test_the_template_evaluation_page_counts_only_with_its_own_content():
     own = "<p>Instrumento: exposición oral. Técnica: observación sistemática.</p>"
     kind = check(template_evaluation(own), two_subjects())["resourceType"]
     assert "sa" in [s["supports"] for s in kind["signals"]]
+
+
+def test_template_guidance_is_not_own_content():
+    """«Ejemplo de redacción» boxes and «Recomendaciones para el profesorado» blocks are template guidance (#44)."""
+    example = "<p>Ejemplo de redacción: en este REA se evaluará con una rúbrica.</p>"
+    assert check(template_evaluation(example), two_subjects())["resourceType"]["detected"] == "oa"
+    package = template_evaluation("<p>Instrumento: exposición oral.</p>")
+    *rest, box = package.idevices
+    advice = Idevice(
+        box.page_id, box.page_name, "b", "e", "text", None, True, box.html_view, "Recomendaciones para el profesorado"
+    )
+    package = Package(package.sha256, [*rest, advice], package.properties, package.pages)
+    assert check(package, two_subjects())["resourceType"]["detected"] == "oa"
 
 
 def test_includes_evaluation_only_applies_to_a_declared_oa():

@@ -106,7 +106,8 @@ OA_GUIDE_SECTIONS = ("fundamentacion curricular", "enfoque metodologico", "recur
 # Sections of an SA. The template also has «Guía didáctica > Evaluación», so «evaluacion» counts only with content
 # of its own, not the template's guidance boxes.
 SA_SECTIONS = ("evaluacion", "tecnicas", "herramientas", "instrumentos", "sesion", "sesiones", "temporalizacion")
-TEMPLATE_HINT = re.compile(r"borrar antes de publicar|si la propuesta del rea lo requiere")
+TEMPLATE_HINT = re.compile(r"borrar antes de publicar|si la propuesta del rea lo requiere|ejemplo de redaccion")
+TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
 
@@ -153,7 +154,7 @@ def _type_signals(package, curriculum, declarations):
         del found["evaluacion"]
     assessment = [found[k] for k in SA_SECTIONS if k in found]
     if OA_GUIDE in found and not assessment:
-        signals.append({"supports": "oa", "reason": "su guía didáctica no tiene apartado de evaluación"})
+        signals.append({"supports": "oa", "reason": "su guía didáctica no tiene evaluación con contenido propio"})
     if assessment:
         quoted = ", ".join(f"«{n}»" for n in assessment[:3])
         signals.append({"supports": "sa", "reason": f"tiene apartados de evaluación o de secuencia ({quoted})"})
@@ -176,9 +177,16 @@ def _own_evaluation(package):
     for idevice in package.idevices:
         where = _fold(f"{idevice.page_name} {idevice.block_name}")
         text = _plain(idevice.html_view).strip()
-        if re.search(r"\bevaluacion\b", where) and text and not TEMPLATE_HINT.search(_fold(text)):
+        if re.search(r"\bevaluacion\b", where) and text and not template_guidance(idevice):
             return True
     return False
+
+
+def template_guidance(idevice):
+    """Guidance boxes of the official template, which authors should delete: never content of the resource."""
+    return bool(
+        TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
+    )
 
 
 def _plain(markup):
