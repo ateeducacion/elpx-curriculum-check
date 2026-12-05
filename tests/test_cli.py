@@ -29,3 +29,13 @@ def test_cli_checks_the_declared_scope(corpus, curriculum_path, capsys):
     assert main([package, "--curriculum", curriculum, "--scope", "SBIG02"]) == 1
     assert json.loads(capsys.readouterr().out)["scope"] == ["asig:SBIG02"]
     assert main([package, "--curriculum", curriculum, "--scope", "SBIG01"]) == 0
+
+
+def test_cli_declares_the_resource_type(corpus, curriculum_path, capsys):
+    root, _ = corpus
+    package, curriculum = str(root / "valid/lomloe-es-cn.elpx"), str(curriculum_path)
+    main([package, "--curriculum", curriculum, "--type", "oa", "--includes-evaluation"])
+    kind = json.loads(capsys.readouterr().out)["resourceType"]
+    assert (kind["declared"], kind["includesEvaluation"]) == ("oa", True)
+    main([package, "--curriculum", curriculum])
+    assert json.loads(capsys.readouterr().out)["resourceType"]["declared"] is None

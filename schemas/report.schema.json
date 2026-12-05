@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ateeducacion/elpx-curriculum-check/schemas/report.schema.json",
   "title": "Informe de elpx-curriculum-check",
-  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.3 del informe.",
+  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.4 del informe.",
   "oneOf": [
     {
       "$ref": "#/$defs/report"
@@ -25,13 +25,14 @@
         "package",
         "curriculum",
         "scope",
+        "resourceType",
         "declarations",
         "results",
         "limitations"
       ],
       "properties": {
         "reportVersion": {
-          "const": "0.3.0"
+          "const": "0.4.0"
         },
         "rulesetVersion": {
           "type": "string",
@@ -72,6 +73,9 @@
             "type": "string",
             "pattern": "^asig:"
           }
+        },
+        "resourceType": {
+          "$ref": "#/$defs/resourceType"
         },
         "declarations": {
           "type": "array",
@@ -186,7 +190,8 @@
             "DEC-002",
             "EVD-003",
             "CUR-002",
-            "CUR-005"
+            "CUR-005",
+            "TIP-001"
           ]
         },
         "status": {
@@ -282,6 +287,67 @@
             },
             "message": {
               "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "resourceType": {
+      "description": "Tipología del recurso: OA (Objeto de Aprendizaje) o SA (Situación de Aprendizaje). La declarada (--type) manda sobre la detectada, que es una heurística.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "declared",
+        "detected",
+        "includesEvaluation",
+        "confidence",
+        "signals"
+      ],
+      "properties": {
+        "declared": {
+          "enum": [
+            "oa",
+            "sa",
+            null
+          ]
+        },
+        "detected": {
+          "enum": [
+            "oa",
+            "sa",
+            null
+          ]
+        },
+        "includesEvaluation": {
+          "type": "boolean"
+        },
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            null
+          ]
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "supports",
+              "reason"
+            ],
+            "properties": {
+              "supports": {
+                "enum": [
+                  "oa",
+                  "sa"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
             }
           }
         }

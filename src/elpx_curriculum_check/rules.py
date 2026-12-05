@@ -1,12 +1,16 @@
 """Deterministic checks of the curriculum declarations of the lomloe iDevice."""
 
+import html
 import json
+import re
 import unicodedata
 from html.parser import HTMLParser
 
-REPORT_VERSION = "0.3.0"
-RULESET_VERSION = "0.3.1"
-RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005")
+REPORT_VERSION = "0.4.0"
+RULESET_VERSION = "0.4.0"
+RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001")
+# Rules about the whole resource, answered once and never per lomloe iDevice.
+RESOURCE_RULES = ("CUR-005", "TIP-001")
 # Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
 SCOPE_RULES = ("CUR-002", "CUR-005")
 NO_SCOPE = "No se ha declarado el alcance (--scope): no se infiere de las declaraciones."
@@ -57,11 +61,13 @@ def activity_kind(idevice):
     return "informativo" if idevice.type in INFORMATIVO else "sin_interpretar"
 
 
-def check(package, curriculum, scope=()):
-    """scope: subject-course codes (SBIG01 or asig:SBIG01) the resource is meant for."""
+def check(package, curriculum, scope=(), resource_type="auto", includes_evaluation=False):
+    """scope: subject-course codes (SBIG01 or asig:SBIG01) the resource is meant for.
+    resource_type: "oa", "sa" or "auto" (detected from the package); the declared type wins over the detected one.
+    """
     scope = [code if code.startswith("asig:") else f"asig:{code}" for code in scope]
     # Rules each lomloe iDevice answers; without a scope, CUR-002 is answered once for the resource.
-    rules = tuple(r for r in RULES if r != "CUR-005" and (scope or r != "CUR-002"))
+    rules = tuple(r for r in RULES if r not in RESOURCE_RULES and (scope or r != "CUR-002"))
     declarations, results = [], []
     activities = _activities(package)
     lomloe = [i for i in package.idevices if i.type == "lomloe"]
@@ -77,16 +83,137 @@ def check(package, curriculum, scope=()):
         results += [_check_course(target, curriculum) for target in scope]
     else:
         results += [_result(rule, "NOT_APPLICABLE", None, NO_SCOPE) for rule in SCOPE_RULES]
+    kind = _resource_type(package, curriculum, declarations, resource_type, includes_evaluation)
+    results.append(_check_type(kind))
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
         "package": {"sha256": package.sha256},
         "curriculum": {"version": curriculum.version, "sha256": curriculum.sha256},
         "scope": scope,
+        "resourceType": kind,
         "declarations": declarations,
         "results": results,
         "limitations": LIMITATIONS,
     }
+
+
+# Page names of the official eXeLearning template («Plantillas y guía de estilo para publicar recursos»). OA and SA
+# share it, so these names say only that the template was used: they are never type signals.
+OA_TEMPLATE = ("justificacion", "que he aprendido")
+OA_GUIDE = "guia didactica"
+OA_GUIDE_SECTIONS = ("fundamentacion curricular", "enfoque metodologico", "recursos")
+# Sections of an SA. The template also has «Guía didáctica > Evaluación», so «evaluacion» counts only with content
+# of its own, not the template's guidance boxes.
+SA_SECTIONS = ("evaluacion", "tecnicas", "herramientas", "instrumentos", "sesion", "sesiones", "temporalizacion")
+TEMPLATE_HINT = re.compile(r"borrar antes de publicar|si la propuesta del rea lo requiere|ejemplo de redaccion")
+TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
+TYPE_LABEL = {"oa": "OA", "sa": "SA"}
+
+
+def _resource_type(package, curriculum, declarations, declared, includes_evaluation):
+    """Declared and detected type (OA or SA). Detection is a heuristic over names and declarations, never proof."""
+    signals = _type_signals(package, curriculum, declarations)
+    oa = [s for s in signals if s["supports"] == "oa"]
+    sa = [s for s in signals if s["supports"] == "sa"]
+    title = next((s for s in signals if s.get("title")), None)
+    if title:
+        detected, confidence, signals = title["supports"], "high", [title]
+    elif len(oa) == len(sa):
+        detected, confidence = None, None
+    else:
+        detected = "oa" if len(oa) > len(sa) else "sa"
+        # ponytail: signal count, not weights; tune once the evaluation set has labelled OA and SA.
+        gap = abs(len(oa) - len(sa))
+        confidence = "medium" if gap >= 2 else "low"
+    declared = declared if declared in TYPE_LABEL else None
+    return {
+        "declared": declared,
+        "detected": detected,
+        # Only an OA may or may not include assessment; an SA always does.
+        "includesEvaluation": bool(includes_evaluation) and declared == "oa",
+        "confidence": confidence,
+        "signals": [{"supports": s["supports"], "reason": s["reason"]} for s in signals],
+    }
+
+
+def _type_signals(package, curriculum, declarations):
+    signals = []
+    match = re.match(r"(SA|OA)(?![A-Za-zÁÉÍÓÚáéíóúÑñÜü])", package.properties.get("pp_title", "").strip())
+    if match:
+        kind = match.group(1).lower()
+        signals.append({"supports": kind, "reason": f"el título empieza por «{match.group(1)}»", "title": True})
+    names = [p.name for p in package.pages] or [i.page_name for i in package.idevices]
+    names += [i.block_name for i in package.idevices]
+    found = {}
+    for name in names:
+        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS, *SA_SECTIONS):
+            if re.search(rf"\b{key}\b", _fold(name)):
+                found.setdefault(key, " ".join(name.split()))
+    if "evaluacion" in found and not _own_evaluation(package):
+        del found["evaluacion"]
+    assessment = [found[k] for k in SA_SECTIONS if k in found]
+    if OA_GUIDE in found and not assessment:
+        signals.append({"supports": "oa", "reason": "su guía didáctica no tiene evaluación con contenido propio"})
+    if assessment:
+        quoted = ", ".join(f"«{n}»" for n in assessment[:3])
+        signals.append({"supports": "sa", "reason": f"tiene apartados de evaluación o de secuencia ({quoted})"})
+    criteria = sorted({s["code"] for d in declarations for s in d["selections"] if s["type"] == "criterio"})
+    subjects = {curriculum.nodes.get(f"crit:{c}", {}).get("materia_curso") for c in criteria} - {None}
+    if len(criteria) >= 3:
+        signals.append({"supports": "sa", "reason": f"declara {len(criteria)} criterios"})
+    elif criteria and len(subjects) < 2:
+        count = "un solo criterio" if len(criteria) == 1 else "dos criterios"
+        signals.append({"supports": "oa", "reason": f"declara {count}"})
+    if len(subjects) >= 2:
+        signals.append({"supports": "sa", "reason": f"declara criterios de {len(subjects)} materias"})
+    if any(activity_kind(i) == "herramienta" for i in package.idevices):
+        signals.append({"supports": "sa", "reason": "tiene una rúbrica o lista de cotejo solo para el profesorado"})
+    return signals
+
+
+def _own_evaluation(package):
+    """An «Evaluación» page or block with text of its own, beyond the template's guidance boxes."""
+    for idevice in package.idevices:
+        where = _fold(f"{idevice.page_name} {idevice.block_name}")
+        text = _plain(idevice.html_view).strip()
+        if re.search(r"\bevaluacion\b", where) and text and not template_guidance(idevice):
+            return True
+    return False
+
+
+def template_guidance(idevice):
+    """Guidance boxes of the official template, which authors should delete: never content of the resource."""
+    return bool(
+        TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
+    )
+
+
+def _plain(markup):
+    """Visible text of an HTML fragment. ponytail: tags stripped by regex; enough for keyword matching."""
+    return html.unescape(re.sub(r"<[^>]+>", " ", markup or ""))
+
+
+def _check_type(kind):
+    """TIP-001: the resource type is declared, or detected with medium or high confidence."""
+    if kind["declared"]:
+        return _result("TIP-001", "PASS", None, f"Tipología declarada: {TYPE_LABEL[kind['declared']]}.")
+    if kind["confidence"] in ("high", "medium"):
+        label = TYPE_LABEL[kind["detected"]]
+        confidence = "alta" if kind["confidence"] == "high" else "media"
+        return _result("TIP-001", "PASS", None, f"Tipología detectada: {label} (confianza {confidence}).")
+    return _result(
+        "TIP-001",
+        "UNKNOWN",
+        None,
+        "La tipología no está declarada ni se detecta con confianza suficiente; no se aplican reglas OA- ni SA-.",
+    )
+
+
+def _fold(text):
+    """Lowercase without accents or question marks, for matching page and block names."""
+    text = unicodedata.normalize("NFD", text or "").casefold()
+    return "".join(c for c in text if not unicodedata.combining(c) and c not in "¿?")
 
 
 def _location(idevice):

@@ -3,7 +3,7 @@ import json
 import pytest
 
 from elpx_curriculum_check.curriculum import Curriculum, load_curriculum
-from elpx_curriculum_check.elpx import Idevice, Package, read_package
+from elpx_curriculum_check.elpx import Idevice, Package, Page, read_package
 from elpx_curriculum_check.rules import RULES, check
 
 # FAIL results (rule, target) that each lomloe case of the corpus must produce, and nothing else.
@@ -51,7 +51,8 @@ def test_resources_without_a_declaration_are_not_applicable(corpus, curriculum):
             continue
         report = check(read_package(root / case["file"]), curriculum)
         assert report["declarations"] == [], case["id"]
-        assert {r["status"] for r in report["results"]} == {"NOT_APPLICABLE"}, case["id"]
+        about_declarations = [r for r in report["results"] if r["rule"] != "TIP-001"]
+        assert {r["status"] for r in about_declarations} == {"NOT_APPLICABLE"}, case["id"]
         assert {r["rule"] for r in report["results"]} == set(RULES), case["id"]
 
 
@@ -143,6 +144,7 @@ def test_a_dataset_without_a_pinned_curriculum_is_unknown():
     assert {(r["rule"], r["status"]) for r in report["results"] if not r["location"]} == {
         ("CUR-002", "NOT_APPLICABLE"),
         ("CUR-005", "NOT_APPLICABLE"),
+        ("TIP-001", "UNKNOWN"),
     }
 
 
@@ -310,3 +312,145 @@ def test_only_visible_rubric_or_teacher_tool_gives_review_in_evd003():
         ],
     )
     assert evd003(check(teacher_rubric, curriculum)) == [("REVIEW", "crit:X01CE1.1", [])]
+
+
+# Resource type (OA or SA), #34.
+
+
+def oa_package(*criteria, extra_pages=(), title="Mi propuesta", teacher_rubric=False):
+    """An OA built from the template: Justificación, Guía didáctica and its sections, ¿Qué he aprendido?"""
+    selections = [
+        {"type": "criterio", "codigoCriterio": c, "descripcionCriterio": "Old.", "competenciasClave": []}
+        for c in criteria
+    ]
+    props = {"lomloeDataset": "ES-CN", "lomloeSelections": selections, "lomloeSummaryHtml": ""}
+    names = ["Justificación", "Guía didáctica", "Fundamentación curricular", "Enfoque metodológico", "Recursos"]
+    names += ["¿Qué he aprendido?", *extra_pages]
+    pages = [Page(f"p{n}", name, "", n, True) for n, name in enumerate(names)]
+    idevices = [Idevice("p2", "Fundamentación curricular", "b", "i", "lomloe", json.dumps(props), True)]
+    if teacher_rubric:
+        idevices.append(Idevice("p1", "Guía didáctica", "b", "r", "rubric", None, False, teacher_only=True))
+    return Package("0" * 64, idevices, {"pp_title": title}, pages)
+
+
+def two_subjects():
+    nodes = {
+        f"crit:{code}": CRITERION | {"id": f"crit:{code}", "notation": code, "materia_curso": subject}
+        for code, subject in (("X01CE1.1", "asig:X01"), ("X01CE1.2", "asig:X01"), ("Y01CE1.1", "asig:Y01"))
+    }
+    return Curriculum("test", "0" * 64, nodes)
+
+
+def test_an_oa_with_one_criterion_and_a_guide_without_assessment_is_detected_as_oa():
+    report = check(oa_package("X01CE1.1"), two_subjects())
+    kind = report["resourceType"]
+    assert (kind["declared"], kind["detected"], kind["confidence"]) == (None, "oa", "medium")
+    assert [s["reason"] for s in kind["signals"]] == [
+        "su guía didáctica no tiene evaluación con contenido propio",
+        "declara un solo criterio",
+    ]
+    assert statuses(report, "TIP-001") == ["PASS"]
+
+
+def test_the_declared_type_wins_over_the_detected_one():
+    report = check(oa_package("X01CE1.1"), two_subjects(), resource_type="sa", includes_evaluation=True)
+    kind = report["resourceType"]
+    assert (kind["declared"], kind["detected"], kind["includesEvaluation"]) == ("sa", "oa", False)
+    assert statuses(report, "TIP-001") == ["PASS"]
+
+
+def test_a_title_starting_with_sa_or_oa_is_enough():
+    assert check(oa_package("X01CE1.1", title="SA 3: El agua"), two_subjects())["resourceType"]["detected"] == "sa"
+    plain = check(Package("0" * 64, [], {"pp_title": "OA - Fracciones"}), two_subjects())["resourceType"]
+    assert (plain["detected"], plain["confidence"]) == ("oa", "high")
+    assert check(Package("0" * 64, [], {"pp_title": "Sacapuntas"}), two_subjects())["resourceType"]["detected"] is None
+    for title, kind in (("SA1: El agua", "sa"), ("OA2. Fracciones", "oa"), ("Sábado", None)):
+        assert check(Package("0" * 64, [], {"pp_title": title}), two_subjects())["resourceType"]["detected"] == kind
+
+
+def test_assessment_pages_many_criteria_two_subjects_and_teacher_tools_point_to_sa():
+    package = oa_package(
+        "X01CE1.1", "X01CE1.2", "Y01CE1.1", extra_pages=("Evaluación", "Temporalización"), teacher_rubric=True
+    )
+    kind = check(package, two_subjects())["resourceType"]
+    reasons = [s["reason"] for s in kind["signals"] if s["supports"] == "sa"]
+    assert kind["detected"] == "sa"
+    assert "declara 3 criterios" in reasons
+    assert "declara criterios de 2 materias" in reasons
+    assert "tiene una rúbrica o lista de cotejo solo para el profesorado" in reasons
+    assert any("«Temporalización»" in r for r in reasons)
+
+
+def test_self_assessment_is_not_an_assessment_page():
+    kind = check(oa_package("X01CE1.1", extra_pages=("Autoevaluación",)), two_subjects())["resourceType"]
+    assert kind["detected"] == "oa"
+
+
+def test_without_a_declared_or_confident_type_tip001_is_unknown():
+    report = check(Package("0" * 64, []), two_subjects())
+    assert report["resourceType"] == {
+        "declared": None,
+        "detected": None,
+        "includesEvaluation": False,
+        "confidence": None,
+        "signals": [],
+    }
+    assert statuses(report, "TIP-001") == ["UNKNOWN"]
+
+
+def test_the_shared_template_names_are_not_signals_of_an_oa():
+    """OA and SA use the same official template: its page names say nothing about the type (#44 review)."""
+    kind = check(oa_package("X01CE1.1", "X01CE1.2", "Y01CE1.1"), two_subjects())["resourceType"]
+    assert [s["supports"] for s in kind["signals"]] == ["oa", "sa", "sa"]
+    assert kind["detected"] == "sa"
+
+
+def template_evaluation(text):
+    """An OA that keeps the template's «Guía didáctica > Evaluación» page with the given text."""
+    package = oa_package("X01CE1.1", extra_pages=("Evaluación",))
+    page = next(p for p in package.pages if p.name == "Evaluación")
+    box = Idevice(page.page_id, "Evaluación", "b", "e", "text", None, True, text)
+    return Package(package.sha256, [*package.idevices, box], package.properties, package.pages)
+
+
+def test_the_template_evaluation_page_counts_only_with_its_own_content():
+    hint = "<p>Si la propuesta del REA lo requiere, indica los instrumentos (borrar antes de publicar).</p>"
+    assert check(template_evaluation(hint), two_subjects())["resourceType"]["detected"] == "oa"
+    own = "<p>Instrumento: exposición oral. Técnica: observación sistemática.</p>"
+    kind = check(template_evaluation(own), two_subjects())["resourceType"]
+    assert "sa" in [s["supports"] for s in kind["signals"]]
+
+
+def test_template_guidance_is_not_own_content():
+    """«Ejemplo de redacción» boxes and «Recomendaciones para el profesorado» blocks are template guidance (#44)."""
+    example = "<p>Ejemplo de redacción: en este REA se evaluará con una rúbrica.</p>"
+    assert check(template_evaluation(example), two_subjects())["resourceType"]["detected"] == "oa"
+    package = template_evaluation("<p>Instrumento: exposición oral.</p>")
+    *rest, box = package.idevices
+    advice = Idevice(
+        box.page_id, box.page_name, "b", "e", "text", None, True, box.html_view, "Recomendaciones para el profesorado"
+    )
+    package = Package(package.sha256, [*rest, advice], package.properties, package.pages)
+    assert check(package, two_subjects())["resourceType"]["detected"] == "oa"
+
+
+def test_includes_evaluation_only_applies_to_a_declared_oa():
+    package = oa_package("X01CE1.1")
+    assert (
+        check(package, two_subjects(), resource_type="sa", includes_evaluation=True)["resourceType"][
+            "includesEvaluation"
+        ]
+        is False
+    )
+    assert (
+        check(package, two_subjects(), resource_type="auto", includes_evaluation=True)["resourceType"][
+            "includesEvaluation"
+        ]
+        is False
+    )
+    assert (
+        check(package, two_subjects(), resource_type="oa", includes_evaluation=True)["resourceType"][
+            "includesEvaluation"
+        ]
+        is True
+    )
