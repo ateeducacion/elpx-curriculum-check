@@ -46,6 +46,10 @@ Lean y Z3 son líneas de experimentación, no requisitos del validador básico. 
 
 ## Uso
 
+**En la web:** [ateeducacion.github.io/elpx-curriculum-check](https://ateeducacion.github.io/elpx-curriculum-check/). Se arrastra un `.elpx` y aparece el informe. El proyecto se analiza en el navegador y no se sube a ningún sitio.
+
+**En la línea de órdenes:**
+
 Requiere Python 3.12 o posterior y [uv](https://docs.astral.sh/uv/). No tiene dependencias en ejecución.
 
 ```bash
