@@ -122,3 +122,40 @@ def test_scripts_repeated_lines_and_broken_json_do_not_reach_the_prompt(curricul
     assert content.count("Lee el texto.") == 1
     assert "alert" not in content
     assert "p{}" not in content
+
+
+def test_the_prompt_cites_the_norms_of_the_stage_with_official_and_open_links(corpus, curriculum):
+    text = prompt_for(corpus, curriculum, "valid/lomloe-with-quiz")
+    assert "Decreto 30/2023" in text
+    assert "https://www.gobiernodecanarias.org/boc/2023/058/001.html" in text
+    assert "Real Decreto 217/2022" in text
+    assert "https://www.boe.es/buscar/act.php?id=BOE-A-2022-4975" in text
+    assert "https://github.com/legalize-dev/legalize-es/blob/main/es/a9/BOE-A-2006-7899.md" in text
+    assert "Orden de 31 de mayo de 2023" in text
+    assert "https://github.com/ateeducacion/normativa_educativa_canaria" in text
+    assert "https://github.com/ateeducacion/curriculo_lomloe_canarias" in text
+    assert "Decreto 211/2022" not in text
+
+
+@pytest.mark.parametrize(
+    ("code", "norms", "other"),
+    [
+        ("PC9N01CE1.1", ("Decreto 211/2022", "Real Decreto 157/2022"), "Decreto 30/2023"),
+        ("IC4M01CE1.1", ("Decreto 196/2022", "Real Decreto 95/2022"), "Decreto 30/2023"),
+        ("B6RO01CE1.1", ("Decreto 30/2023", "Real Decreto 243/2022"), "Real Decreto 217/2022"),
+    ],
+)
+def test_each_stage_brings_its_own_decrees(curriculum, code, norms, other):
+    package = Package("0" * 64, [lomloe(code)])
+    text = build(package, check(package, curriculum), curriculum)
+    for norm in norms:
+        assert norm in text
+    assert other not in text
+
+
+def test_the_prompt_asks_for_rigour_marks_and_a_legal_basis(corpus, curriculum):
+    text = prompt_for(corpus, curriculum, "valid/lomloe-with-quiz")
+    for mark in ("✅", "🟡", "❌", "⬜"):
+        assert mark in text
+    assert "### Fundamento normativo" in text
+    assert "No inventes artículos" in text
