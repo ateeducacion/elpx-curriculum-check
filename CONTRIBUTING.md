@@ -13,7 +13,7 @@ Las contribuciones originales se distribuyen bajo la licencia del proyecto (GPL-
 Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://docs.astral.sh/uv/); la primera vez descargan y verifican el currículo y el corpus fijados en `sources.json`):
 
 ```bash
-uv run pytest
+uv run pytest --cov    # falla por debajo del 90 % de cobertura
 uv run ruff check src tests && uv run ruff format --check src tests
 ```
 

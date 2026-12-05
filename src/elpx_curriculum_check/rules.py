@@ -189,7 +189,10 @@ def _check_selection(kind, target, selection, curriculum, scope):
         if owner in scope:
             results.append(_result("CUR-002", "PASS", target, f"Pertenece a {owner}, dentro del alcance."))
         else:
-            message = f"Pertenece a {owner}, fuera del alcance {scope}. Si el recurso es interdisciplinar, declara también esa materia."
+            message = (
+                f"Pertenece a {owner}, fuera del alcance {scope}. "
+                "Si el recurso es interdisciplinar, declara también esa materia."
+            )
             results.append(_result("CUR-002", "FAIL", target, message))
     if node.get("obsoleto"):
         replacement = node.get("sustituido_por")
@@ -242,7 +245,8 @@ def _check_summary(html, selections):
         "DEC-002",
         "FAIL",
         "lomloeSummaryHtml",
-        f"El resumen no coincide con las selecciones (mandan las selecciones). Solo en el resumen: {extra}; solo en las selecciones: {missing}.",
+        "El resumen no coincide con las selecciones (mandan las selecciones). "
+        f"Solo en el resumen: {extra}; solo en las selecciones: {missing}.",
     )
 
 

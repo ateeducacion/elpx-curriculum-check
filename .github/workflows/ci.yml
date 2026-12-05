@@ -19,6 +19,10 @@ jobs:
     name: Tests (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # Codecov authenticates the upload with the workflow's OIDC token: no secret is stored.
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -36,4 +40,12 @@ jobs:
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
       # Downloads the curriculum and the corpus pinned in sources.json and verifies their SHA-256.
-      - run: uv run pytest
+      # Fails under 90 % coverage (pyproject.toml).
+      - run: uv run pytest --cov --cov-report=xml
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        if: matrix.python == '3.14'
+        with:
+          files: coverage.xml
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: false

@@ -45,7 +45,9 @@ def test_reader_locates_each_idevice(corpus):
     root, _ = corpus
     lomloe = [i for i in read_package(root / "valid/lomloe-es-cn.elpx").idevices if i.type == "lomloe"]
     assert len(lomloe) == 1
-    assert lomloe[0].page_id and lomloe[0].block_id and lomloe[0].idevice_id
+    assert lomloe[0].page_id
+    assert lomloe[0].block_id
+    assert lomloe[0].idevice_id
     assert json.loads(lomloe[0].json_properties)["lomloeDataset"] == "ES-CN"
 
 

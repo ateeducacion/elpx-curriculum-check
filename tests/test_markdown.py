@@ -29,7 +29,8 @@ def test_the_markdown_report_summarises_by_status_and_lists_failures_first(cli):
     sections = [line for line in text.splitlines() if line.startswith("## ")]
     assert sections[:2] == ["## Resumen", "## Para corregir"]
     failure = text.split("## Para corregir", 1)[1].split("\n## ", 1)[0]
-    assert "**DEC-001**" in failure and "crit:B6RO01CE3.3" in failure
+    assert "**DEC-001**" in failure
+    assert "crit:B6RO01CE3.3" in failure
     assert "Currículo LOMLOE de Canarias 1.1.5" in text
     assert "## Limitaciones" in text
 
@@ -74,7 +75,10 @@ def test_text_from_the_package_cannot_inject_markdown_or_html():
         "limitations": [],
     }
     text = render(report)
-    assert "<img" not in text and "<b>" not in text and "`" not in text
+    assert "<img" not in text
+    assert "<b>" not in text
+    assert "`" not in text
     assert "http://" not in text
     assert r"&lt;img src=x onerror=alert(1)&gt; \[x\](http:\/\/e) \| \*y\*" in text
-    assert r"crit:\`x\`&lt;b&gt;" not in text and r"crit:x&lt;b&gt;" in text
+    assert r"crit:\`x\`&lt;b&gt;" not in text
+    assert r"crit:x&lt;b&gt;" in text
