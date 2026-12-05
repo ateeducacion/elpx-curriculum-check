@@ -10,6 +10,7 @@ The resource text is untrusted, so it is fenced and cannot contain the fence mar
 import json
 import re
 from html.parser import HTMLParser
+from urllib.parse import unquote_to_bytes
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
 END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
@@ -259,14 +260,42 @@ def _content(package, max_chars):
 
 def _lines(idevice):
     """Readable text of an iDevice: its HTML, plus the texts of games kept in its JSON."""
-    lines = _text(idevice.html_view or "")
+    lines = []
+    for line in _text(idevice.html_view or ""):
+        lines += _expand_encoded(line, require_space=False)
     try:
         data = json.loads(idevice.json_properties or "null")
     except ValueError:
         data = None
     for value in _strings(data):
-        lines += [line for line in _text(value) if " " in line]
+        for line in _text(value):
+            lines += _expand_encoded(line, require_space=True)
     return lines
+
+
+def _expand_encoded(line, *, require_space):
+    """Decrypt eXeLearning XOR-146 game/checklist payloads; always drop raw %-encoded blobs."""
+    if line.startswith("%") and " " not in line:
+        obj = _decrypt_game(line)
+        if not obj:
+            return []
+        return [item for value in _strings(obj) for item in _text(value) if " " in item]
+    if require_space and " " not in line:
+        return []
+    return [line]
+
+
+def _decrypt_game(encoded):
+    if len(encoded.encode("utf-8")) > MAX_CHARS:
+        return None
+    raw = unquote_to_bytes(encoded)
+    if len(raw) > MAX_CHARS:
+        return None
+    try:
+        obj = json.loads(bytes(b ^ 146 for b in raw).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    return obj if isinstance(obj, dict) and "typeGame" in obj else None
 
 
 def _strings(data):
