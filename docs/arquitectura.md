@@ -79,7 +79,9 @@ Versión 0.3 del informe y del conjunto de reglas ([#2](https://github.com/ateed
 - **Prompt para una segunda opinión** ([#20](https://github.com/ateeducacion/elpx-curriculum-check/issues/20)). `prompt.py` prepara un texto que el docente puede pegar en la IA que elija. Contiene:
   - el texto oficial de cada criterio declarado, con su competencia específica y sus descriptores, sacado del currículo fijado y no de la copia del proyecto;
   - el texto que ve el alumnado, página a página, recortado si es muy largo;
-  - reglas estrictas para la respuesta: valorar «sí», «parcial» o «no» con cita literal y página, o responder «sin evidencia».
+  - las normas de la etapa, con su fuente oficial en el BOE o el BOC: la LOE consolidada con la LOMLOE, el real decreto de enseñanzas mínimas, el decreto canario de currículo y la orden de evaluación. Las estatales llevan además su texto en Markdown en [legalize-es](https://github.com/legalize-dev/legalize-es);
+  - enlaces a [normativa_educativa_canaria](https://github.com/ateeducacion/normativa_educativa_canaria) y a [curriculo_lomloe_canarias](https://github.com/ateeducacion/curriculo_lomloe_canarias);
+  - reglas estrictas para la respuesta: marcar ✅ sí, 🟡 parcial, ❌ no o ⬜ sin evidencia; dar cita literal y página; fundamentar en la norma sin inventar artículos; y separar el texto literal de la interpretación.
 
   El contenido del recurso va entre marcas que el propio recurso no puede contener, con el aviso de que no son instrucciones. Ni la web ni la CLI llaman a ninguna IA. La respuesta es una opinión: no cuenta como evidencia ni cambia el estado de ninguna regla.
 
