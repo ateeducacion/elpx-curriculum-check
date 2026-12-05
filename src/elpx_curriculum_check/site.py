@@ -19,9 +19,10 @@ WEB = ROOT / "web"
 PACKAGE = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache/sources"
 # Modules the browser needs; sources, site and the CLI download files or run commands, so they stay out.
-BROWSER_MODULES = ("__init__", "elpx", "curriculum", "rules", "markdown")
+BROWSER_MODULES = ("__init__", "elpx", "curriculum", "rules", "markdown", "prompt")
 PYODIDE_FILES = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
-EXAMPLE = "valid/lomloe-with-quiz"
+# Corpus cases offered as examples: one that passes and one with things to fix.
+EXAMPLES = {"bien": "valid/lomloe-with-quiz", "mal": "edge/lomloe-stale-text"}
 
 
 def build(out, manifest=None, cache=CACHE):
@@ -38,18 +39,20 @@ def build(out, manifest=None, cache=CACHE):
     (out / "data").mkdir()
     shutil.copyfile(fetch(manifest["curriculum"], cache), out / "data/curriculo.json")
     (out / "examples").mkdir()
-    (out / "examples/ejemplo.elpx").write_bytes(_example(fetch(manifest["corpus"], cache)))
+    corpus = fetch(manifest["corpus"], cache)
+    for name, case in EXAMPLES.items():
+        (out / f"examples/{name}.elpx").write_bytes(_example(corpus, case))
     _pyodide(fetch(manifest["pyodide"], cache), out / "pyodide")
 
     versions = {key: manifest[key]["version"] for key in ("curriculum", "corpus", "pyodide")}
-    (out / "site.json").write_text(json.dumps(versions | {"example": EXAMPLE}, ensure_ascii=False), encoding="utf-8")
+    (out / "site.json").write_text(json.dumps(versions | {"examples": EXAMPLES}, ensure_ascii=False), encoding="utf-8")
     return out
 
 
-def _example(corpus_zip):
+def _example(corpus_zip, case_id):
     with zipfile.ZipFile(corpus_zip) as archive:
         index = json.loads(archive.read("corpus/index.json"))
-        case = next(c for c in index["cases"] if c["id"] == EXAMPLE)
+        case = next(c for c in index["cases"] if c["id"] == case_id)
         return archive.read(f"corpus/{case['file']}")
 
 

@@ -44,12 +44,16 @@ def test_the_site_has_the_page_the_checker_and_the_pinned_data(tmp_path, manifes
     assert sha256(out / "data/curriculo.json") == manifest["curriculum"]["sha256"]
 
     _, index = corpus
-    example = next(c for c in index["cases"] if c["id"] == site.EXAMPLE)
-    assert sha256(out / "examples/ejemplo.elpx") == example["sha256"]
+    cases = {c["id"]: c for c in index["cases"]}
+    assert set(site.EXAMPLES) == {"bien", "mal"}
+    for name, case in site.EXAMPLES.items():
+        assert sha256(out / f"examples/{name}.elpx") == cases[case]["sha256"]
 
     with zipfile.ZipFile(out / "py/elpx_curriculum_check.zip") as archive:
         names = set(archive.namelist())
-    assert {f"elpx_curriculum_check/{m}.py" for m in ("__init__", "elpx", "curriculum", "rules", "markdown")} <= names
+    assert {
+        f"elpx_curriculum_check/{m}.py" for m in ("__init__", "elpx", "curriculum", "rules", "markdown", "prompt")
+    } <= names
     assert not {n for n in names if n.endswith(("sources.py", "__main__.py", "site.py"))}
 
     assert sorted(p.name for p in (out / "pyodide").iterdir()) == sorted(PYODIDE_FILES)
