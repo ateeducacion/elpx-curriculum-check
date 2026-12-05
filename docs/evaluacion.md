@@ -54,10 +54,16 @@ Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`,
 | `codigo-inexistente` | El código no existe en la versión fijada. | `CUR-001` FAIL |
 | `marca-parcial` | La selección es parcial, pero el resumen no lo muestra. | `DEC-002` FAIL |
 | `dataset-desconocido` | El dataset es `ES-AN`, sin currículo fijado. | UNKNOWN en las reglas de la declaración |
+| `oa-sin-actividades` | Declarado como OA, se elimina el cuestionario. | `OA-002` REVIEW |
+| `oa-cuatro-criterios` | Declarado como OA, marca cuatro criterios (con texto, descriptores y resumen coherentes). | `OA-001` REVIEW |
+| `oa-nota-sobre-10` | Declarado como OA, un texto visible pide «una nota mínima de 5 sobre 10». | `OA-003` REVIEW |
+| `instrumento-rubrica` | Un texto visible dice «Instrumento de evaluación: rúbrica del criterio». | `TERM-001` REVIEW |
 
-- **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
-- **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Las mutaciones se revisan sin tipología, así que no se aplican las reglas `OA-` ni `SA-`; `TIP-001` y `TERM-001` no cuentan, porque no dependen de la mutación.
-- **Qué falta.** La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
+- **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Pueden cambiar el `jsonProperties` del iDevice `lomloe` (`set`, `replace`), eliminar u ocultar iDevices por tipo (`drop`, `hide`) y añadir textos visibles en una página (`add`). Con `options` se fijan la tipología, la evaluación de un OA y el marco terminológico, para el recurso base y para la mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
+- **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Sin `options.resourceType`, la mutación se revisa sin tipología y el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` y `OA-005` dan REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
+- **Qué falta.**
+  - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
+  - No hay mutación para `OA-004` (sin metacognición) ni para las reglas `SA-`: el recurso base no tiene «¿Qué he aprendido?» ni guía didáctica. Necesitan los casos de OA y SA del corpus de pruebas ([#39](https://github.com/ateeducacion/elpx-curriculum-check/issues/39)).
 
 ## Cómo añadir un recurso
 

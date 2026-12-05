@@ -9,7 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from elpx_curriculum_check.curriculum import load_curriculum
-from elpx_curriculum_check.elpx import read_package
+from elpx_curriculum_check.elpx import Idevice, read_package
 from elpx_curriculum_check.rules import RULES, check
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,16 +42,34 @@ def mutate(package, mutation):
                 props[edit["field"]] = props[edit["field"]].replace(edit["old"], edit["new"])
             idevice = dataclasses.replace(idevice, json_properties=json.dumps(props))
         idevices.append(idevice)
+    pages = {i.page_name: i.page_id for i in package.idevices}
+    for n, text in enumerate(mutation.get("add", [])):
+        page_id = pages.get(text["page"], f"added-page-{n}")
+        idevices.append(Idevice(page_id, text["page"], f"added-{n}", f"added-{n}", "text", None, True, text["html"]))
     return dataclasses.replace(package, idevices=idevices)
 
 
 def not_passing(report):
-    """Alignment findings; the resource type (TIP-001) and the vocabulary (TERM-001) are not part of a mutation."""
+    """Alignment findings. The resource type (TIP-001) is not part of a mutation, nor is TERM-001 when the
+    vocabulary leaves it out (another curriculum dataset uses the general one)."""
     return {
         (r["rule"], r["target"], r["status"])
         for r in report["results"]
-        if r["status"] != "PASS" and r["rule"] not in ("TIP-001", "TERM-001")
+        if r["status"] != "PASS"
+        and r["rule"] != "TIP-001"
+        and (r["rule"], r["status"]) != ("TERM-001", "NOT_APPLICABLE")
     }
+
+
+def run(package, curriculum, scope, options):
+    return check(
+        package,
+        curriculum,
+        scope,
+        options.get("resourceType", "auto"),
+        includes_evaluation=options.get("includesEvaluation", False),
+        glossary=options.get("glossary"),
+    )
 
 
 def test_the_label_files_follow_the_schema():
@@ -81,10 +99,13 @@ def test_each_mutation_fires_exactly_the_expected_rules(corpus, curriculum, labe
     assert case["sha256"] == source["sha256"]
 
     package = read_package(root / case["file"])
-    base = check(package, curriculum, source["scope"])
-    assert not_passing(base) == set(), "the base of a mutation must be well aligned"
+    options = label.get("options", {})
+    base = run(package, curriculum, source["scope"], options)
+    if "resourceType" not in options:
+        assert not_passing(base) == set(), "the base of a mutation must be well aligned"
 
-    mutated = check(mutate(copy.deepcopy(package), label["mutation"]), curriculum, label.get("scope", source["scope"]))
+    scope = label.get("scope", source["scope"])
+    mutated = run(mutate(copy.deepcopy(package), label["mutation"]), curriculum, scope, options)
     expected = {(e["rule"], e["target"], e["status"]) for e in label["expected"]}
     assert not_passing(mutated) - not_passing(base) == expected
 
