@@ -16,3 +16,12 @@ Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://d
 uv run pytest --cov    # falla por debajo del 90 % de cobertura
 uv run ruff check src tests && uv run ruff format --check src tests
 ```
+
+Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica Pyodide):
+
+```bash
+uv run python -m elpx_curriculum_check.site _site
+python3 -m http.server -d _site 8000
+```
+
+La web (`web/`) no usa ningún empaquetador: HTML, CSS y JavaScript tal cual. El informe se pinta con `textContent`: nada de lo que viene del `.elpx` se inserta como HTML.

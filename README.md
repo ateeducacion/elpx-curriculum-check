@@ -1,6 +1,7 @@
 # ELPX Curriculum Check
 
 [![CI](https://github.com/ateeducacion/elpx-curriculum-check/actions/workflows/ci.yml/badge.svg)](https://github.com/ateeducacion/elpx-curriculum-check/actions/workflows/ci.yml)
+[![Web](https://img.shields.io/github/deployments/ateeducacion/elpx-curriculum-check/github-pages?label=web&logo=github)](https://ateeducacion.github.io/elpx-curriculum-check/)
 [![Coverage](https://codecov.io/gh/ateeducacion/elpx-curriculum-check/graph/badge.svg)](https://codecov.io/gh/ateeducacion/elpx-curriculum-check)
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776ab?logo=python&logoColor=white)](pyproject.toml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
@@ -51,6 +52,10 @@ flowchart TD
 Lean y Z3 son líneas de experimentación, no requisitos del validador básico. Una prueba formal solo garantiza la propiedad especificada bajo sus supuestos; no demuestra por sí sola la adecuación pedagógica ni la fidelidad normativa de una interpretación. Las comprobaciones de datos finitos deben empezar por soluciones sencillas y exhaustivas.
 
 ## Uso
+
+**En la web:** [ateeducacion.github.io/elpx-curriculum-check](https://ateeducacion.github.io/elpx-curriculum-check/). Se arrastra un `.elpx` y aparece el informe. El proyecto se analiza en el navegador y no se sube a ningún sitio.
+
+**En la línea de órdenes:**
 
 Requiere Python 3.12 o posterior y [uv](https://docs.astral.sh/uv/). No tiene dependencias en ejecución.
 

@@ -1,0 +1,65 @@
+import hashlib
+import io
+import json
+import tarfile
+import zipfile
+
+import pytest
+
+from elpx_curriculum_check import site
+from elpx_curriculum_check.sources import load_manifest
+
+PYODIDE_FILES = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
+
+
+def fake_pyodide(tmp_path, extra=()):
+    """A local pyodide-core tarball with the files the site needs, plus others it must leave out."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:bz2") as archive:
+        for name in (*PYODIDE_FILES, "python.exe", *extra):
+            data = name.encode()
+            info = tarfile.TarInfo(name if name.startswith("..") else f"pyodide/{name}")
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    path = tmp_path / "pyodide-core.tar.bz2"
+    path.write_bytes(buffer.getvalue())
+    return {"version": "test", "url": path.as_uri(), "sha256": hashlib.sha256(buffer.getvalue()).hexdigest()}
+
+
+@pytest.fixture
+def manifest(tmp_path, corpus, curriculum_path):
+    return load_manifest() | {"pyodide": fake_pyodide(tmp_path)}
+
+
+def sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_site_has_the_page_the_checker_and_the_pinned_data(tmp_path, manifest, corpus):
+    out = tmp_path / "site"
+    site.build(out, manifest)
+
+    for name in ("index.html", "styles.css", "app.js", "worker.js", "ate-logo.png", "favicon.svg"):
+        assert (out / name).is_file(), name
+    assert sha256(out / "data/curriculo.json") == manifest["curriculum"]["sha256"]
+
+    _, index = corpus
+    example = next(c for c in index["cases"] if c["id"] == site.EXAMPLE)
+    assert sha256(out / "examples/ejemplo.elpx") == example["sha256"]
+
+    with zipfile.ZipFile(out / "py/elpx_curriculum_check.zip") as archive:
+        names = set(archive.namelist())
+    assert {f"elpx_curriculum_check/{m}.py" for m in ("__init__", "elpx", "curriculum", "rules", "markdown")} <= names
+    assert not {n for n in names if n.endswith(("sources.py", "__main__.py", "site.py"))}
+
+    assert sorted(p.name for p in (out / "pyodide").iterdir()) == sorted(PYODIDE_FILES)
+    versions = json.loads((out / "site.json").read_text(encoding="utf-8"))
+    assert versions["curriculum"] == "1.1.5"
+    assert versions["pyodide"] == "test"
+
+
+def test_a_pyodide_archive_with_an_unsafe_path_is_refused(tmp_path, manifest):
+    manifest["pyodide"] = fake_pyodide(tmp_path, extra=("../escape.txt",))
+    with pytest.raises(tarfile.TarError):
+        site.build(tmp_path / "site", manifest)
+    assert not (tmp_path / "escape.txt").exists()

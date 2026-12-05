@@ -31,6 +31,6 @@ dist/
 .DS_Store
 .vscode/
 .idea/
-
+_site/
 coverage.xml
 .coverage

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Everything comes from this origin. Pyodide compiles WebAssembly, hence wasm-unsafe-eval. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>elpx-curriculum-check — fundamentación curricular de proyectos eXeLearning</title>
+    <meta
+      name="description"
+      content="Arrastra un proyecto de eXeLearning (.elpx) y comprueba su fundamentación curricular LOMLOE contra el currículo de Canarias. Experimental. Todo ocurre en tu navegador."
+    />
+    <meta name="author" content="Área de Tecnología Educativa (ATE), Gobierno de Canarias" />
+    <meta name="theme-color" content="#2f3a75" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="ribbon" aria-hidden="true"><span><b>Experimental</b></span></div>
+
+    <header class="app-header">
+      <div>
+        <h1><img src="./favicon.svg" alt="" width="26" height="26" />elpx-curriculum-check</h1>
+        <p class="tagline">Comprueba la fundamentación curricular de un proyecto de eXeLearning</p>
+      </div>
+    </header>
+
+    <main>
+      <aside class="warning" role="note" aria-labelledby="warning-title">
+        <p>
+          <strong id="warning-title">Herramienta experimental.</strong>
+          Revisa lo que el autor declara en el iDevice <em>Fundamentación curricular</em> contra el currículo LOMLOE de
+          Canarias. Puede equivocarse, no es una certificación oficial y no sustituye la revisión de un docente.
+        </p>
+      </aside>
+
+      <section class="intro">
+        <p class="lead">
+          Arrastra un <code>.elpx</code> y verás si los criterios y saberes que declara existen en el currículo
+          vigente, si la copia de sus textos está al día, si el resumen coincide con lo seleccionado y si hay
+          actividades evaluables a la vista del alumnado.
+        </p>
+        <p class="lead muted">El archivo no sale de tu ordenador: se analiza dentro del navegador.</p>
+      </section>
+
+      <label class="drop" id="drop">
+        <span class="drop-mark" aria-hidden="true">.elpx</span>
+        <span class="drop-file" id="drop-file">Arrastra aquí un proyecto o elige un archivo</span>
+        <span class="drop-hint">Proyectos de eXeLearning 3 (.elpx) o un .zip que contenga uno</span>
+        <input class="sr" type="file" id="file" accept=".elpx,.zip" />
+      </label>
+
+      <div class="scope">
+        <label for="scope-add">Alcance <span class="muted">(opcional)</span></label>
+        <p class="scope-help muted" id="scope-help">
+          La materia y el curso para los que es el recurso. Con ellos se comprueba que los criterios declarados
+          pertenecen a esa materia y que la materia se imparte en ese curso. Añade varias si es interdisciplinar.
+        </p>
+        <div class="scope-row">
+          <select id="scope-add" aria-describedby="scope-help" disabled>
+            <option value="">Cargando las materias…</option>
+          </select>
+          <ul class="chips" id="scope-chips" aria-label="Alcance elegido"></ul>
+        </div>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+      <p class="example"><button type="button" class="link" id="example">Probar con un proyecto de ejemplo</button></p>
+
+      <section id="result" class="result" tabindex="-1" hidden></section>
+
+      <noscript>Esta herramienta necesita JavaScript.</noscript>
+    </main>
+
+    <footer class="app-footer">
+      <div>
+        <a class="ate" href="https://www3.gobiernodecanarias.org/medusa/ecoescuela/ate/" target="_blank" rel="noopener noreferrer">
+          <img src="./ate-logo.png" alt="" width="40" height="41" />
+          <span>Creado por el Área de Tecnología Educativa del Gobierno de Canarias</span>
+        </a>
+        <div class="footer-links">
+          <a href="https://github.com/ateeducacion/elpx-curriculum-check" target="_blank" rel="noopener noreferrer"
+            >Código fuente</a
+          >
+          <a href="https://github.com/ateeducacion/elpx-curriculum-check/blob/main/docs/arquitectura.md#qué-está-implementado" target="_blank" rel="noopener noreferrer"
+            >Qué comprueba</a
+          >
+          <span class="versions" id="versions"></span>
+          <button type="button" class="link" id="open-licenses" aria-haspopup="dialog">Licencias</button>
+          <span>Software libre (GPL-3.0)</span>
+        </div>
+      </div>
+    </footer>
+
+    <dialog id="licenses" aria-labelledby="licenses-title">
+      <h2 id="licenses-title">Licencias</h2>
+      <p>
+        <a href="https://github.com/ateeducacion/elpx-curriculum-check/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"
+          >elpx-curriculum-check</a
+        >: GPL-3.0.
+      </p>
+      <ul class="components">
+        <li>
+          <a href="https://github.com/ateeducacion/curriculo_lomloe_canarias" target="_blank" rel="noopener noreferrer"
+            >Currículo LOMLOE de Canarias</a
+          ><span>CC BY 4.0 (datos)</span>
+        </li>
+        <li>
+          <a href="https://pyodide.org/" target="_blank" rel="noopener noreferrer">Pyodide</a
+          ><span>MPL-2.0; CPython, PSF-2.0</span>
+        </li>
+        <li>
+          <a href="https://github.com/IBM/plex" target="_blank" rel="noopener noreferrer">IBM Plex Sans y Mono</a
+          ><span>OFL-1.1</span>
+        </li>
+        <li>
+          <a href="https://github.com/ateeducacion/elpx-test-corpus" target="_blank" rel="noopener noreferrer"
+            >Proyecto de ejemplo (elpx-test-corpus)</a
+          ><span>AGPL-3.0</span>
+        </li>
+      </ul>
+      <p>El logotipo del ATE es propiedad del Área de Tecnología Educativa del Gobierno de Canarias.</p>
+      <p class="dialog-end"><button type="button" class="primary" id="close-licenses">Cerrar</button></p>
+    </dialog>
+  </body>
+</html>
