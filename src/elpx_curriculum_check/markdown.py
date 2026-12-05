@@ -38,6 +38,7 @@ def render(report):
     by_status = {status: [r for r in report["results"] if r["status"] == status] for status in SECTIONS}
     lines += [f"| {title} | {len(by_status[status])} |" for status, title in SECTIONS.items()]
     lines += _where(report["results"])
+    lines += _assessment(report.get("assessment", []))
     for status, title in SECTIONS.items():
         if by_status[status]:
             lines += ["", f"## {title}", ""] + [_result(r) for r in by_status[status]]
@@ -71,6 +72,20 @@ def _where(results):
     return ["", "## Qué se trabaja y dónde", ""] + [
         f"- {_text(page)}: {', '.join(_text(t) for t in types)}" for page, types in pages.items()
     ]
+
+
+def _assessment(rows):
+    """One row per criterion: declared instrument, where it is done, technique and tool."""
+    if not rows:
+        return []
+    fields = ("criterion", "instrument", "where", "technique", "tool")
+    return [
+        "",
+        "## Evaluación",
+        "",
+        "| Criterio | Instrumento | Dónde se realiza | Técnica | Herramienta |",
+        "| --- | --- | --- | --- | --- |",
+    ] + ["| " + " | ".join(_text(row[f]) if row[f] else "no consta" for f in fields) + " |" for row in rows]
 
 
 def _result(result):

@@ -4,7 +4,7 @@ import pytest
 
 from elpx_curriculum_check.curriculum import Curriculum, load_curriculum
 from elpx_curriculum_check.elpx import Idevice, Package, Page, read_package
-from elpx_curriculum_check.rules import OA_RULES, RULES, check
+from elpx_curriculum_check.rules import OA_RULES, RULES, SA_RULES, check
 
 # FAIL results (rule, target) that each lomloe case of the corpus must produce, and nothing else.
 EXPECTED_FAILS = {
@@ -51,9 +51,9 @@ def test_resources_without_a_declaration_are_not_applicable(corpus, curriculum):
             continue
         report = check(read_package(root / case["file"]), curriculum)
         assert report["declarations"] == [], case["id"]
-        about_declarations = [r for r in report["results"] if r["rule"] != "TIP-001"]
+        about_declarations = [r for r in report["results"] if r["rule"] not in ("TIP-001", "TERM-001")]
         assert {r["status"] for r in about_declarations} == {"NOT_APPLICABLE"}, case["id"]
-        assert {r["rule"] for r in report["results"]} == set(RULES) - set(OA_RULES), case["id"]
+        assert {r["rule"] for r in report["results"]} == set(RULES) - set(OA_RULES) - set(SA_RULES), case["id"]
 
 
 def test_pairs_change_the_declaration(corpus, curriculum):
@@ -145,6 +145,7 @@ def test_a_dataset_without_a_pinned_curriculum_is_unknown():
         ("CUR-002", "NOT_APPLICABLE"),
         ("CUR-005", "NOT_APPLICABLE"),
         ("TIP-001", "UNKNOWN"),
+        ("TERM-001", "PASS"),
     }
 
 
@@ -548,9 +549,9 @@ def test_the_justification_needs_what_how_and_why():
     assert statuses(check(missing, two_subjects(), resource_type="oa"), "OA-005") == ["REVIEW"]
 
 
-def test_oa_rules_do_not_apply_to_an_sa_or_an_unknown_type():
+def test_oa_rules_are_not_applicable_to_an_sa_and_absent_without_a_type():
     sa = check(full_oa("X01CE1.1"), two_subjects(), resource_type="sa")
-    assert oa_results(sa) == {}
+    assert {status for status, _ in oa_results(sa).values()} == {"NOT_APPLICABLE"}
     assert statuses(sa, "EVD-003") == ["PASS"]
     unknown = check(Package("0" * 64, []), two_subjects())
     assert oa_results(unknown) == {}
@@ -597,3 +598,134 @@ def test_the_template_evaluation_page_does_not_make_an_oa_include_assessment():
     box = Idevice("p9", "Evaluación", "b", "e", "text", None, True, hint)
     package = Package(package.sha256, [*package.idevices, box], package.properties, pages)
     assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["REVIEW"]
+
+
+# Rules for a learning situation (SA) and the assessment vocabulary (TERM-001), #36.
+
+GUIDE = (
+    "<p>Contextualización: el alumnado vive en una isla volcánica. Reto: ¿podemos predecir una erupción?</p>"
+    "<p>Producto final: un mapa de riesgos de la isla.</p>"
+    "<p>X01CE1.1 · Instrumento: exposición oral · Técnica: observación sistemática · Herramienta: rúbrica</p>"
+    "<p>X01CE1.2 · Instrumento: maqueta del volcán · Técnica: análisis de producciones · "
+    "Herramienta: lista de cotejo</p>"
+    "<p>Al final, autoevaluación con una diana.</p>"
+)
+
+
+def sa_package(guide=GUIDE, *, criteria=("X01CE1.1", "X01CE1.2"), activities=(), teacher=None, rubric=False):
+    """An SA with its guide (a text iDevice on «Guía didáctica»), optional teacher-only text and activities."""
+    base = oa_package(*criteria)
+    idevices = [base.idevices[0], Idevice("p1", "Guía didáctica", "b1", "g", "text", None, True, guide)]
+    idevices += [Idevice("p5", "Actividades", "b5", f"a{n}", kind, None, True) for n, kind in enumerate(activities)]
+    if teacher:
+        idevices.append(Idevice("p1", "Guía didáctica", "b1", "d", "text", None, False, teacher, teacher_only=True))
+    if rubric:
+        idevices.append(Idevice("p1", "Guía didáctica", "b1", "r", "rubric", None, False, teacher_only=True))
+    names = ("Justificación", "Guía didáctica", "Fundamentación curricular", "Enfoque metodológico", "Recursos")
+    pages = [Page(f"p{n}", name, "", n, True) for n, name in enumerate((*names, "Actividades"))]
+    return Package("0" * 64, idevices, {"pp_title": "Volcanes"}, pages)
+
+
+def sa(report):
+    return {r["rule"]: r for r in report["results"] if r["rule"].startswith(("SA-", "TERM-"))}
+
+
+def test_a_complete_sa_passes_every_sa_rule():
+    report = check(sa_package(), two_subjects(), resource_type="sa")
+    assert {rule: r["status"] for rule, r in sa(report).items()} == {
+        **{f"SA-00{n}": "PASS" for n in range(1, 9)},
+        "TERM-001": "PASS",
+    }
+    assert report["assessment"] == [
+        {
+            "criterion": "X01CE1.1",
+            "instrument": "exposición oral",
+            "where": "fuera del recurso",
+            "technique": "observación sistemática",
+            "tool": "rúbrica",
+        },
+        {
+            "criterion": "X01CE1.2",
+            "instrument": "maqueta del volcán",
+            "where": "fuera del recurso",
+            "technique": "análisis de producciones",
+            "tool": "lista de cotejo",
+        },
+    ]
+
+
+def test_instruments_only_outside_the_resource_pass_sa003():
+    guide = "<p>Instrumentos: exposición oral y maqueta, en clase.</p>"
+    report = check(sa_package(guide), two_subjects(), resource_type="sa")
+    assert sa(report)["SA-003"]["status"] == "PASS"
+    assert [row["instrument"] for row in report["assessment"]] == ["exposición oral y maqueta, en clase"] * 2
+
+
+def test_activities_without_declared_instruments_ask_for_review_in_sa003():
+    report = check(
+        sa_package("<p>Trabajamos los volcanes.</p>", activities=("quiz",)), two_subjects(), resource_type="sa"
+    )
+    assert (sa(report)["SA-003"]["status"], sa(report)["SA-003"]["target"]) == ("REVIEW", None)
+    assert [row["instrument"] for row in report["assessment"]] == [None, None]
+    only_tool = check(sa_package("<p>Trabajamos los volcanes.</p>", rubric=True), two_subjects(), resource_type="sa")
+    assert (sa(only_tool)["SA-003"]["status"], sa(only_tool)["SA-003"]["target"]) == ("REVIEW", "herramienta")
+
+
+def test_tools_and_techniques_are_also_read_in_teacher_only_content():
+    package = sa_package(
+        "<p>Instrumento: cuaderno.</p>", teacher="<p>Observación sistemática con escala de valoración.</p>"
+    )
+    rules = sa(check(package, two_subjects(), resource_type="sa"))
+    assert (rules["SA-004"]["status"], rules["SA-005"]["status"]) == ("PASS", "PASS")
+    bare = sa(check(sa_package("<p>Instrumento: cuaderno.</p>"), two_subjects(), resource_type="sa"))
+    assert (bare["SA-004"]["status"], bare["SA-005"]["status"]) == ("REVIEW", "REVIEW")
+
+
+def test_one_kind_of_instrument_is_not_diverse():
+    rules = sa(check(sa_package("<p>Instrumento: cuaderno.</p>"), two_subjects(), resource_type="sa"))
+    assert rules["SA-006"]["status"] == "REVIEW"
+
+
+def test_weighting_an_instrument_asks_for_review():
+    guide = GUIDE + "<p>Ponderación: exposición oral 30 %, maqueta 70 %.</p>"
+    rules = sa(check(sa_package(guide), two_subjects(), resource_type="sa"))
+    assert (rules["SA-007"]["status"], [e["idevice_id"] for e in rules["SA-007"]["evidence"]]) == ("REVIEW", ["g"])
+
+
+def test_a_bare_sa_asks_for_context_product_and_self_assessment():
+    rules = sa(check(sa_package("<p>Instrumento: cuaderno.</p>"), two_subjects(), resource_type="sa"))
+    assert {rule: rules[rule]["status"] for rule in ("SA-001", "SA-002", "SA-008")} == dict.fromkeys(
+        ("SA-001", "SA-002", "SA-008"), "REVIEW"
+    )
+
+
+def test_calling_a_tool_an_instrument_asks_for_review_with_the_quote():
+    rules = sa(
+        check(sa_package("<p>Instrumento de evaluación: rúbrica del criterio.</p>"), two_subjects(), resource_type="sa")
+    )
+    assert rules["TERM-001"]["status"] == "REVIEW"
+    assert "«Instrumento de evaluación: rúbrica" in rules["TERM-001"]["message"]
+
+
+def test_the_template_guidance_boxes_are_not_declarations():
+    box = "<p>Instrucciones (borrar antes de publicar): indica técnicas, herramientas e instrumentos: rúbrica.</p>"
+    rules = sa(check(sa_package(box), two_subjects(), resource_type="sa"))
+    assert {rule: rules[rule]["status"] for rule in ("SA-003", "SA-004", "SA-005", "TERM-001")} == {
+        "SA-003": "REVIEW",
+        "SA-004": "REVIEW",
+        "SA-005": "REVIEW",
+        "TERM-001": "PASS",
+    }
+
+
+def test_sa_rules_are_not_applicable_to_an_oa_unless_it_includes_assessment():
+    plain = sa(check(full_oa("X01CE1.1"), two_subjects(), resource_type="oa"))
+    assert {r["status"] for rule, r in plain.items() if rule.startswith("SA-")} == {"NOT_APPLICABLE"}
+    evaluated = sa(check(sa_package(), two_subjects(), resource_type="oa", includes_evaluation=True))
+    assert evaluated["SA-003"]["status"] == "PASS"
+    assert evaluated["SA-001"]["status"] == "NOT_APPLICABLE"
+
+
+def test_sa_rules_never_fail():
+    for package in (sa_package(), sa_package("<p></p>"), sa_package("<p>Instrumento de evaluación: diana</p>")):
+        assert "FAIL" not in {r["status"] for r in sa(check(package, two_subjects(), resource_type="sa")).values()}
