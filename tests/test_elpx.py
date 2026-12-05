@@ -125,3 +125,58 @@ def test_a_hidden_page_hides_its_subpages_but_never_the_first_page(tmp_path):
 
 def test_teacher_visibility_type_hides_an_idevice(tmp_path):
     assert visible_ids(tmp_path, page_xml("p", idevice_props={"visibilityType": "teacher"})) == set()
+
+
+def test_reader_extracts_ode_properties_pages_block_name_and_teacher_only(tmp_path):
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<ode xmlns="http://www.intef.es/xsd/ode" version="2.0">'
+        "<odeProperties>"
+        "<odeProperty><key>pp_title</key><value>Mi OA</value></odeProperty>"
+        "<odeProperty><key>pp_author</key><value>Docente</value></odeProperty>"
+        "<odeProperty><key>pp_description</key><value/></odeProperty>"
+        "</odeProperties>"
+        "<odeNavStructures>"
+        "<odeNavStructure><odePageId>p-guide</odePageId><odeParentPageId></odeParentPageId>"
+        "<pageName>Guía didáctica</pageName><odeNavStructureOrder>1</odeNavStructureOrder>"
+        "<odeNavStructureProperties/></odeNavStructure>"
+        "<odeNavStructure><odePageId>p-fund</odePageId><odeParentPageId>p-guide</odeParentPageId>"
+        "<pageName>Fundamentación curricular</pageName><odeNavStructureOrder>2</odeNavStructureOrder>"
+        "<odeNavStructureProperties/>"
+        "<odePagStructures>"
+        "<odePagStructure><odePageId>p-fund</odePageId><odeBlockId>b1</odeBlockId>"
+        "<blockName>Bloque docente</blockName>"
+        "<odePagStructureProperties><odePagStructureProperty><key>teacherOnly</key><value>true</value>"
+        "</odePagStructureProperty></odePagStructureProperties>"
+        "<odeComponents><odeComponent><odePageId>p-fund</odePageId><odeBlockId>b1</odeBlockId>"
+        "<odeIdeviceId>i1</odeIdeviceId><odeIdeviceTypeName>text</odeIdeviceTypeName>"
+        "<odeComponentsProperties/></odeComponent></odeComponents></odePagStructure>"
+        "<odePagStructure><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>"
+        "<blockName>Bloque oculto</blockName>"
+        "<odePagStructureProperties><odePagStructureProperty><key>visibility</key><value>false</value>"
+        "</odePagStructureProperty></odePagStructureProperties>"
+        "<odeComponents><odeComponent><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>"
+        "<odeIdeviceId>i2</odeIdeviceId><odeIdeviceTypeName>rubric</odeIdeviceTypeName>"
+        "<odeComponentsProperties><odeComponentsProperty><key>visibilityType</key><value>teacher</value>"
+        "</odeComponentsProperty></odeComponentsProperties></odeComponent>"
+        "<odeComponent><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>"
+        "<odeIdeviceId>i3</odeIdeviceId><odeIdeviceTypeName>text</odeIdeviceTypeName>"
+        "<odeComponentsProperties/></odeComponent></odeComponents></odePagStructure>"
+        "</odePagStructures></odeNavStructure>"
+        "</odeNavStructures></ode>"
+    )
+    pkg = read_package(package(tmp_path, {"content.xml": xml}))
+    assert pkg.properties == {"pp_title": "Mi OA", "pp_author": "Docente", "pp_description": ""}
+    assert [(p.page_id, p.name, p.parent_id, p.order, p.learner_visible) for p in pkg.pages] == [
+        ("p-guide", "Guía didáctica", "", 1, True),
+        ("p-fund", "Fundamentación curricular", "p-guide", 2, True),
+    ]
+    by_id = {i.idevice_id: i for i in pkg.idevices}
+    assert by_id["i1"].block_name == "Bloque docente"
+    assert by_id["i1"].teacher_only is True
+    assert by_id["i1"].learner_visible is False
+    assert by_id["i2"].block_name == "Bloque oculto"
+    assert by_id["i2"].teacher_only is True
+    assert by_id["i2"].learner_visible is False
+    assert by_id["i3"].teacher_only is False
+    assert by_id["i3"].learner_visible is False

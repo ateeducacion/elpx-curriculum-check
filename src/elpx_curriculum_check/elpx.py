@@ -10,7 +10,7 @@ import io
 import posixpath
 import zipfile
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -26,6 +26,15 @@ class ElpxError(Exception):
 
 
 @dataclass(frozen=True)
+class Page:
+    page_id: str
+    name: str
+    parent_id: str
+    order: int
+    learner_visible: bool
+
+
+@dataclass(frozen=True)
 class Idevice:
     page_id: str
     page_name: str
@@ -35,12 +44,16 @@ class Idevice:
     json_properties: str | None
     learner_visible: bool
     html_view: str | None = None
+    block_name: str = ""
+    teacher_only: bool = False
 
 
 @dataclass(frozen=True)
 class Package:
     sha256: str
     idevices: list[Idevice]
+    properties: dict[str, str] = field(default_factory=dict)
+    pages: list[Page] = field(default_factory=list)
 
 
 def read_package(path):
@@ -48,8 +61,13 @@ def read_package(path):
     if path.stat().st_size > MAX_PACKAGE_BYTES:
         raise ElpxError("PACKAGE_TOO_LARGE", f"{path.name} is larger than {MAX_PACKAGE_BYTES} bytes")
     data = path.read_bytes()
+    root = _parse(_content_xml(data, nested=False))
+    properties, pages, idevices = _extract(root)
     return Package(
-        sha256=hashlib.sha256(data).hexdigest(), idevices=_idevices(_parse(_content_xml(data, nested=False)))
+        sha256=hashlib.sha256(data).hexdigest(),
+        idevices=idevices,
+        properties=properties,
+        pages=pages,
     )
 
 
@@ -126,13 +144,14 @@ def _properties(element, container):
     return {}
 
 
+def _teacher_only(properties):
+    """Whether a block or an iDevice is explicitly restricted to teacher mode."""
+    return properties.get("teacherOnly") == "true" or properties.get("visibilityType") == "teacher"
+
+
 def _shown(properties):
     """Visibility of a block or an iDevice, as eXeLearning's exporter (IdeviceRenderer) decides it."""
-    return not (
-        properties.get("visibility") == "false"
-        or properties.get("teacherOnly") == "true"
-        or properties.get("visibilityType") == "teacher"
-    )
+    return not (properties.get("visibility") == "false" or _teacher_only(properties))
 
 
 def _visible_pages(navs):
@@ -161,27 +180,44 @@ def _order(nav):
     return int(order) if order.isdigit() else float("inf")
 
 
-def _idevices(root):
+def _extract(root):
+    properties = {k: v or "" for k, v in _properties(root, "odeProperties").items() if k}
     navs = [e for e in root.iter() if _local(e.tag) == "odeNavStructure"]
     visible_pages = _visible_pages(navs)
+    pages = []
     idevices = []
     for nav in navs:
-        page_id = _child_text(nav, "odePageId")
+        page_id = _child_text(nav, "odePageId") or ""
+        page_name = _child_text(nav, "pageName") or ""
+        order_text = _child_text(nav, "odeNavStructureOrder") or ""
+        pages.append(
+            Page(
+                page_id=page_id,
+                name=page_name,
+                parent_id=_child_text(nav, "odeParentPageId") or "",
+                order=int(order_text) if order_text.isdigit() else 0,
+                learner_visible=page_id in visible_pages,
+            )
+        )
         for block in (e for e in nav.iter() if _local(e.tag) == "odePagStructure"):
-            block_shown = _shown(_properties(block, "odePagStructureProperties"))
+            block_props = _properties(block, "odePagStructureProperties")
+            block_shown = _shown(block_props)
+            block_teacher = _teacher_only(block_props)
+            block_name = _child_text(block, "blockName") or ""
             for component in (e for e in block.iter() if _local(e.tag) == "odeComponent"):
+                comp_props = _properties(component, "odeComponentsProperties")
                 idevices.append(
                     Idevice(
                         page_id=_child_text(component, "odePageId") or "",
-                        page_name=_child_text(nav, "pageName") or "",
+                        page_name=page_name,
                         block_id=_child_text(component, "odeBlockId") or "",
                         idevice_id=_child_text(component, "odeIdeviceId") or "",
                         type=_child_text(component, "odeIdeviceTypeName") or "",
                         json_properties=_child_text(component, "jsonProperties"),
-                        learner_visible=page_id in visible_pages
-                        and block_shown
-                        and _shown(_properties(component, "odeComponentsProperties")),
+                        learner_visible=page_id in visible_pages and block_shown and _shown(comp_props),
                         html_view=_child_text(component, "htmlView"),
+                        block_name=block_name,
+                        teacher_only=block_teacher or _teacher_only(comp_props),
                     )
                 )
-    return idevices
+    return properties, pages, idevices
