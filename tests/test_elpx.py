@@ -137,29 +137,29 @@ def test_reader_extracts_ode_properties_pages_block_name_and_teacher_only(tmp_pa
         "<odeProperty><key>pp_description</key><value/></odeProperty>"
         "</odeProperties>"
         "<odeNavStructures>"
-        '<odeNavStructure><odePageId>p-guide</odePageId><odeParentPageId></odeParentPageId>'
+        "<odeNavStructure><odePageId>p-guide</odePageId><odeParentPageId></odeParentPageId>"
         "<pageName>Guía didáctica</pageName><odeNavStructureOrder>1</odeNavStructureOrder>"
         "<odeNavStructureProperties/></odeNavStructure>"
-        '<odeNavStructure><odePageId>p-fund</odePageId><odeParentPageId>p-guide</odeParentPageId>'
+        "<odeNavStructure><odePageId>p-fund</odePageId><odeParentPageId>p-guide</odeParentPageId>"
         "<pageName>Fundamentación curricular</pageName><odeNavStructureOrder>2</odeNavStructureOrder>"
         "<odeNavStructureProperties/>"
         "<odePagStructures>"
-        '<odePagStructure><odePageId>p-fund</odePageId><odeBlockId>b1</odeBlockId>'
+        "<odePagStructure><odePageId>p-fund</odePageId><odeBlockId>b1</odeBlockId>"
         "<blockName>Bloque docente</blockName>"
         "<odePagStructureProperties><odePagStructureProperty><key>teacherOnly</key><value>true</value>"
         "</odePagStructureProperty></odePagStructureProperties>"
-        '<odeComponents><odeComponent><odePageId>p-fund</odePageId><odeBlockId>b1</odeBlockId>'
+        "<odeComponents><odeComponent><odePageId>p-fund</odePageId><odeBlockId>b1</odeBlockId>"
         "<odeIdeviceId>i1</odeIdeviceId><odeIdeviceTypeName>text</odeIdeviceTypeName>"
         "<odeComponentsProperties/></odeComponent></odeComponents></odePagStructure>"
-        '<odePagStructure><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>'
+        "<odePagStructure><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>"
         "<blockName>Bloque oculto</blockName>"
         "<odePagStructureProperties><odePagStructureProperty><key>visibility</key><value>false</value>"
         "</odePagStructureProperty></odePagStructureProperties>"
-        '<odeComponents><odeComponent><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>'
+        "<odeComponents><odeComponent><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>"
         "<odeIdeviceId>i2</odeIdeviceId><odeIdeviceTypeName>rubric</odeIdeviceTypeName>"
         "<odeComponentsProperties><odeComponentsProperty><key>visibilityType</key><value>teacher</value>"
         "</odeComponentsProperty></odeComponentsProperties></odeComponent>"
-        '<odeComponent><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>'
+        "<odeComponent><odePageId>p-fund</odePageId><odeBlockId>b2</odeBlockId>"
         "<odeIdeviceId>i3</odeIdeviceId><odeIdeviceTypeName>text</odeIdeviceTypeName>"
         "<odeComponentsProperties/></odeComponent></odeComponents></odePagStructure>"
         "</odePagStructures></odeNavStructure>"
