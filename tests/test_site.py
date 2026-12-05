@@ -5,6 +5,7 @@ import re
 import struct
 import tarfile
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -88,3 +89,12 @@ def test_the_page_shares_with_a_social_card_that_is_published():
     png = (site.WEB / "social-card.png").read_bytes()
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert struct.unpack(">II", png[16:24]) == (1200, 630)
+
+
+def test_the_page_texts_speak_of_a_didactic_proposal_not_of_assessment():
+    """#32: an OA may not assess, and «proyecto» reads as project-based learning."""
+    web = Path(__file__).parents[1] / "web"
+    for name in ("index.html", "app.js"):
+        text = (web / name).read_text(encoding="utf-8")
+        found = re.findall(r"evaluable|evalúa|proyecto", text, flags=re.IGNORECASE)
+        assert not found, f"{name}: {found}"
