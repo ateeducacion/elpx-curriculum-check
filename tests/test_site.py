@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import re
+import struct
 import tarfile
 import zipfile
 
@@ -75,3 +77,14 @@ def test_building_again_replaces_the_previous_site(tmp_path, manifest):
     (out / "stale.txt").write_text("old", encoding="utf-8")
     site.build(out, manifest)
     assert not (out / "stale.txt").exists()
+
+
+def test_the_page_shares_with_a_social_card_that_is_published():
+    page = (site.WEB / "index.html").read_text(encoding="utf-8")
+    url = re.search(r'property="og:url" content="([^"]+)"', page).group(1)
+    image = re.search(r'property="og:image" content="([^"]+)"', page).group(1)
+    assert image == f"{url}social-card.png"
+    assert f'name="twitter:image" content="{image}"' in page
+    png = (site.WEB / "social-card.png").read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", png[16:24]) == (1200, 630)

@@ -16,6 +16,23 @@
     />
     <meta name="author" content="Área de Tecnología Educativa (ATE), Gobierno de Canarias" />
     <meta name="theme-color" content="#3f4c8a" />
+    <!-- Social networks need absolute URLs: the published site's. The image source is scripts/social-card.html. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ateeducacion.github.io/elpx-curriculum-check/" />
+    <meta property="og:site_name" content="Revisor de fundamentación curricular" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:title" content="Revisor de fundamentación curricular — eXeLearning y currículo de Canarias" />
+    <meta property="og:description" content="Comprueba los criterios y saberes que has marcado en tu proyecto de eXeLearning con el currículo oficial de Canarias. Experimental. Tu archivo no sale de tu ordenador." />
+    <meta property="og:image" content="https://ateeducacion.github.io/elpx-curriculum-check/social-card.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Revisor de fundamentación curricular del ATE: un informe de ejemplo con un criterio que coincide con el currículo oficial, otro con texto desactualizado y el prompt para una segunda opinión." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Revisor de fundamentación curricular — eXeLearning y currículo de Canarias" />
+    <meta name="twitter:description" content="Comprueba los criterios y saberes que has marcado en tu proyecto de eXeLearning con el currículo oficial de Canarias. Experimental. Tu archivo no sale de tu ordenador." />
+    <meta name="twitter:image" content="https://ateeducacion.github.io/elpx-curriculum-check/social-card.png" />
+    <meta name="twitter:image:alt" content="Revisor de fundamentación curricular del ATE: un informe de ejemplo con un criterio que coincide con el currículo oficial, otro con texto desactualizado y el prompt para una segunda opinión." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
     <script type="module" src="./app.js"></script>
@@ -147,6 +164,12 @@
           </svg>
           <p><strong id="file-name"></strong><span id="file-scope"></span></p>
           <span class="spacer"></span>
+          <span class="open-in" id="open-in" hidden>
+            <a id="open-editor" target="_blank" rel="noopener noreferrer">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              Abrir en eXeLearning
+            </a>
+          </span>
           <button type="button" id="change-scope">Cambiar materia</button>
           <button type="button" class="primary" id="another">Revisar otro proyecto</button>
         </div>
