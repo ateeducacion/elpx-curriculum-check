@@ -521,7 +521,19 @@ function secondOpinion(prompt, declared) {
     }
     done.textContent = "Copiado. Pégalo en la IA que uses.";
   });
-  const [title, lead] = declared
+  const kind = prompt.includes("Situación de Aprendizaje (SA)") ? "sa" : prompt.includes("Objeto de Aprendizaje (OA)") ? "oa" : null;
+  const teacher = prompt.includes("<<<INICIO DE LA GUÍA DOCENTE>>>");
+  const [title, lead] = declared && kind === "sa"
+    ? [
+        "¿Trabajan tus actividades cada criterio? ¿Con qué evidencias?",
+        "Esta revisión solo mira lo que marcaste y lo que declara la guía. Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa, el contenido que ve el alumnado y la guía docente, y pide citas literales y una tabla con el instrumento, la técnica y la herramienta de cada criterio.",
+      ]
+    : declared && kind === "oa"
+    ? [
+        "¿Trabaja cada criterio al menos una actividad?",
+        "En un OA, cada criterio y cada saber marcado necesita al menos una actividad que lo trabaje. Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…): lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu propuesta didáctica.",
+      ]
+    : declared
     ? [
         "¿Trabajan de verdad tus actividades cada criterio?",
         "Esta revisión solo mira lo que marcaste. Para saber si las actividades trabajan cada criterio, copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu propuesta didáctica.",
@@ -540,6 +552,7 @@ function secondOpinion(prompt, declared) {
       { class: "ai-warning" },
       el("strong", {}, "Antes de pegarlo: "),
       "vas a enviar el contenido de tu propuesta didáctica a un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
+      teacher ? " El prompt incluye el contenido en modo docente: revisa que no haya datos del alumnado." : null,
     ),
     el("details", { class: "prompt-full" }, el("summary", {}, "Ver el prompt completo"), text),
   );
