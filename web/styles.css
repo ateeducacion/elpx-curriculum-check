@@ -311,6 +311,52 @@ main {
   font-size: 0.92rem;
 }
 
+.kind {
+  margin: 1rem 0 0;
+  padding: 0.6rem 1.4rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: left;
+}
+
+.kind legend {
+  padding: 0 0.4rem;
+  font-weight: 700;
+}
+
+.kind label {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.35rem 0;
+  cursor: pointer;
+}
+
+.kind small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.kind-evaluation {
+  margin-left: 1.6rem;
+}
+
+.kind-evaluation[hidden] {
+  display: none;
+}
+
+.kind-note {
+  padding: 0.9rem 1.3rem;
+  border-radius: 0.9rem;
+  background: var(--soft);
+}
+
+.kind-note button {
+  margin-left: 0.4rem;
+}
+
 .scope {
   margin-top: 0.4rem;
   text-align: center;

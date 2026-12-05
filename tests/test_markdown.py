@@ -82,3 +82,23 @@ def test_text_from_the_package_cannot_inject_markdown_or_html():
     assert r"&lt;img src=x onerror=alert(1)&gt; \[x\](http:\/\/e) \| \*y\*" in text
     assert r"crit:\`x\`&lt;b&gt;" not in text
     assert r"crit:x&lt;b&gt;" in text
+
+
+def test_the_markdown_report_says_whether_the_type_was_declared_or_detected(cli):
+    _, text = cli("valid/lomloe-es-cn", "--type", "sa")
+    assert "- Tipología: SA (declarada)" in text
+    _, text = cli("valid/lomloe-es-cn")
+    assert "- Tipología: " in text
+
+
+def test_an_undetected_type_is_reported_as_undetermined():
+    kind = {"declared": None, "detected": None, "includesEvaluation": False, "confidence": None, "signals": []}
+    report = {
+        "package": {"sha256": "0" * 64},
+        "curriculum": {"version": "1.1.5", "sha256": "0" * 64},
+        "scope": [],
+        "resourceType": kind,
+        "results": [],
+        "limitations": [],
+    }
+    assert "- Tipología: sin determinar" in render(report)

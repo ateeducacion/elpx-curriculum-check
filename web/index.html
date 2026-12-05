@@ -110,6 +110,26 @@
         </div>
         <p class="status" id="status" role="status" aria-live="polite"></p>
 
+        <fieldset class="kind" id="kind">
+          <legend>¿Qué tipo de recurso es?</legend>
+          <label>
+            <input type="radio" name="kind" value="oa" />
+            <span><strong>Objeto de Aprendizaje (OA)</strong><small>Unidad mínima que trabaja uno o dos criterios; no incluye evaluación.</small></span>
+          </label>
+          <label class="kind-evaluation" id="kind-evaluation" hidden>
+            <input type="checkbox" id="includes-evaluation" />
+            <span>Este OA incluye evaluación</span>
+          </label>
+          <label>
+            <input type="radio" name="kind" value="sa" />
+            <span><strong>Situación de Aprendizaje (SA)</strong><small>Secuencia completa con evaluación de los criterios seleccionados.</small></span>
+          </label>
+          <label>
+            <input type="radio" name="kind" value="auto" checked />
+            <span><strong>Que lo detecte el revisor</strong></span>
+          </label>
+        </fieldset>
+
         <details class="scope" id="scope">
           <summary><span aria-hidden="true">+</span> Indicar materia y curso <span class="optional">(opcional)</span></summary>
           <p class="hint" id="scope-help">
@@ -170,6 +190,7 @@
               Abrir en eXeLearning
             </a>
           </span>
+          <button type="button" id="change-kind">Cambiar tipo de recurso</button>
           <button type="button" id="change-scope">Cambiar materia</button>
           <button type="button" class="primary" id="another">Revisar otra propuesta didáctica</button>
         </div>

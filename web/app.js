@@ -46,6 +46,11 @@ const ADVICE = {
     what: "No pertenece a la materia y el curso que has indicado arriba.",
     todo: "Si la propuesta didáctica es interdisciplinar, añade también esa materia con «Cambiar materia». Si no, cambia el criterio en el iDevice.",
   },
+  "TIP-001 UNKNOWN": {
+    title: "No se sabe si es un OA o una SA",
+    what: "No lo has indicado y el revisor no lo detecta con seguridad, así que no se aplican las comprobaciones propias de cada tipo.",
+    todo: "Indícalo con «Cambiar tipo de recurso».",
+  },
   "CUR-005 FAIL": {
     title: "Esa materia no se imparte en ese curso",
     what: "Según el currículo, la materia no existe en el curso elegido.",
@@ -63,6 +68,7 @@ const FINE = {
   "EVD-003": "Hay actividades interactivas para el alumnado",
   "CUR-002": "Los criterios son de la materia y el curso indicados",
   "CUR-005": "La materia se imparte en ese curso",
+  "TIP-001": "Se sabe qué tipo de recurso es",
 };
 
 const ERRORS = {
@@ -88,7 +94,17 @@ const ui = {
 };
 
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-const state = { ready: false, subjects: new Map(), scope: [], file: null, bytes: null, request: 0, details: {} };
+const state = {
+  ready: false,
+  subjects: new Map(),
+  scope: [],
+  kind: "auto",
+  includesEvaluation: false,
+  file: null,
+  bytes: null,
+  request: 0,
+  details: {},
+};
 
 // --- DOM helpers -----------------------------------------------------------------------------------
 
@@ -220,6 +236,19 @@ ui.chips.addEventListener("click", (event) => {
   if (state.bytes) analyse();
 });
 
+// The resource type: declared here, or detected by the checker. Changing it redoes the report.
+function setKind(kind) {
+  document.querySelector(`input[name="kind"][value="${kind}"]`).checked = true;
+  state.kind = kind;
+  state.includesEvaluation = $("includes-evaluation").checked;
+  $("kind-evaluation").hidden = kind !== "oa";
+}
+
+$("kind").addEventListener("change", () => {
+  setKind(document.querySelector('input[name="kind"]:checked').value);
+  if (state.bytes) analyse();
+});
+
 // --- choosing a file -------------------------------------------------------------------------------
 
 async function take(file) {
@@ -244,7 +273,14 @@ async function take(file) {
 function analyse() {
   state.request += 1;
   say("Revisando tu archivo .elpx…", "busy");
-  worker.postMessage({ type: "check", id: state.request, bytes: state.bytes.slice(0), scope: state.scope });
+  worker.postMessage({
+    type: "check",
+    id: state.request,
+    bytes: state.bytes.slice(0),
+    scope: state.scope,
+    resourceType: state.kind,
+    includesEvaluation: state.kind === "oa" && state.includesEvaluation,
+  });
 }
 
 // The examples are public, so the online editor can fetch them; a teacher's own file has no URL.
@@ -277,9 +313,10 @@ ui.drop.addEventListener("drop", (event) => {
 window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => event.preventDefault());
 
-// Two corpus projects: one that passes and one with things to fix, each with the subject it was made for.
+// Two corpus projects: one that passes and one with things to fix, each with the subject it was made for
+// and, when it is known, its resource type.
 const EXAMPLES = {
-  bien: { file: "ejemplo-bien-hecho.elpx", scope: "asig:SBIG01" },
+  bien: { file: "ejemplo-bien-hecho.elpx", scope: "asig:SBIG01", kind: "oa" },
   mal: { file: "ejemplo-con-errores.elpx", scope: "asig:SBIG03" },
 };
 
@@ -292,6 +329,7 @@ for (const button of document.querySelectorAll("[data-example]")) {
       state.scope = [example.scope];
       drawChips();
     }
+    setKind(example.kind ?? "auto");
     take(new File([blob], example.file));
   });
 }
@@ -339,6 +377,7 @@ function explain(report, markdown, details, prompt) {
   const general = attention.filter((r) => !keys.has(r.target));
   return [
     summary(report, count("FAIL"), count("REVIEW") + count("UNKNOWN"), count("PASS")),
+    kindNote(report.resourceType),
     prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio")) : askSubject(),
     ...selections.map((s) => card(s, details[s.code], attention)),
     general.length
@@ -427,6 +466,23 @@ function askSubject() {
       ),
     ),
     el("p", { class: "ai-actions" }, choose),
+  );
+}
+
+const KIND_NAME = { oa: "OA", sa: "SA" };
+
+// Says why a detected type was chosen, so a teacher can correct it. Nothing to say for a declared type.
+function kindNote(kind) {
+  if (!kind || kind.declared || !["high", "medium"].includes(kind.confidence)) return null;
+  const reasons = kind.signals.filter((s) => s.supports === kind.detected).map((s) => s.reason);
+  const why = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")} y ${reasons.at(-1)}` : reasons[0];
+  const change = el("button", { type: "button" }, "Cambiar tipo de recurso");
+  change.addEventListener("click", () => $("change-kind").click());
+  return el(
+    "p",
+    { class: "kind-note" },
+    `Hemos tratado esta propuesta didáctica como ${KIND_NAME[kind.detected]} porque ${why}. ¿No es correcto? `,
+    change,
   );
 }
 
@@ -606,6 +662,12 @@ $("another").addEventListener("click", () => {
   Object.assign(state, { file: null, bytes: null });
   ui.file.value = "";
   window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+$("change-kind").addEventListener("click", () => {
+  ui.result.hidden = true;
+  ui.start.hidden = false;
+  document.querySelector('input[name="kind"]:checked').focus();
 });
 
 $("change-scope").addEventListener("click", () => {

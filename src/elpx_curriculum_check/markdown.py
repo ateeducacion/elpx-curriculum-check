@@ -24,6 +24,10 @@ def render(report):
         f"- Paquete (SHA-256): {_text(report['package']['sha256'])}",
         f"- Currículo LOMLOE de Canarias {_text(curriculum['version'])} (SHA-256: {_text(curriculum['sha256'])})",
         f"- Alcance: {scope}",
+    ]
+    if "resourceType" in report:
+        lines.append(f"- Tipología: {_type(report['resourceType'])}")
+    lines += [
         "",
         "## Resumen",
         "",
@@ -38,6 +42,20 @@ def render(report):
     if report["limitations"]:
         lines += ["", "## Limitaciones", ""] + [f"- {_text(text)}" for text in report["limitations"]]
     return "\n".join(lines) + "\n"
+
+
+CONFIDENCE = {"high": "alta", "medium": "media", "low": "baja"}
+
+
+def _type(kind):
+    evaluation = ", incluye evaluación" if kind["includesEvaluation"] else ""
+    if kind["declared"]:
+        return f"{kind['declared'].upper()} (declarada{evaluation})"
+    if not kind["detected"]:
+        return "sin determinar (no se declaró y no se detecta)"
+    reasons = "; ".join(_text(s["reason"]) for s in kind["signals"] if s["supports"] == kind["detected"])
+    confidence = CONFIDENCE[kind["confidence"]]
+    return f"{kind['detected'].upper()} (detectada, confianza {confidence}{evaluation}: {reasons})"
 
 
 def _result(result):

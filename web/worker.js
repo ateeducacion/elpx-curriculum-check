@@ -1,5 +1,5 @@
 // Runs the Python checker (the same package as the CLI) with Pyodide, off the page's thread.
-// Messages in: {type: "init"} and {type: "check", id, bytes, scope}. Out: "ready", "result" or "failure".
+// Messages in: {type: "init"} and {type: "check", id, bytes, scope, resourceType, includesEvaluation}. Out: "ready", "result" or "failure".
 import { loadPyodide } from "./pyodide/pyodide.mjs";
 
 const PYTHON = `
@@ -41,11 +41,11 @@ def describe(report):
     return out
 
 
-def run(path, scope_json):
+def run(path, scope_json, resource_type, includes_evaluation):
     prompt = None
     try:
         package = read_package(path)
-        report = check(package, CURRICULUM, json.loads(scope_json))
+        report = check(package, CURRICULUM, json.loads(scope_json), resource_type, includes_evaluation)
         prompt = build_prompt(package, report, CURRICULUM)
     except ElpxError as error:
         report = {"error": {"code": error.code, "message": str(error)}}
@@ -79,7 +79,12 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: "ready", subjects: JSON.parse(pyodide.globals.get("subjects")()) });
     } else if (data.type === "check") {
       pyodide.FS.writeFile("/tmp/recurso.elpx", new Uint8Array(data.bytes));
-      const output = pyodide.globals.get("run")("/tmp/recurso.elpx", JSON.stringify(data.scope));
+      const output = pyodide.globals.get("run")(
+        "/tmp/recurso.elpx",
+        JSON.stringify(data.scope),
+        data.resourceType ?? "auto",
+        Boolean(data.includesEvaluation),
+      );
       pyodide.FS.unlink("/tmp/recurso.elpx");
       self.postMessage({ type: "result", id: data.id, ...JSON.parse(output) });
     }

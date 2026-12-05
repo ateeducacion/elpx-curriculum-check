@@ -46,7 +46,12 @@ def mutate(package, mutation):
 
 
 def not_passing(report):
-    return {(r["rule"], r["target"], r["status"]) for r in report["results"] if r["status"] != "PASS"}
+    """Alignment findings; the resource type (TIP-001) is not part of a mutation."""
+    return {
+        (r["rule"], r["target"], r["status"])
+        for r in report["results"]
+        if r["status"] != "PASS" and r["rule"] != "TIP-001"
+    }
 
 
 def test_the_label_files_follow_the_schema():
