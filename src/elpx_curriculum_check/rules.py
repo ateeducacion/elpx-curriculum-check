@@ -1,5 +1,6 @@
 """Deterministic checks of the curriculum declarations of the lomloe iDevice."""
 
+import html
 import json
 import re
 import unicodedata
@@ -97,11 +98,15 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     }
 
 
-# Names of pages and blocks in the official templates (pending a check against the published templates).
+# Page names of the official eXeLearning template («Plantillas y guía de estilo para publicar recursos»). OA and SA
+# share it, so these names say only that the template was used: they are never type signals.
 OA_TEMPLATE = ("justificacion", "que he aprendido")
 OA_GUIDE = "guia didactica"
 OA_GUIDE_SECTIONS = ("fundamentacion curricular", "enfoque metodologico", "recursos")
+# Sections of an SA. The template also has «Guía didáctica > Evaluación», so «evaluacion» counts only with content
+# of its own, not the template's guidance boxes.
 SA_SECTIONS = ("evaluacion", "tecnicas", "herramientas", "instrumentos", "sesion", "sesiones", "temporalizacion")
+TEMPLATE_HINT = re.compile(r"borrar antes de publicar|si la propuesta del rea lo requiere")
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
 
@@ -119,12 +124,13 @@ def _resource_type(package, curriculum, declarations, declared, includes_evaluat
         detected = "oa" if len(oa) > len(sa) else "sa"
         # ponytail: signal count, not weights; tune once the evaluation set has labelled OA and SA.
         gap = abs(len(oa) - len(sa))
-        complete_oa = detected == "oa" and not sa and len(oa) >= 4
-        confidence = "high" if complete_oa else "medium" if gap >= 2 else "low"
+        confidence = "medium" if gap >= 2 else "low"
+    declared = declared if declared in TYPE_LABEL else None
     return {
-        "declared": declared if declared in TYPE_LABEL else None,
+        "declared": declared,
         "detected": detected,
-        "includesEvaluation": bool(includes_evaluation),
+        # Only an OA may or may not include assessment; an SA always does.
+        "includesEvaluation": bool(includes_evaluation) and declared == "oa",
         "confidence": confidence,
         "signals": [{"supports": s["supports"], "reason": s["reason"]} for s in signals],
     }
@@ -132,7 +138,7 @@ def _resource_type(package, curriculum, declarations, declared, includes_evaluat
 
 def _type_signals(package, curriculum, declarations):
     signals = []
-    match = re.match(r"(SA|OA)\b", package.properties.get("pp_title", "").strip())
+    match = re.match(r"(SA|OA)(?![A-Za-zÁÉÍÓÚáéíóúÑñÜü])", package.properties.get("pp_title", "").strip())
     if match:
         kind = match.group(1).lower()
         signals.append({"supports": kind, "reason": f"el título empieza por «{match.group(1)}»", "title": True})
@@ -143,14 +149,11 @@ def _type_signals(package, curriculum, declarations):
         for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS, *SA_SECTIONS):
             if re.search(rf"\b{key}\b", _fold(name)):
                 found.setdefault(key, " ".join(name.split()))
-    template = [found[k] for k in OA_TEMPLATE if k in found]
+    if "evaluacion" in found and not _own_evaluation(package):
+        del found["evaluacion"]
     assessment = [found[k] for k in SA_SECTIONS if k in found]
-    if template:
-        signals.append({"supports": "oa", "reason": f"tiene páginas de la plantilla de OA ({', '.join(template)})"})
     if OA_GUIDE in found and not assessment:
         signals.append({"supports": "oa", "reason": "su guía didáctica no tiene apartado de evaluación"})
-    if OA_GUIDE in found and all(k in found for k in OA_GUIDE_SECTIONS):
-        signals.append({"supports": "oa", "reason": "su guía didáctica tiene los apartados de la plantilla de OA"})
     if assessment:
         quoted = ", ".join(f"«{n}»" for n in assessment[:3])
         signals.append({"supports": "sa", "reason": f"tiene apartados de evaluación o de secuencia ({quoted})"})
@@ -166,6 +169,21 @@ def _type_signals(package, curriculum, declarations):
     if any(activity_kind(i) == "herramienta" for i in package.idevices):
         signals.append({"supports": "sa", "reason": "tiene una rúbrica o lista de cotejo solo para el profesorado"})
     return signals
+
+
+def _own_evaluation(package):
+    """An «Evaluación» page or block with text of its own, beyond the template's guidance boxes."""
+    for idevice in package.idevices:
+        where = _fold(f"{idevice.page_name} {idevice.block_name}")
+        text = _plain(idevice.html_view).strip()
+        if re.search(r"\bevaluacion\b", where) and text and not TEMPLATE_HINT.search(_fold(text)):
+            return True
+    return False
+
+
+def _plain(markup):
+    """Visible text of an HTML fragment. ponytail: tags stripped by regex; enough for keyword matching."""
+    return html.unescape(re.sub(r"<[^>]+>", " ", markup or ""))
 
 
 def _check_type(kind):
