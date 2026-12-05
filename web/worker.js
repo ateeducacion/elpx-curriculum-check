@@ -8,7 +8,7 @@ sys.path.insert(0, "/home/pyodide/lib")
 from elpx_curriculum_check.curriculum import load_curriculum
 from elpx_curriculum_check.elpx import ElpxError, read_package
 from elpx_curriculum_check.markdown import render
-from elpx_curriculum_check.rules import check
+from elpx_curriculum_check.rules import PREFIX, check
 
 CURRICULUM = load_curriculum("/home/pyodide/curriculo.json")
 
@@ -28,12 +28,25 @@ def subjects():
     ], ensure_ascii=False)
 
 
+def describe(report):
+    """Official text and subject of each declared code, for people: the report itself only has codes."""
+    nodes, out = CURRICULUM.nodes, {}
+    for declaration in report.get("declarations", []):
+        for selection in declaration["selections"]:
+            node = nodes.get(f"{PREFIX.get(selection['type'])}:{selection.get('code')}")
+            if node:
+                subject = nodes.get(node.get("materia_curso"), {}).get("prefLabel", "")
+                out[selection["code"]] = {"text": node.get("definition", ""), "subject": subject}
+    return out
+
+
 def run(path, scope_json):
     try:
         report = check(read_package(path), CURRICULUM, json.loads(scope_json))
     except ElpxError as error:
         report = {"error": {"code": error.code, "message": str(error)}}
-    return json.dumps({"report": report, "markdown": render(report)}, ensure_ascii=False)
+    result = {"report": report, "markdown": render(report), "details": describe(report)}
+    return json.dumps(result, ensure_ascii=False)
 `;
 
 let engine;

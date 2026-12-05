@@ -9,13 +9,13 @@
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <title>elpx-curriculum-check — fundamentación curricular de proyectos eXeLearning</title>
+    <title>Revisor de fundamentación curricular — eXeLearning y currículo de Canarias</title>
     <meta
       name="description"
-      content="Arrastra un proyecto de eXeLearning (.elpx) y comprueba su fundamentación curricular LOMLOE contra el currículo de Canarias. Experimental. Todo ocurre en tu navegador."
+      content="Comprueba los criterios y saberes que has marcado en tu proyecto de eXeLearning con el currículo oficial de Canarias. Experimental. Tu archivo no sale de tu ordenador."
     />
     <meta name="author" content="Área de Tecnología Educativa (ATE), Gobierno de Canarias" />
-    <meta name="theme-color" content="#2f3a75" />
+    <meta name="theme-color" content="#3f4c8a" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./styles.css" />
     <script type="module" src="./app.js"></script>
@@ -24,72 +24,121 @@
     <div class="ribbon" aria-hidden="true"><span><b>Experimental</b></span></div>
 
     <header class="app-header">
-      <div>
-        <h1><img src="./favicon.svg" alt="" width="26" height="26" />elpx-curriculum-check</h1>
-        <p class="tagline">Comprueba la fundamentación curricular de un proyecto de eXeLearning</p>
+      <div class="wrap">
+        <a class="brand" href="./">
+          <img src="./ate-logo.png" alt="Área de Tecnología Educativa" width="34" height="35" />
+          <span>Revisor de fundamentación curricular</span>
+        </a>
+        <button type="button" class="ghost" id="open-help" aria-haspopup="dialog">¿Cómo funciona?</button>
       </div>
     </header>
 
-    <main>
-      <aside class="warning" role="note" aria-labelledby="warning-title">
+    <div class="notice" role="note">
+      <div class="wrap">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
+          <path d="M12 3 2 20h20L12 3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <path d="M12 10v4.5M12 17.2v.3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+        </svg>
         <p>
-          <strong id="warning-title">Herramienta experimental.</strong>
-          Revisa lo que el autor declara en el iDevice <em>Fundamentación curricular</em> contra el currículo LOMLOE de
-          Canarias. Puede equivocarse, no es una certificación oficial y no sustituye la revisión de un docente.
+          <strong>Versión experimental.</strong> Úsala como ayuda para revisar tu proyecto: puede equivocarse, no es
+          una certificación oficial y no sustituye tu criterio como docente.
         </p>
-      </aside>
-
-      <section class="intro">
-        <p class="lead">
-          Arrastra un <code>.elpx</code> y verás si los criterios y saberes que declara existen en el currículo
-          vigente, si la copia de sus textos está al día, si el resumen coincide con lo seleccionado y si hay
-          actividades evaluables a la vista del alumnado.
-        </p>
-        <p class="lead muted">El archivo no sale de tu ordenador: se analiza dentro del navegador.</p>
-      </section>
-
-      <label class="drop" id="drop">
-        <span class="drop-mark" aria-hidden="true">.elpx</span>
-        <span class="drop-file" id="drop-file">Arrastra aquí un proyecto o elige un archivo</span>
-        <span class="drop-hint">Proyectos de eXeLearning 3 (.elpx) o un .zip que contenga uno</span>
-        <input class="sr" type="file" id="file" accept=".elpx,.zip" />
-      </label>
-
-      <div class="scope">
-        <label for="scope-add">Alcance <span class="muted">(opcional)</span></label>
-        <p class="scope-help muted" id="scope-help">
-          La materia y el curso para los que es el recurso. Con ellos se comprueba que los criterios declarados
-          pertenecen a esa materia y que la materia se imparte en ese curso. Añade varias si es interdisciplinar.
-        </p>
-        <div class="scope-row">
-          <select id="scope-add" aria-describedby="scope-help" disabled>
-            <option value="">Cargando las materias…</option>
-          </select>
-          <ul class="chips" id="scope-chips" aria-label="Alcance elegido"></ul>
-        </div>
       </div>
+    </div>
 
-      <p class="status" id="status" role="status" aria-live="polite"></p>
-      <p class="example"><button type="button" class="link" id="example">Probar con un proyecto de ejemplo</button></p>
+    <main class="wrap">
+      <ol class="steps" aria-label="Pasos">
+        <li id="step-1" class="current"><span>1</span> Tu proyecto</li>
+        <li id="step-2"><span>2</span> El informe</li>
+      </ol>
+
+      <section id="start" class="start">
+        <h1>¿Está bien fundamentado tu proyecto?</h1>
+        <p class="subtitle">
+          Compara los criterios de evaluación y los saberes que has marcado en el iDevice
+          <strong>Fundamentación curricular</strong> con el currículo oficial de Canarias, y te dice qué conviene
+          corregir o revisar.
+        </p>
+
+        <label class="drop" id="drop">
+          <svg class="drop-icon" aria-hidden="true" viewBox="0 0 24 24" width="44" height="44">
+            <path d="M6 2.5h8l5 5v14H6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M14 2.5v5h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M12.5 18v-7m-3 3 3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <strong class="drop-title" id="drop-title">Arrastra aquí tu archivo .elpx</strong>
+          <span class="drop-or">o</span>
+          <span class="button primary">Elegir archivo…</span>
+          <span class="drop-hint">El archivo que guardas desde eXeLearning con «Guardar como».</span>
+          <input class="sr" type="file" id="file" accept=".elpx,.zip" />
+        </label>
+
+        <div class="scope">
+          <label for="scope-add">¿Para qué materia y curso es? <span class="optional">Opcional</span></label>
+          <p class="hint" id="scope-help">
+            Si lo indicas, también se comprueba que los criterios marcados son de esa materia y ese curso. Si el
+            proyecto es interdisciplinar, añade todas sus materias.
+          </p>
+          <div class="scope-row">
+            <select id="scope-add" aria-describedby="scope-help" disabled>
+              <option value="">Cargando las materias…</option>
+            </select>
+            <ul class="chips" id="scope-chips" aria-label="Materias elegidas"></ul>
+          </div>
+        </div>
+
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+        <p class="example">
+          ¿No tienes un proyecto a mano?
+          <button type="button" class="link" id="example">Prueba con uno de ejemplo</button>
+        </p>
+
+        <ul class="benefits">
+          <li>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
+              <path d="M12 2.5 4.5 5.5v6c0 4.6 3.1 8.4 7.5 10 4.4-1.6 7.5-5.4 7.5-10v-6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <path d="M9 12l2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div>
+              <strong>Privado</strong>
+              <p>Tu proyecto no sale de tu ordenador: todo se hace en este navegador.</p>
+            </div>
+          </li>
+          <li>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
+              <path d="M4 4.5h6a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5H4zM20 4.5h-6a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5H20z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            </svg>
+            <div>
+              <strong>Con el currículo oficial</strong>
+              <p>Los decretos LOMLOE de Canarias, en la versión <span id="curriculum-version">fijada</span> del currículo.</p>
+            </div>
+          </li>
+          <li>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
+              <path d="M8 6h12M8 12h12M8 18h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+              <path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <div>
+              <strong>Te dice qué hacer</strong>
+              <p>Cada aviso explica qué ocurre y cómo arreglarlo en eXeLearning.</p>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <section id="result" class="result" tabindex="-1" hidden></section>
 
-      <noscript>Esta herramienta necesita JavaScript.</noscript>
+      <noscript>Esta página necesita JavaScript.</noscript>
     </main>
 
     <footer class="app-footer">
-      <div>
+      <div class="wrap">
         <a class="ate" href="https://www3.gobiernodecanarias.org/medusa/ecoescuela/ate/" target="_blank" rel="noopener noreferrer">
           <img src="./ate-logo.png" alt="" width="40" height="41" />
           <span>Creado por el Área de Tecnología Educativa del Gobierno de Canarias</span>
         </a>
         <div class="footer-links">
-          <a href="https://github.com/ateeducacion/elpx-curriculum-check" target="_blank" rel="noopener noreferrer"
-            >Código fuente</a
-          >
-          <a href="https://github.com/ateeducacion/elpx-curriculum-check/blob/main/docs/arquitectura.md#qué-está-implementado" target="_blank" rel="noopener noreferrer"
-            >Qué comprueba</a
-          >
+          <a href="https://github.com/ateeducacion/elpx-curriculum-check" target="_blank" rel="noopener noreferrer">Código fuente</a>
           <span class="versions" id="versions"></span>
           <button type="button" class="link" id="open-licenses" aria-haspopup="dialog">Licencias</button>
           <span>Software libre (GPL-3.0)</span>
@@ -97,35 +146,54 @@
       </div>
     </footer>
 
+    <dialog id="help" aria-labelledby="help-title">
+      <h2 id="help-title">¿Cómo funciona?</h2>
+      <p>
+        En eXeLearning, el iDevice <strong>Fundamentación curricular</strong> permite marcar los criterios de
+        evaluación y los saberes básicos que trabaja tu proyecto. Esta página abre tu archivo <code>.elpx</code>, lee
+        esas marcas y las compara con el currículo oficial de Canarias.
+      </p>
+      <p>Comprueba que:</p>
+      <ul>
+        <li>cada criterio y saber marcado existe y sigue vigente;</li>
+        <li>el texto que eXeLearning guardó coincide con el oficial;</li>
+        <li>el resumen que ve el alumnado coincide con lo que marcaste;</li>
+        <li>hay alguna actividad evaluable (cuestionario, juego…) visible para el alumnado;</li>
+        <li>si indicas materia y curso, los criterios son de esa materia y ese curso.</li>
+      </ul>
+      <p>
+        <strong>Lo que no puede saber:</strong> si las actividades trabajan de verdad cada criterio. Eso solo lo puedes
+        valorar tú.
+      </p>
+      <p class="dialog-end"><button type="button" class="primary" data-close>Entendido</button></p>
+    </dialog>
+
     <dialog id="licenses" aria-labelledby="licenses-title">
       <h2 id="licenses-title">Licencias</h2>
       <p>
-        <a href="https://github.com/ateeducacion/elpx-curriculum-check/blob/main/LICENSE" target="_blank" rel="noopener noreferrer"
-          >elpx-curriculum-check</a
-        >: GPL-3.0.
+        <a href="https://github.com/ateeducacion/elpx-curriculum-check/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">elpx-curriculum-check</a>:
+        GPL-3.0.
       </p>
       <ul class="components">
         <li>
-          <a href="https://github.com/ateeducacion/curriculo_lomloe_canarias" target="_blank" rel="noopener noreferrer"
-            >Currículo LOMLOE de Canarias</a
-          ><span>CC BY 4.0 (datos)</span>
+          <a href="https://github.com/ateeducacion/curriculo_lomloe_canarias" target="_blank" rel="noopener noreferrer">Currículo LOMLOE de Canarias</a>
+          <span>CC BY 4.0 (datos)</span>
         </li>
         <li>
-          <a href="https://pyodide.org/" target="_blank" rel="noopener noreferrer">Pyodide</a
-          ><span>MPL-2.0; CPython, PSF-2.0</span>
+          <a href="https://pyodide.org/" target="_blank" rel="noopener noreferrer">Pyodide</a>
+          <span>MPL-2.0; CPython, PSF-2.0</span>
         </li>
         <li>
-          <a href="https://github.com/IBM/plex" target="_blank" rel="noopener noreferrer">IBM Plex Sans y Mono</a
-          ><span>OFL-1.1</span>
+          <a href="https://www.brailleinstitute.org/freefont/" target="_blank" rel="noopener noreferrer">Atkinson Hyperlegible</a>
+          <span>OFL-1.1</span>
         </li>
         <li>
-          <a href="https://github.com/ateeducacion/elpx-test-corpus" target="_blank" rel="noopener noreferrer"
-            >Proyecto de ejemplo (elpx-test-corpus)</a
-          ><span>AGPL-3.0</span>
+          <a href="https://github.com/ateeducacion/elpx-test-corpus" target="_blank" rel="noopener noreferrer">Proyecto de ejemplo (elpx-test-corpus)</a>
+          <span>AGPL-3.0</span>
         </li>
       </ul>
       <p>El logotipo del ATE es propiedad del Área de Tecnología Educativa del Gobierno de Canarias.</p>
-      <p class="dialog-end"><button type="button" class="primary" id="close-licenses">Cerrar</button></p>
+      <p class="dialog-end"><button type="button" class="primary" data-close>Cerrar</button></p>
     </dialog>
   </body>
 </html>
