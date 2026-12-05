@@ -1,0 +1,80 @@
+import json
+
+import pytest
+
+from elpx_curriculum_check.__main__ import main
+from elpx_curriculum_check.markdown import render
+
+
+def run(capsys, *argv):
+    code = main([str(a) for a in argv])
+    return code, capsys.readouterr().out
+
+
+@pytest.fixture
+def cli(corpus, curriculum_path, capsys):
+    root, _ = corpus
+
+    def call(case, *extra, fmt="markdown"):
+        return run(capsys, root / f"{case}.elpx", "--curriculum", curriculum_path, "--format", fmt, *extra)
+
+    return call
+
+
+def test_the_markdown_report_summarises_by_status_and_lists_failures_first(cli):
+    code, text = cli("edge/lomloe-stale-text")
+    assert code == 1
+    assert text.startswith("# Informe de alineación curricular\n")
+    assert "| Para corregir | 1 |" in text
+    sections = [line for line in text.splitlines() if line.startswith("## ")]
+    assert sections[:2] == ["## Resumen", "## Para corregir"]
+    failure = text.split("## Para corregir", 1)[1].split("\n## ", 1)[0]
+    assert "**DEC-001**" in failure and "crit:B6RO01CE3.3" in failure
+    assert "Currículo LOMLOE de Canarias 1.1.5" in text
+    assert "## Limitaciones" in text
+
+
+def test_the_markdown_report_names_the_evidence_and_the_scope(cli):
+    code, text = cli("valid/lomloe-with-quiz", "--scope", "SBIG01")
+    assert code == 0
+    assert "Alcance: asig:SBIG01" in text
+    assert "Comprueba lo aprendido (trueorfalse)" in text
+    assert "## Para corregir" not in text
+
+
+def test_an_unreadable_package_is_reported_in_markdown(cli):
+    code, text = cli("invalid/zip-slip")
+    assert code == 2
+    assert text.startswith("# No se puede leer el paquete\n")
+    assert "UNSAFE_PATH" in text
+
+
+def test_json_stays_the_default_format(corpus, curriculum_path, capsys):
+    root, _ = corpus
+    _, text = run(capsys, root / "valid/lomloe-es-cn.elpx", "--curriculum", curriculum_path)
+    assert json.loads(text)["reportVersion"]
+
+
+def test_text_from_the_package_cannot_inject_markdown_or_html():
+    location = {"page_id": "p", "page_name": "<img src=x onerror=alert(1)> [x](http://e) | *y*", "block_id": "b"}
+    report = {
+        "package": {"sha256": "0" * 64},
+        "curriculum": {"version": "1.1.5", "sha256": "0" * 64},
+        "scope": [],
+        "results": [
+            {
+                "rule": "CUR-001",
+                "status": "FAIL",
+                "target": "crit:`x`<b>",
+                "message": "El código no existe.",
+                "location": location | {"idevice_id": "i"},
+                "evidence": [],
+            }
+        ],
+        "limitations": [],
+    }
+    text = render(report)
+    assert "<img" not in text and "<b>" not in text and "`" not in text
+    assert "http://" not in text
+    assert r"&lt;img src=x onerror=alert(1)&gt; \[x\](http:\/\/e) \| \*y\*" in text
+    assert r"crit:\`x\`&lt;b&gt;" not in text and r"crit:x&lt;b&gt;" in text

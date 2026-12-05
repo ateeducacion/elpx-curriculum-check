@@ -1,4 +1,4 @@
-"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json] [--scope SBIG01 ...]"""
+"""Command line: elpx-curriculum-check resource.elpx [--curriculum curriculo.json] [--scope SBIG01 ...] [--format markdown]"""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .curriculum import load_curriculum
 from .elpx import ElpxError, read_package
+from .markdown import render
 from .rules import check
 from .sources import fetch, load_manifest
 
@@ -26,15 +27,19 @@ def main(argv=None):
         metavar="CODE",
         help="subject and course the resource is meant for (SBIG01); repeat it for an interdisciplinary resource",
     )
+    parser.add_argument(
+        "--format", choices=("json", "markdown"), default="json", help="json (the contract) or markdown (for people)"
+    )
     args = parser.parse_args(argv)
+    output = _print if args.format == "json" else lambda data: sys.stdout.write(render(data))
 
     curriculum = load_curriculum(args.curriculum or fetch(load_manifest()["curriculum"], CACHE))
     try:
         report = check(read_package(args.package), curriculum, args.scope)
     except ElpxError as error:
-        _print({"error": {"code": error.code, "message": str(error)}})
+        output({"error": {"code": error.code, "message": str(error)}})
         return 2
-    _print(report)
+    output(report)
     return 1 if any(r["status"] == "FAIL" for r in report["results"]) else 0
 
 
