@@ -26,6 +26,11 @@ const ADVICE = {
     what: "No es un error tuyo: eXeLearning guardó una copia del criterio que ya no coincide con la del currículo.",
     todo: "Desmarca el criterio y vuelve a marcarlo: se guardará el texto actual.",
   },
+  "DEC-001 FAIL competencias": {
+    title: "Se guardaron las competencias clave, no los descriptores",
+    what: "No es un error tuyo: la copia del criterio tiene las siglas de las competencias clave (CCL, STEM…) en lugar de sus descriptores operativos (CCL1, STEM2…). Suele venir de una versión anterior de eXeLearning o de un bloque copiado de otro recurso.",
+    todo: "Desmarca el criterio y vuelve a marcarlo: se guardarán sus descriptores.",
+  },
   "DEC-002 FAIL": {
     title: "El resumen que ve el alumnado no coincide con lo marcado",
     what: "La tabla que se muestra en la página no refleja exactamente tus selecciones.",
@@ -555,7 +560,8 @@ function card(selection, info, attention) {
 
 function finding(result, details) {
   const kind = result.status.toLowerCase();
-  const advice = ADVICE[`${result.rule} ${result.status}`];
+  const variant = result.rule === "DEC-001" && result.message.includes("competencias clave") ? " competencias" : "";
+  const advice = ADVICE[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
   const general = details[code];
   return el(
