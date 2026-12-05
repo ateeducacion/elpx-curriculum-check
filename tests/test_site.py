@@ -98,3 +98,10 @@ def test_the_page_texts_speak_of_a_didactic_proposal_not_of_assessment():
         text = (web / name).read_text(encoding="utf-8")
         found = re.findall(r"evaluable|evalúa|proyecto", text, flags=re.IGNORECASE)
         assert not found, f"{name}: {found}"
+
+
+def test_the_prompt_card_takes_the_resource_type_from_the_report():
+    """The prompt carries the resource's own text, which may say «Situación de Aprendizaje (SA)» (code review)."""
+    source = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    assert 'prompt.includes("Situación de Aprendizaje' not in source
+    assert "effectiveKind(report.resourceType)" in source

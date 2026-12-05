@@ -477,7 +477,7 @@ function explain(report, markdown, details, prompt) {
   return [
     summary(report, count("FAIL"), count("REVIEW") + count("UNKNOWN"), count("PASS")),
     kindNote(report.resourceType),
-    prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio")) : askSubject(),
+    prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio"), effectiveKind(report.resourceType)) : askSubject(),
     ...selections.map((s) => card(s, details[s.code], attention)),
     where(report.results),
     assessmentCard(report.assessment ?? []),
@@ -507,7 +507,14 @@ function explain(report, markdown, details, prompt) {
 
 // A prompt the teacher can paste into an AI of their choice. Nothing is sent from here.
 // Without declared criteria, it asks which criteria of the chosen subject the project works.
-function secondOpinion(prompt, declared) {
+// The type the rules used: declared, or detected with high or medium confidence. Never read from the prompt,
+// which carries the resource's own text.
+function effectiveKind(type) {
+  if (!type) return null;
+  return type.declared ?? (["high", "medium"].includes(type.confidence) ? type.detected : null);
+}
+
+function secondOpinion(prompt, declared, kind) {
   const text = el("textarea", { class: "prompt-text", readonly: true, rows: "12", "aria-label": "Prompt para la IA" });
   text.value = prompt;
   const copy = el("button", { type: "button", class: "primary" }, icon("copy", 20), "Copiar el prompt");
@@ -521,7 +528,6 @@ function secondOpinion(prompt, declared) {
     }
     done.textContent = "Copiado. Pégalo en la IA que uses.";
   });
-  const kind = prompt.includes("Situación de Aprendizaje (SA)") ? "sa" : prompt.includes("Objeto de Aprendizaje (OA)") ? "oa" : null;
   const teacher = prompt.includes("<<<INICIO DE LA GUÍA DOCENTE>>>");
   const [title, lead] = declared && kind === "sa"
     ? [
