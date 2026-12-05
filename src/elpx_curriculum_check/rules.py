@@ -324,22 +324,24 @@ TECHNIQUES = re.compile(
     r"\banalisis de (las )?producciones\b|\bobservacion sistematica\b|\bencuestas?\b|\bcuestionarios?\b"
     r"|\bentrevistas?\b"
 )
-CONTEXT = re.compile(r"\bcontextualizacion\b|\bcontexto\b|\bsituacion de partida\b")
-CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\b")
-PRODUCT = re.compile(r"\bproducto\b|\bproduccion final\b")
+# Section words, not everyday ones: «el producto de dos números» or «resuelve el problema» say nothing.
+CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto\s*:")
+CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
+PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
 REFLECTION = re.compile(r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b")
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
-ASSESSMENT_WORDS = re.compile(r"\binstrumento|\bcriterio|\bevaluacion\b|\bnota\b|\bcalificacion|\bpondera")
 # Where an instrument is done, from its own words: productions outside the resource.
 OUTSIDE = re.compile(
     r"\bexposicion|\bmaqueta|\bcuaderno|\bmural|\boral\b|\bdebate|\bpresentacion|\bportafolio|\bporfolio"
     r"|\bcartel|\bdramatizacion|\bexperimento|\ben clase\b|\bfuera del recurso\b|\ben papel\b"
 )
-# «Instrumento de evaluación» followed, within eight words, by a tool: Canarias calls that a tool (TERM-001).
+# «Instrumento de evaluación» or «Instrumento:» followed, within eight words of the same clause, by a tool:
+# Canarias calls that a tool (TERM-001). «·», «;» and «.» end the clause, so a later «Herramienta: rúbrica» is fine.
 TOOL_AS_INSTRUMENT = re.compile(
-    r"\binstrumentos? de evaluacion\b(?:(?!herramienta|tecnica)\W+\w+){0,8}?\W+"
+    r"\binstrumentos?(?: de evaluacion\b|\s*:)(?:[^\w·;.]+(?!herramienta|tecnica)\w+){0,8}?[^\w·;.]+"
     r"(rubrica|lista de cotejo|escala de valoracion|diana)\b"
 )
+ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
 
 
 def _label(name):
@@ -371,10 +373,14 @@ def _declared_instruments(texts, criteria, pages):
         if not match:
             continue
         instrument = match.group(1).strip(" .")
-        if TOOLS.match(_fold(instrument)):
+        if TOOLS.match(ARTICLE.sub("", _fold(instrument))):
             continue  # a tool called an instrument: TERM-001 says so
-        folded = _fold(text)
-        page = next((name for name in pages if _fold(name) in folded), None)
+        # A page counts only when named as a whole word, outside the label itself; the longest name wins.
+        folded = re.sub(r"\binstrumentos?(?: de evaluacion)?\b", " ", _fold(text))
+        named = (
+            n for n in sorted(pages, key=len, reverse=True) if re.search(rf"(?<!\w){re.escape(_fold(n))}(?!\w)", folded)
+        )
+        page = next(named, None)
         where = (
             "fuera del recurso"
             if OUTSIDE.search(_fold(instrument))
@@ -389,6 +395,12 @@ def _declared_instruments(texts, criteria, pages):
         row = {"instrument": instrument, "where": where, "technique": technique, "tool": tool}
         declared.append((codes, row, idevice))
     return declared
+
+
+def _instrument_parts(instrument):
+    """Each instrument of a label, without criterion codes or brackets: «Exposición oral (X01CE1.1), maqueta»."""
+    text = re.sub(r"\([^)]*\)|\b[A-Z0-9]+CE\d+\.\d+\b", " ", instrument)
+    return {" ".join(p.split()) for p in re.split(r",|\by\b", _fold(text)) if p.strip()}
 
 
 def _assessment_rows(declared, criteria):
@@ -420,9 +432,15 @@ def _check_sa(package, texts, criteria, activities):
     def where(idevices):
         return [_location(i) | {"type": i.type} for i in dict.fromkeys(idevices)]
 
-    instruments = {_fold(row["instrument"]) for _, row, _ in declared}
+    instruments = {part for _, row, _ in declared for part in _instrument_parts(row["instrument"])}
     has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
-    weighted = [i for i, text in texts if WEIGHT.search(_fold(text)) and ASSESSMENT_WORDS.search(_fold(text))]
+    # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name.
+    weighted = [
+        i
+        for i, text in texts
+        if WEIGHT.search(_fold(text))
+        and (re.search(r"\binstrumento", _fold(text)) or any(p in _fold(text) for p in instruments))
+    ]
     results = [
         found(
             "SA-001",

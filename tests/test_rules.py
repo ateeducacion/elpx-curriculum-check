@@ -784,3 +784,47 @@ def test_self_and_peer_assessment_are_not_instruments():
     assert rules["SA-006"]["status"] == "NOT_APPLICABLE"
     mixed = sa(check(sa_package(guide + "<p>Instrumento: maqueta.</p>"), two_subjects(), resource_type="sa"))
     assert (mixed["SA-003"]["status"], mixed["SA-006"]["status"]) == ("PASS", "REVIEW")
+
+
+# Findings of the stack's code review.
+
+
+def test_term001_accepts_the_canarian_triad_written_as_the_advice_says():
+    for text in (
+        "<p>Instrumentos de evaluación: maqueta · Técnica: análisis de producciones · Herramienta: rúbrica</p>",
+        "<p>Instrumento de evaluación: exposición oral. Herramienta: rúbrica.</p>",
+    ):
+        assert sa(check(sa_package(text), two_subjects(), resource_type="sa"))["TERM-001"]["status"] == "PASS", text
+
+
+def test_term001_catches_a_bare_instrument_label_with_a_tool():
+    for text in ("<p>Instrumento: rúbrica.</p>", "<p>Instrumento: la rúbrica del proyecto.</p>"):
+        rules = sa(check(sa_package(text), two_subjects(), resource_type="sa"))
+        assert (rules["TERM-001"]["status"], rules["SA-003"]["status"]) == ("REVIEW", "REVIEW"), text
+
+
+def test_an_instrument_is_placed_on_a_page_only_when_the_text_names_it():
+    package = sa_package("<p>Instrumento de evaluación: cuestionario en línea.</p>")
+    pages = [*package.pages, Page("p8", "Evaluación", "", 8, True), Page("p9", "Reto", "", 9, True)]
+    package = Package(package.sha256, package.idevices, package.properties, pages)
+    report = check(package, two_subjects(), resource_type="sa")
+    assert {row["where"] for row in report["assessment"]} == {"tarea descrita en un texto"}
+
+
+def test_instrument_variety_counts_each_instrument_once():
+    listed = sa(check(sa_package("<p>Instrumentos: exposición oral, maqueta</p>"), two_subjects(), resource_type="sa"))
+    assert listed["SA-006"]["status"] == "PASS"
+    same = "<p>Instrumento: Exposición oral (X01CE1.1)</p><p>Instrumento: Exposición oral (X01CE1.2)</p>"
+    assert sa(check(sa_package(same), two_subjects(), resource_type="sa"))["SA-006"]["status"] == "REVIEW"
+
+
+def test_a_percentage_that_weights_no_instrument_is_not_a_weighting():
+    for text in ("<p>Nota: el 70 % del agua dulce está en los glaciares.</p>", "<p>Criterio | Puntuación</p>"):
+        rules = sa(check(sa_package(GUIDE + text), two_subjects(), resource_type="sa"))
+        assert rules["SA-007"]["status"] == "PASS", text
+
+
+def test_everyday_words_are_not_a_context_a_challenge_or_a_product():
+    text = "<p>Calcula el producto de dos números y resuelve el problema según el contexto.</p>"
+    rules = sa(check(sa_package(text), two_subjects(), resource_type="sa"))
+    assert (rules["SA-001"]["status"], rules["SA-002"]["status"]) == ("REVIEW", "REVIEW")
