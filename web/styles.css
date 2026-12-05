@@ -1094,3 +1094,27 @@ dialog ul {
     break-inside: avoid;
   }
 }
+
+.table-wrap {
+  overflow-x: auto;
+  padding: 0 1.5rem 1.2rem;
+}
+
+.assessment {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.assessment th,
+.assessment td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.assessment thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
