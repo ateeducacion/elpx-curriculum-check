@@ -122,6 +122,28 @@ def test_the_markdown_report_lists_what_is_worked_and_where(corpus, curriculum_p
     assert "trueorfalse" in text.split("## Qué se trabaja y dónde", 1)[1]
 
 
+def test_the_markdown_report_has_an_assessment_table():
+    report = {
+        "package": {"sha256": "0" * 64},
+        "curriculum": {"version": "1.1.5", "sha256": "0" * 64},
+        "scope": [],
+        "assessment": [
+            {
+                "criterion": "X01CE1.1",
+                "instrument": "maqueta",
+                "where": "fuera del recurso",
+                "technique": None,
+                "tool": "rúbrica",
+            },
+        ],
+        "results": [],
+        "limitations": [],
+    }
+    text = render(report)
+    assert "## Evaluación" in text
+    assert "| X01CE1.1 | maqueta | fuera del recurso | no consta | rúbrica |" in text
+
+
 def test_suggestions_have_their_own_section_and_are_not_findings():
     report = {
         "package": {"sha256": "0" * 64},

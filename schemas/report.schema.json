@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ateeducacion/elpx-curriculum-check/schemas/report.schema.json",
   "title": "Informe de elpx-curriculum-check",
-  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.4 del informe.",
+  "description": "Salida de la CLI: un informe (código de salida 0 o 1) o un error de lectura del paquete (código 2). Versión 0.5 del informe.",
   "oneOf": [
     {
       "$ref": "#/$defs/report"
@@ -27,12 +27,13 @@
         "scope",
         "resourceType",
         "declarations",
+        "assessment",
         "results",
         "limitations"
       ],
       "properties": {
         "reportVersion": {
-          "const": "0.4.0"
+          "const": "0.5.0"
         },
         "rulesetVersion": {
           "type": "string",
@@ -81,6 +82,53 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/declaration"
+          }
+        },
+        "assessment": {
+          "description": "Una fila por criterio con el instrumento declarado, dónde se realiza, la técnica y la herramienta (null: no consta). Vacío si no se aplican las reglas SA-.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterion",
+              "instrument",
+              "where",
+              "technique",
+              "tool"
+            ],
+            "properties": {
+              "criterion": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "instrument": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "where": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "technique": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "tool": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
           }
         },
         "results": {
@@ -196,7 +244,16 @@
             "OA-002",
             "OA-003",
             "OA-004",
-            "OA-005"
+            "OA-005",
+            "SA-001",
+            "SA-002",
+            "SA-003",
+            "SA-004",
+            "SA-005",
+            "SA-006",
+            "SA-007",
+            "SA-008",
+            "TERM-001"
           ]
         },
         "status": {

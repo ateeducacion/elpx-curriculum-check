@@ -86,6 +86,56 @@ const ADVICE = {
     what: "No se encuentran las tres partes: qué se aprenderá, a través de qué y con qué finalidad.",
     todo: "Redacta la justificación con «se aprenderá… a través de… con la finalidad de…», tomando el qué de los criterios marcados.",
   },
+  "SA-001 REVIEW": {
+    title: "Falta la contextualización o el reto",
+    what: "No se encuentra la situación de partida ni el reto o la pregunta guía que da sentido a la SA.",
+    todo: "Presenta en la guía didáctica el contexto del alumnado y el reto o la pregunta que guía la secuencia.",
+  },
+  "SA-002 REVIEW": {
+    title: "No se identifica el producto final",
+    what: "No consta qué producirá el alumnado al final de la SA.",
+    todo: "Indica en la guía didáctica cuál es el producto final.",
+  },
+  "SA-003 REVIEW": {
+    title: "No consta qué instrumentos se usan",
+    what: "La SA declara criterios, pero no se encuentra qué producciones del alumnado aportarán las evidencias. Que haya actividades interactivas no basta: pueden ser solo práctica, y los instrumentos pueden estar fuera del recurso (una exposición, una maqueta, un cuaderno).",
+    todo: "Indica en la guía didáctica, para cada criterio, el instrumento, dónde se realiza (en el recurso o fuera) y con qué técnica y herramienta se valora.",
+  },
+  "SA-003 REVIEW herramienta": {
+    title: "Hay una herramienta de evaluación, pero no consta el producto",
+    what: "La rúbrica o la lista de cotejo sirven al profesorado para valorar el logro; no son producciones del alumnado.",
+    todo: "Indica qué producción del alumnado se valorará con esa herramienta, esté o no en el recurso.",
+  },
+  "SA-004 REVIEW": {
+    title: "No se encuentra ninguna herramienta de evaluación",
+    what: "No hay rúbrica, lista de cotejo, escala de valoración ni diana.",
+    todo: "Concreta la rúbrica LOMLOE Canarias del criterio o añade otra herramienta en modo docente.",
+  },
+  "SA-005 REVIEW": {
+    title: "No se indican las técnicas de evaluación",
+    what: "No consta cómo recogerá la información el profesorado.",
+    todo: "Indícalo en la guía didáctica junto a cada instrumento: análisis de producciones, observación sistemática, encuesta o entrevista.",
+  },
+  "SA-006 REVIEW": {
+    title: "Solo consta un tipo de instrumento",
+    what: "Los instrumentos de evaluación deben ser variados para recoger evidencias distintas del aprendizaje.",
+    todo: "Combina instrumentos de distinto tipo: una producción escrita, una exposición, una maqueta…",
+  },
+  "SA-007 REVIEW": {
+    title: "Se puntúa o pondera un instrumento",
+    what: "Las Instrucciones de evaluación no permiten otorgar puntuación o ponderación a los instrumentos.",
+    todo: "Quita los porcentajes y valora el criterio con su herramienta.",
+  },
+  "SA-008 SUGGESTION": {
+    title: "Puedes añadir un momento de autoevaluación, coevaluación o metacognición",
+    what: "No se encuentra ningún momento en el que el alumnado reflexione sobre su aprendizaje o valore su trabajo o el de sus compañeros. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
+    todo: "Puedes añadir una autoevaluación, una coevaluación o una página «¿Qué he aprendido?», sin calificación.",
+  },
+  "TERM-001 REVIEW": {
+    title: "Se llama instrumento a una herramienta",
+    what: "Los instrumentos de evaluación son los productos del alumnado. La rúbrica, la lista de cotejo, la escala de valoración y la diana son herramientas del profesorado.",
+    todo: "Cambia la redacción: «Instrumento: … · Técnica: análisis de producciones · Herramienta: rúbrica».",
+  },
   "CUR-005 FAIL": {
     title: "Esa materia no se imparte en ese curso",
     what: "Según el currículo, la materia no existe en el curso elegido.",
@@ -109,6 +159,15 @@ const FINE = {
   "OA-003": "El OA no plantea calificación",
   "OA-004": "Hay momentos de metacognición",
   "OA-005": "La justificación sigue el modelo",
+  "SA-001": "Hay contextualización y reto",
+  "SA-002": "Hay producto final",
+  "SA-003": "Constan los instrumentos de evaluación",
+  "SA-004": "Hay herramienta de evaluación",
+  "SA-005": "Se indican las técnicas de evaluación",
+  "SA-006": "Los instrumentos son variados",
+  "SA-007": "No se puntúan ni ponderan los instrumentos",
+  "SA-008": "Hay autoevaluación o metacognición",
+  "TERM-001": "La terminología de evaluación es la del marco de Canarias",
 };
 
 const ERRORS = {
@@ -421,6 +480,7 @@ function explain(report, markdown, details, prompt) {
     prompt ? secondOpinion(prompt, selections.some((s) => s.type === "criterio")) : askSubject(),
     ...selections.map((s) => card(s, details[s.code], attention)),
     where(report.results),
+    assessmentCard(report.assessment ?? []),
     general.length
       ? el(
           "section",
@@ -614,6 +674,35 @@ function where(results) {
   );
 }
 
+// The assessment of an SA: one row per criterion with its instrument, where it is done, technique and tool.
+function assessmentCard(rows) {
+  if (!rows.length) return null;
+  const cell = (value) => el("td", {}, value ?? el("span", { class: "muted" }, "no consta"));
+  return el(
+    "section",
+    { class: "card" },
+    el("div", { class: "card-head" }, el("h2", {}, "Evaluación")),
+    el(
+      "div",
+      { class: "table-wrap" },
+      el(
+        "table",
+        { class: "assessment" },
+        el(
+          "thead",
+          {},
+          el("tr", {}, ["Criterio", "Instrumento", "Dónde se realiza", "Técnica", "Herramienta"].map((h) => el("th", { scope: "col" }, h))),
+        ),
+        el(
+          "tbody",
+          {},
+          rows.map((r) => el("tr", {}, el("th", { scope: "row" }, r.criterion ?? "—"), cell(r.instrument), cell(r.where), cell(r.technique), cell(r.tool))),
+        ),
+      ),
+    ),
+  );
+}
+
 // Advisable, not required: shown apart and never counted among the things to review.
 function suggestions(results, details) {
   if (!results.length) return null;
@@ -628,7 +717,7 @@ function suggestions(results, details) {
 function finding(result, details) {
   const kind = result.status.toLowerCase();
   const variant = result.rule === "DEC-001" && result.message.includes("competencias clave") ? " competencias" : "";
-  const advice = ADVICE[`${result.rule} ${result.status}${variant}`];
+  const advice = ADVICE[`${result.rule} ${result.status} ${result.target}`] ?? ADVICE[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
   const general = details[code];
   return el(
@@ -650,6 +739,7 @@ function finding(result, details) {
 }
 
 function whatFor(result, advice, info) {
+  if (result.rule === "TERM-001") return `${result.message.split("»:")[0]}». ${advice.what}`;
   if (result.rule === "CUR-002" && info?.subject) {
     return `Es de ${info.subject}, no de la materia y el curso que has indicado.`;
   }

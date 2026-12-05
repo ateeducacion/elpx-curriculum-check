@@ -6,12 +6,18 @@ import re
 import unicodedata
 from html.parser import HTMLParser
 
-REPORT_VERSION = "0.4.0"
-RULESET_VERSION = "0.5.0"
+REPORT_VERSION = "0.5.0"
+RULESET_VERSION = "0.6.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
-RULES = ("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001", *OA_RULES)
+SA_RULES = tuple(f"SA-00{n}" for n in range(1, 9))
+# SA rules about assessment, which also apply to an OA that includes it.
+SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007")
+RULES = (
+    *("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001"),
+    *(*OA_RULES, *SA_RULES, "TERM-001"),
+)
 # Rules about the whole resource, answered once and never per lomloe iDevice.
-RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES)
+RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES, *SA_RULES, "TERM-001")
 # A learning object works one or two criteria; three only as an exception. An orientation, not a norm.
 OA_MAX_CRITERIA = 2
 # Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
@@ -88,10 +94,27 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         results += [_result(rule, "NOT_APPLICABLE", None, NO_SCOPE) for rule in SCOPE_RULES]
     kind = _resource_type(package, curriculum, declarations, resource_type, includes_evaluation)
     results.append(_check_type(kind))
-    # OA rules only appear in a learning object, where OA-002 replaces EVD-003.
-    if _effective_type(kind) == "oa":
+    # OA and SA rules only appear once the type is known. In an OA, OA-002 replaces EVD-003, and the SA rules about
+    # assessment apply only if it includes assessment.
+    effective, assessment = _effective_type(kind), []
+    texts = _texts(package)
+    criteria = _criteria(declarations, curriculum)[0]
+    if effective == "oa":
         results = [r for r in results if r["rule"] != "EVD-003"]
         results += _check_oa(package, curriculum, declarations, kind, activities)
+        evaluated = kind["includesEvaluation"] or "evaluacion" in _sections(package)
+        applied = SA_ASSESSMENT if evaluated else ()
+        not_required = "No se exige en un Objeto de Aprendizaje."
+        results += [_result(rule, "NOT_APPLICABLE", None, not_required) for rule in SA_RULES if rule not in applied]
+        if evaluated:
+            found, assessment = _check_sa(package, texts, criteria, activities)
+            results += [r for r in found if r["rule"] in applied]
+    elif effective == "sa":
+        not_required = "No se exige en una Situación de Aprendizaje."
+        results += [_result(rule, "NOT_APPLICABLE", None, not_required) for rule in OA_RULES]
+        found, assessment = _check_sa(package, texts, criteria, activities)
+        results += found
+    results.append(_check_terms(texts))
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
@@ -100,6 +123,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         "scope": scope,
         "resourceType": kind,
         "declarations": declarations,
+        "assessment": assessment,
         "results": results,
         "limitations": LIMITATIONS,
     }
@@ -258,7 +282,7 @@ def _check_oa_activities(activities):
 
 def _check_oa_grades(visible, includes_evaluation):
     if includes_evaluation:
-        message = "El OA incluye evaluación: la revisarán las reglas SA-003 a SA-007 cuando existan."
+        message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-007."
         return _result("OA-003", "NOT_APPLICABLE", None, message)
     graded = [
         _location(i) | {"type": i.type} for i in visible if GRADES.search(NO_GRADE.sub("", _fold(_plain(i.html_view))))
@@ -288,6 +312,199 @@ def _check_oa_justification(idevices):
     return _result(
         "OA-005", "PASS", None, "La justificación dice qué se aprenderá, a través de qué y para qué.", evidence
     )
+
+
+# Assessment vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools
+# are what teachers use to value them; techniques are how teachers gather the information.
+# Self and peer assessment inform learners; only the teacher's assessment decides, so they are neither instruments
+# nor tools for grading a criterion.
+SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
+TOOLS = re.compile(r"\brubricas?\b|\blistas? de cotejo\b|\bescalas? de valoracion\b|\bdianas?\b")
+TECHNIQUES = re.compile(
+    r"\banalisis de (las )?producciones\b|\bobservacion sistematica\b|\bencuestas?\b|\bcuestionarios?\b"
+    r"|\bentrevistas?\b"
+)
+# Section words, not everyday ones: «el producto de dos números» or «resuelve el problema» say nothing.
+CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto\s*:")
+CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
+PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
+REFLECTION = re.compile(r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b")
+WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
+# Where an instrument is done, from its own words: productions outside the resource.
+OUTSIDE = re.compile(
+    r"\bexposicion|\bmaqueta|\bcuaderno|\bmural|\boral\b|\bdebate|\bpresentacion|\bportafolio|\bporfolio"
+    r"|\bcartel|\bdramatizacion|\bexperimento|\ben clase\b|\bfuera del recurso\b|\ben papel\b"
+)
+# «Instrumento de evaluación» or «Instrumento:» followed, within eight words of the same clause, by a tool:
+# Canarias calls that a tool (TERM-001). «·», «;» and «.» end the clause, so a later «Herramienta: rúbrica» is fine.
+TOOL_AS_INSTRUMENT = re.compile(
+    r"\binstrumentos?(?: de evaluacion\b|\s*:)(?:[^\w·;.]+(?!herramienta|tecnica)\w+){0,8}?[^\w·;.]+"
+    r"(rubrica|lista de cotejo|escala de valoracion|diana)\b"
+)
+ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
+
+
+def _label(name):
+    """«Instrumento: …», «Técnica de evaluación: …»: the text after a label, up to a separator."""
+    return re.compile(rf"\b{name}(?:\s+de\s+evaluaci[oó]n)?\s*:\s*([^·|;\n]+)", re.IGNORECASE)
+
+
+INSTRUMENT_LABEL, TECHNIQUE_LABEL, TOOL_LABEL = _label("instrumentos?"), _label("t[eé]cnicas?"), _label("herramientas?")
+
+
+def _texts(package):
+    """(iDevice, paragraph) pairs that learners or teachers see, without the template's guidance boxes."""
+    pairs = []
+    for idevice in package.idevices:
+        if not (idevice.learner_visible or idevice.teacher_only) or template_guidance(idevice):
+            continue
+        for part in re.split(r"</(?:p|li|tr|h\d|div|td)>|<br\s*/?>", idevice.html_view or ""):
+            text = " ".join(_plain(part).split())
+            if text and not TEMPLATE_HINT.search(_fold(text)):
+                pairs.append((idevice, text))
+    return pairs
+
+
+def _declared_instruments(texts, criteria, pages):
+    """Instruments declared with a label, each with the criteria it names, where it is done, technique and tool."""
+    declared = []
+    for idevice, text in texts:
+        match = INSTRUMENT_LABEL.search(text)
+        if not match:
+            continue
+        instrument = match.group(1).strip(" .")
+        if TOOLS.match(ARTICLE.sub("", _fold(instrument))):
+            continue  # a tool called an instrument: TERM-001 says so
+        # A page counts only when named as a whole word, outside the label itself; the longest name wins.
+        folded = re.sub(r"\binstrumentos?(?: de evaluacion)?\b", " ", _fold(text))
+        named = (
+            n for n in sorted(pages, key=len, reverse=True) if re.search(rf"(?<!\w){re.escape(_fold(n))}(?!\w)", folded)
+        )
+        page = next(named, None)
+        where = (
+            "fuera del recurso"
+            if OUTSIDE.search(_fold(instrument))
+            else f"iDevice de la página «{page}»"
+            if page
+            else "tarea descrita en un texto"
+        )
+        technique, tool = (
+            m.group(1).strip(" .") if (m := label.search(text)) else None for label in (TECHNIQUE_LABEL, TOOL_LABEL)
+        )
+        codes = [c for c in criteria if re.search(rf"{re.escape(c)}(?!\d)", text)]
+        row = {"instrument": instrument, "where": where, "technique": technique, "tool": tool}
+        declared.append((codes, row, idevice))
+    return declared
+
+
+def _instrument_parts(instrument):
+    """Each instrument of a label, without criterion codes or brackets: «Exposición oral (X01CE1.1), maqueta»."""
+    text = re.sub(r"\([^)]*\)|\b[A-Z0-9]+CE\d+\.\d+\b", " ", instrument)
+    return {" ".join(p.split()) for p in re.split(r",|\by\b", _fold(text)) if p.strip()}
+
+
+def _assessment_rows(declared, criteria):
+    """One row per criterion. Instruments that name no criterion cover them all, if none names one."""
+    linked = any(codes for codes, _, _ in declared)
+    rows = []
+    for code in criteria:
+        mine = [row for codes, row, _ in declared if code in codes or not linked]
+        empty = {"instrument": None, "where": None, "technique": None, "tool": None}
+        rows += [{"criterion": code} | row for row in mine] or [{"criterion": code} | empty]
+    return rows
+
+
+def _check_sa(package, texts, criteria, activities):
+    """SA-001 to SA-008: orientations for a learning situation. Never a FAIL."""
+    pages = [p.name for p in package.pages if p.learner_visible and not re.search(r"\bguia\b", _fold(p.name))]
+    declared = [
+        d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
+    ]
+    folded = _fold(" ".join(text for _, text in texts))
+    names = _fold(" ".join(p.name for p in package.pages))
+    # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment.
+    tool_idevices = [i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only]
+    teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
+
+    def found(rule, ok, yes, no, target=None, evidence=()):
+        return _result(rule, "PASS" if ok else "REVIEW", None if ok else target, yes if ok else no, evidence)
+
+    def where(idevices):
+        return [_location(i) | {"type": i.type} for i in dict.fromkeys(idevices)]
+
+    instruments = {part for _, row, _ in declared for part in _instrument_parts(row["instrument"])}
+    has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
+    # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name.
+    weighted = [
+        i
+        for i, text in texts
+        if WEIGHT.search(_fold(text))
+        and (re.search(r"\binstrumento", _fold(text)) or any(p in _fold(text) for p in instruments))
+    ]
+    results = [
+        found(
+            "SA-001",
+            CONTEXT.search(folded) and CHALLENGE.search(folded),
+            "Hay contextualización y reto o pregunta guía.",
+            "No se encuentran la contextualización y el reto o pregunta guía.",
+        ),
+        found("SA-002", PRODUCT.search(folded), "Hay un producto final.", "No se identifica un producto final."),
+        found(
+            "SA-003",
+            declared,
+            "Constan los instrumentos de evaluación.",
+            "No consta qué instrumentos se usan."
+            + (" Hay una herramienta de evaluación, pero no consta el producto que valora." if has_tool else ""),
+            "herramienta" if has_tool else None,
+            where(i for _, _, i in declared),
+        ),
+        found(
+            "SA-004", has_tool, "Hay herramienta de evaluación.", "No se encuentra ninguna herramienta de evaluación."
+        ),
+        found(
+            "SA-005",
+            TECHNIQUES.search(folded) or any(row["technique"] for _, row, _ in declared),
+            "Se indican las técnicas de evaluación.",
+            "No se indican las técnicas de evaluación.",
+        ),
+        (
+            found("SA-006", len(instruments) > 1, "Los instrumentos son variados.", "Solo consta un instrumento.")
+            if instruments
+            else _result("SA-006", "NOT_APPLICABLE", None, "No constan instrumentos.")
+        ),
+        found(
+            "SA-007",
+            not weighted,
+            "No se puntúan ni ponderan los instrumentos.",
+            "Se puntúa o pondera un instrumento.",
+            evidence=() if not weighted else where(weighted),
+        ),
+        # Advisable, not required: a suggestion that never counts as something to review.
+        (
+            _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
+            if REFLECTION.search(folded) or REFLECTION.search(names) or activities["autoevaluacion"]
+            else _result(
+                "SA-008",
+                "SUGGESTION",
+                None,
+                "Puedes añadir un momento de autoevaluación, coevaluación o metacognición.",
+            )
+        ),
+    ]
+    return results, _assessment_rows(declared, criteria)
+
+
+def _check_terms(texts):
+    """TERM-001: a rubric, checklist, rating scale or target is a tool, not an instrument (Canarias vocabulary)."""
+    for idevice, text in texts:
+        if TOOL_AS_INSTRUMENT.search(_fold(text)):
+            quote = text if len(text) <= 160 else text[:160].rsplit(" ", 1)[0] + " […]"
+            message = (
+                f"«{quote}»: los instrumentos son productos del alumnado; la rúbrica, la lista de cotejo, "
+                "la escala de valoración y la diana son herramientas del profesorado."
+            )
+            return _result("TERM-001", "REVIEW", None, message, [_location(idevice) | {"type": idevice.type}])
+    return _result("TERM-001", "PASS", None, "No se llama instrumento a una herramienta de evaluación.")
 
 
 def _plain(markup):
