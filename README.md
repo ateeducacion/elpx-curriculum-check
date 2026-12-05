@@ -53,7 +53,7 @@ Lean y Z3 son líneas de experimentación, no requisitos del validador básico. 
 
 ## Uso
 
-**En la web:** [ateeducacion.github.io/elpx-curriculum-check](https://ateeducacion.github.io/elpx-curriculum-check/). Se arrastra un `.elpx` y aparece el informe. El proyecto se analiza en el navegador y no se sube a ningún sitio.
+**En la web:** [ateeducacion.github.io/elpx-curriculum-check](https://ateeducacion.github.io/elpx-curriculum-check/). Se arrastra el archivo `.elpx` de una propuesta didáctica (un OA o una SA) y aparece el informe. Antes se puede indicar si es un Objeto de Aprendizaje o una Situación de Aprendizaje (o dejar que el revisor lo detecte) y qué terminología de evaluación usar. El archivo se analiza en el navegador y no se sube a ningún sitio.
 
 **En la línea de órdenes:**
 
@@ -65,7 +65,16 @@ uv run elpx-curriculum-check recurso.elpx --scope SBIG01 > informe.json
 
 La primera vez descarga el currículo fijado en [`sources.json`](sources.json) y comprueba su SHA-256; con `--curriculum curriculo.json` se usa una copia local. `--scope` declara la materia y el curso a los que va dirigido el recurso, con el código del currículo (`SBIG01`: Biología y Geología de 1.º de ESO); se repite para un recurso interdisciplinar. Sin `--scope`, las reglas de materia y curso no se aplican: el alcance no se deduce de las declaraciones. `--type oa` o `--type sa` declara si el recurso es un Objeto de Aprendizaje o una Situación de Aprendizaje (con `--includes-evaluation` si el OA incluye evaluación); sin `--type`, el revisor intenta detectarlo y la regla `TIP-001` avisa si no lo consigue. `--glossary canarias|general` elige la terminología de evaluación: por defecto la de Canarias (instrumento, técnica, herramienta) si el archivo usa su currículo, y la general (cada elemento por su función) si no. Con `--format markdown` el informe sale legible para el docente: resumen por estado, lo que hay que corregir primero, las evidencias y las limitaciones. El JSON sigue siendo el formato por defecto. El código de salida es 0 si ninguna regla da FAIL, 1 si alguna lo da y 2 si el paquete no se puede leer.
 
-Hoy se aplican cinco reglas a las declaraciones del iDevice `lomloe` (`DEC-003`, `CUR-001`, `CUR-004`, `DEC-001` y `DEC-002`), una que busca actividades interactivas visibles para el alumnado (`EVD-003`) dos sobre el alcance declarado (`CUR-002` y `CUR-005`) y una sobre la tipología OA o SA (`TIP-001`) (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)). El informe sigue el esquema [`schemas/report.schema.json`](schemas/report.schema.json). El resto de las reglas y la representación legible del informe siguen pendientes.
+Hoy se aplican (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)):
+
+- cinco reglas a las declaraciones del iDevice `lomloe` (`DEC-003`, `CUR-001`, `CUR-004`, `DEC-001` y `DEC-002`);
+- una que busca actividades interactivas visibles para el alumnado (`EVD-003`), que en un OA sustituye `OA-002`;
+- dos sobre el alcance declarado (`CUR-002` y `CUR-005`);
+- una sobre la tipología OA o SA (`TIP-001`);
+- las de cada tipología: `OA-001` a `OA-005` y `SA-001` a `SA-008`;
+- `TERM-001`, sobre la terminología de evaluación de Canarias.
+
+Ninguna regla de tipología da FAIL: como mucho, REVIEW. El informe sigue el esquema [`schemas/report.schema.json`](schemas/report.schema.json). Siguen pendientes `CUR-003` (cobertura) y las reglas semánticas.
 
 Pruebas, sobre el [corpus de pruebas ELPX](https://github.com/ateeducacion/elpx-test-corpus) en la versión fijada (se descarga y verifica igual que el currículo):
 
