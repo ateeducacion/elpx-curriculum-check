@@ -729,3 +729,32 @@ def test_sa_rules_are_not_applicable_to_an_oa_unless_it_includes_assessment():
 def test_sa_rules_never_fail():
     for package in (sa_package(), sa_package("<p></p>"), sa_package("<p>Instrumento de evaluación: diana</p>")):
         assert "FAIL" not in {r["status"] for r in sa(check(package, two_subjects(), resource_type="sa")).values()}
+
+
+def test_sa_rules_do_not_read_template_guidance():
+    """«Recomendaciones para el profesorado» blocks and «Ejemplo de redacción» boxes are not declarations (#44)."""
+    advice = Idevice(
+        "p5",
+        "Actividades",
+        "b9",
+        "r",
+        "text",
+        None,
+        True,
+        "<p>Instrumento: cuaderno.</p><p>Técnica: observación sistemática.</p>",
+        "Recomendaciones para el profesorado",
+    )
+    example = Idevice(
+        "p1",
+        "Guía didáctica",
+        "b1",
+        "x",
+        "text",
+        None,
+        True,
+        "<p>Ejemplo de redacción:</p><p>Instrumento: maqueta.</p><p>Herramienta: rúbrica.</p>",
+    )
+    package = sa_package("<p>Contextualización: una isla.</p>")
+    package = Package(package.sha256, [*package.idevices, advice, example], package.properties, package.pages)
+    results = sa(check(package, two_subjects(), resource_type="sa"))
+    assert [results[r]["status"] for r in ("SA-003", "SA-004", "SA-005")] == ["REVIEW"] * 3

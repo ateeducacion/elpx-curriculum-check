@@ -351,7 +351,7 @@ def _texts(package):
     """(iDevice, paragraph) pairs that learners or teachers see, without the template's guidance boxes."""
     pairs = []
     for idevice in package.idevices:
-        if not (idevice.learner_visible or idevice.teacher_only):
+        if not (idevice.learner_visible or idevice.teacher_only) or template_guidance(idevice):
             continue
         for part in re.split(r"</(?:p|li|tr|h\d|div|td)>|<br\s*/?>", idevice.html_view or ""):
             text = " ".join(_plain(part).split())
