@@ -518,6 +518,20 @@ select {
   word-break: break-word;
 }
 
+.open-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+
+.open-in a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+}
+
 .file-bar p span {
   color: var(--muted);
   font-size: 0.92rem;
@@ -981,6 +995,7 @@ dialog ul {
   }
   .app-header button,
   .file-bar button,
+  .open-in,
   .report-end,
   .ai,
   .app-footer .footer-links {

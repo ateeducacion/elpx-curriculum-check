@@ -245,7 +245,20 @@ function analyse() {
   worker.postMessage({ type: "check", id: state.request, bytes: state.bytes.slice(0), scope: state.scope });
 }
 
-ui.file.addEventListener("change", () => take(ui.file.files[0]));
+// The examples are public, so the online editor can fetch them; a teacher's own file has no URL.
+const EDITOR = "https://online.exelearning.net/?url=";
+
+function openLinks() {
+  $("open-in").hidden = !state.example;
+  if (!state.example) return;
+  const url = encodeURIComponent(new URL(`./examples/${state.example}.elpx`, document.baseURI).href);
+  $("open-editor").href = EDITOR + url;
+}
+
+ui.file.addEventListener("change", () => {
+  state.example = null;
+  take(ui.file.files[0]);
+});
 for (const type of ["dragenter", "dragover"]) {
   ui.drop.addEventListener(type, (event) => {
     event.preventDefault();
@@ -255,6 +268,7 @@ for (const type of ["dragenter", "dragover"]) {
 for (const type of ["dragleave", "drop"]) ui.drop.addEventListener(type, () => ui.drop.classList.remove("over"));
 ui.drop.addEventListener("drop", (event) => {
   event.preventDefault();
+  state.example = null;
   take(event.dataTransfer.files[0]);
 });
 // A file dropped outside the box would make the browser open it and leave the page.
@@ -271,6 +285,7 @@ for (const button of document.querySelectorAll("[data-example]")) {
   button.addEventListener("click", async () => {
     const example = EXAMPLES[button.dataset.example];
     const blob = await (await fetch(`./examples/${button.dataset.example}.elpx`)).blob();
+    state.example = button.dataset.example;
     if (state.subjects.has(example.scope)) {
       state.scope = [example.scope];
       drawChips();
@@ -287,6 +302,7 @@ function showReport(report, markdown, details, prompt) {
   ui.start.hidden = true;
   ui.result.hidden = false;
   $("file-name").textContent = state.file?.name ?? "Tu proyecto";
+  openLinks();
   $("file-scope").textContent = state.scope.length ? state.scope.map(scopeLabel).join("; ") : "Sin materia indicada";
   const parts = report.error ? unreadable(report.error) : explain(report, markdown, details, prompt);
   $("report").replaceChildren(...parts.filter(Boolean));
