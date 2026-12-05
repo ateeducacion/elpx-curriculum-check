@@ -233,6 +233,14 @@ def test_encrypted_games_and_checklists_are_decrypted_and_raw_blobs_dropped(curr
     assert "%E9%B0" not in content
 
 
+def test_short_percent_text_in_html_is_kept(curriculum):
+    idevice = Idevice("p1", "Datos", "b1", "i1", "text", "null", True, "<td>%</td><td>%15</td>")
+    package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
+    content = build(package, check(package, curriculum), curriculum).split(START, 1)[1].split(END, 1)[0]
+    assert "%15" in content
+    assert "\n%\n" in content
+
+
 def test_corrupted_or_oversized_encoded_strings_are_dropped(curriculum):
     non_game = _encode_game({"otherKey": "Texto secreto"})
     oversized = "%E9%B0" + "A" * (MAX_CHARS + 10)

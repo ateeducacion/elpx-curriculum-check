@@ -30,7 +30,7 @@ class Page:
     page_id: str
     name: str
     parent_id: str
-    order: int
+    order: int | None
     learner_visible: bool
 
 
@@ -195,7 +195,7 @@ def _extract(root):
                 page_id=page_id,
                 name=page_name,
                 parent_id=_child_text(nav, "odeParentPageId") or "",
-                order=int(order_text) if order_text.isdigit() else 0,
+                order=int(order_text) if order_text.isdigit() else None,
                 learner_visible=page_id in visible_pages,
             )
         )
