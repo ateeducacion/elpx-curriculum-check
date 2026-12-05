@@ -314,6 +314,8 @@ def test_an_sa_prompt_asks_about_assessment_and_carries_the_teacher_guide(curric
     assert "Tipo de recurso: Situación de Aprendizaje (SA), declarado" in text
     assert "### Evaluación" in text
     assert "no consta" in instructions(text)
+    # Only the teacher's assessment decides (#47 review).
+    assert "la autoevaluación y la coevaluación no son evidencias para calificar" in instructions(text).lower()
     assert "La persona autora indica que esta SA trabaja solo una parte de este criterio." in text
     assert text.count(TEACHER_START) == 1
     assert text.count(TEACHER_END) == 1
