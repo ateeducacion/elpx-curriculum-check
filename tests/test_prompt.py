@@ -98,3 +98,27 @@ def test_the_reader_keeps_the_html_of_each_idevice(corpus):
     package = read_package(root / "valid/lomloe-with-quiz.elpx")
     text = next(i for i in package.idevices if i.type == "text")
     assert "¿Por qué hay volcanes en Canarias?" in text.html_view
+
+
+def test_a_saber_and_a_partial_criterion_are_described(curriculum):
+    saber = next(n for n in curriculum.nodes.values() if n["id"].startswith("sb:SBIG01"))
+    selections = [
+        {"type": "criterio", "codigoCriterio": "SBIG01CE1.1", "partial": True},
+        {"type": "saber", "nombre": saber["notation"]},
+    ]
+    props = json.dumps({"lomloeSelections": selections, "lomloeDataset": "ES-CN"})
+    package = Package("0" * 64, [Idevice("p0", "F", "b0", "i0", "lomloe", props, True)])
+    text = build(package, check(package, curriculum), curriculum)
+    assert "solo en parte" in text
+    assert f"### Saber básico {saber['notation']}" in text
+    assert saber["definition"] in text
+
+
+def test_scripts_repeated_lines_and_broken_json_do_not_reach_the_prompt(curriculum):
+    html = "<p>Lee el texto.</p><script>alert('x')</script><style>p{}</style><p>Lee el texto.</p>"
+    idevice = Idevice("p1", "P", "b1", "i1", "text", "{not json", True, html)
+    package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
+    content = build(package, check(package, curriculum), curriculum).split(START, 1)[1].split(END, 1)[0]
+    assert content.count("Lee el texto.") == 1
+    assert "alert" not in content
+    assert "p{}" not in content

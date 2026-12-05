@@ -67,3 +67,11 @@ def test_a_pyodide_archive_with_an_unsafe_path_is_refused(tmp_path, manifest):
     with pytest.raises(tarfile.TarError):
         site.build(tmp_path / "site", manifest)
     assert not (tmp_path / "escape.txt").exists()
+
+
+def test_building_again_replaces_the_previous_site(tmp_path, manifest):
+    out = tmp_path / "site"
+    site.build(out, manifest)
+    (out / "stale.txt").write_text("old", encoding="utf-8")
+    site.build(out, manifest)
+    assert not (out / "stale.txt").exists()
