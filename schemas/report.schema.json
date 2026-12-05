@@ -191,7 +191,12 @@
             "EVD-003",
             "CUR-002",
             "CUR-005",
-            "TIP-001"
+            "TIP-001",
+            "OA-001",
+            "OA-002",
+            "OA-003",
+            "OA-004",
+            "OA-005"
           ]
         },
         "status": {
@@ -200,8 +205,10 @@
             "FAIL",
             "REVIEW",
             "UNKNOWN",
+            "SUGGESTION",
             "NOT_APPLICABLE"
-          ]
+          ],
+          "description": "SUGGESTION: una recomendación que no es obligatoria; no cuenta entre lo que hay que revisar."
         },
         "target": {
           "description": "Elemento comprobado (crit:…, sb:…, asig:…, un campo del iDevice) o null si la regla no se aplica a ninguno.",

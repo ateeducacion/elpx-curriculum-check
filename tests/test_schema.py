@@ -63,3 +63,10 @@ def test_the_schema_rejects_a_report_that_breaks_the_contract(report, change):
 
 def test_the_schema_lists_exactly_the_implemented_rules():
     assert set(SCHEMA["$defs"]["result"]["properties"]["rule"]["enum"]) == set(RULES)
+
+
+def test_a_typed_report_with_a_suggestion_is_valid(corpus, curriculum_path, capsys):
+    root, _ = corpus
+    data = output(capsys, root / "valid/lomloe-with-quiz.elpx", "--curriculum", curriculum_path, "--type", "oa")
+    assert "SUGGESTION" in {r["status"] for r in data["results"]}
+    validator.validate(data)
