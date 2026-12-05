@@ -14,8 +14,9 @@ DATASET = "ES-CN"
 CODE_FIELD = {"criterio": "codigoCriterio", "saber": "nombre"}
 PREFIX = {"criterio": "crit", "saber": "sb"}
 SUMMARY_BADGES = {"lomloe-criterio-code-badge": "criterio", "lomloe-saber-link-badge": "saber"}
-# eXeLearning iDevice types by whether they produce an evaluable learner activity. Based on the category in each
-# iDevice's config.xml; a pedagogical decision, documented in docs/arquitectura.md. Any other type is uninterpreted.
+# eXeLearning iDevice types by whether they ask learners for an answer (an interactive activity). Based on the
+# category in each iDevice's config.xml; a pedagogical decision, documented in docs/arquitectura.md. Any other type
+# is uninterpreted.
 EVALUABLE = {
     # Assessment and tracking (but progress-report)
     *("adaptative-quiz", "checklist", "form", "guess", "interactive-video", "quick-questions"),
@@ -37,7 +38,8 @@ NOT_EVALUABLE = {
     *("3dmol", "periodic-table", "electrical-circuits", "beforeafter", "progress-report"),
 }
 LIMITATIONS = [
-    "Se comprueban las declaraciones y si hay actividades evaluables visibles, no qué actividad trabaja cada criterio.",
+    "Se comprueban las declaraciones y si hay actividades interactivas visibles, "
+    "no qué actividad trabaja cada criterio.",
     "DEC-001 compara el texto y los descriptores de los criterios; el texto copiado de los saberes no se compara.",
     "Solo hay currículo fijado para el dataset ES-CN.",
 ]
@@ -117,7 +119,7 @@ def _check_activities(target, activities):
             "EVD-003",
             "PASS",
             target,
-            "El recurso tiene actividades evaluables visibles; no se comprueba cuál trabaja este criterio.",
+            "El recurso tiene actividades interactivas visibles; no se comprueba cuál trabaja este criterio.",
             activities["evaluable"],
         )
     if activities["uninterpreted"]:
@@ -127,7 +129,7 @@ def _check_activities(target, activities):
         "EVD-003",
         "REVIEW",
         target,
-        "No hay actividades evaluables visibles; puede haber tareas dentro de los textos.",
+        "No hay actividades interactivas visibles; puede haber tareas dentro de los textos.",
     )
 
 

@@ -13,7 +13,7 @@ const ADVICE = {
   },
   "CUR-001 FAIL": {
     title: "Un código no existe en el currículo oficial",
-    what: "Suele pasar con proyectos hechos con una versión antigua de eXeLearning.",
+    what: "Suele pasar con archivos .elpx hechos con una versión antigua de eXeLearning.",
     todo: "En el iDevice Fundamentación curricular, desmárcalo y vuelve a elegirlo en el selector.",
   },
   "CUR-004 REVIEW": {
@@ -32,19 +32,19 @@ const ADVICE = {
     todo: "Abre el iDevice Fundamentación curricular y guárdalo de nuevo para que se rehaga el resumen.",
   },
   "EVD-003 REVIEW": {
-    title: "No hay actividades evaluables a la vista del alumnado",
-    what: "El proyecto declara criterios de evaluación, pero no tiene cuestionarios, juegos u otras actividades que el alumnado pueda ver.",
-    todo: "Si quieres evaluar estos criterios, añade una actividad o comprueba que no esté oculta. Si la tarea está en un texto, puedes ignorar este aviso.",
+    title: "No hay actividades interactivas a la vista del alumnado",
+    what: "La propuesta didáctica declara criterios, pero el alumnado no tiene a la vista ninguna actividad que le pida una respuesta. Sin actividades, lo marcado se queda en una declaración de intenciones.",
+    todo: "Añade al menos una actividad por cada criterio y cada saber marcado, o comprueba que no esté oculta.",
   },
   "EVD-003 UNKNOWN": {
     title: "Hay actividades que esta herramienta no sabe interpretar",
-    what: "No se puede saber si alguna de ellas es evaluable.",
-    todo: "Revisa tú si alguna de esas actividades evalúa el criterio.",
+    what: "No se puede saber si alguna de ellas pide una respuesta al alumnado.",
+    todo: "Revisa si alguna de esas actividades trabaja los criterios y saberes marcados.",
   },
   "CUR-002 FAIL": {
     title: "Es de otra materia o de otro curso",
     what: "No pertenece a la materia y el curso que has indicado arriba.",
-    todo: "Si el proyecto es interdisciplinar, añade también esa materia con «Cambiar materia». Si no, cambia el criterio en el iDevice.",
+    todo: "Si la propuesta didáctica es interdisciplinar, añade también esa materia con «Cambiar materia». Si no, cambia el criterio en el iDevice.",
   },
   "CUR-005 FAIL": {
     title: "Esa materia no se imparte en ese curso",
@@ -60,18 +60,18 @@ const FINE = {
   "CUR-004": "Los elementos marcados siguen vigentes",
   "DEC-001": "El texto guardado coincide con el oficial",
   "DEC-002": "El resumen coincide con lo marcado",
-  "EVD-003": "Hay actividades evaluables visibles para el alumnado",
+  "EVD-003": "Hay actividades interactivas para el alumnado",
   "CUR-002": "Los criterios son de la materia y el curso indicados",
   "CUR-005": "La materia se imparte en ese curso",
 };
 
 const ERRORS = {
-  ZIP_INVALID: "El archivo está dañado o no es un proyecto de eXeLearning.",
+  ZIP_INVALID: "El archivo está dañado o no es un archivo .elpx de eXeLearning.",
   UNSAFE_PATH: "El archivo tiene una estructura extraña y, por seguridad, no se abre.",
-  CONTENT_XML_MISSING: "No parece un proyecto de eXeLearning 3. Guárdalo de nuevo desde eXeLearning como .elpx.",
-  NESTED_PACKAGE_AMBIGUOUS: "El .zip contiene varios proyectos. Sube solo uno.",
-  PACKAGE_TOO_LARGE: "El proyecto es demasiado grande para revisarlo aquí.",
-  XML_MALFORMED: "El proyecto está dañado. Prueba a abrirlo y guardarlo de nuevo en eXeLearning.",
+  CONTENT_XML_MISSING: "No parece un archivo .elpx de eXeLearning 3. Guárdalo de nuevo desde eXeLearning como .elpx.",
+  NESTED_PACKAGE_AMBIGUOUS: "El .zip contiene varios archivos .elpx. Sube solo uno.",
+  PACKAGE_TOO_LARGE: "El archivo .elpx es demasiado grande para revisarlo aquí.",
+  XML_MALFORMED: "El archivo .elpx está dañado. Prueba a abrirlo y guardarlo de nuevo en eXeLearning.",
   XML_ENTITY: "El archivo tiene una estructura extraña y, por seguridad, no se abre.",
 };
 
@@ -225,7 +225,7 @@ ui.chips.addEventListener("click", (event) => {
 async function take(file) {
   if (!file) return;
   if (!/\.(elpx|zip)$/i.test(file.name)) {
-    say(`«${file.name}» no es un proyecto de eXeLearning. Busca un archivo que termine en .elpx.`, "error");
+    say(`«${file.name}» no es un archivo de eXeLearning. Busca un archivo que termine en .elpx.`, "error");
     return;
   }
   if (file.size > MAX_BYTES) {
@@ -238,12 +238,12 @@ async function take(file) {
   ui.dropTitle.textContent = file.name;
   ui.drop.querySelector(".button").textContent = "Elegir otro archivo…";
   if (state.ready) analyse();
-  else say("Revisaré tu proyecto en cuanto el revisor esté listo…", "busy");
+  else say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
 }
 
 function analyse() {
   state.request += 1;
-  say("Revisando tu proyecto…", "busy");
+  say("Revisando tu archivo .elpx…", "busy");
   worker.postMessage({ type: "check", id: state.request, bytes: state.bytes.slice(0), scope: state.scope });
 }
 
@@ -303,7 +303,7 @@ function showReport(report, markdown, details, prompt) {
   state.details = details;
   ui.start.hidden = true;
   ui.result.hidden = false;
-  $("file-name").textContent = state.file?.name ?? "Tu proyecto";
+  $("file-name").textContent = state.file?.name ?? "Tu archivo .elpx";
   openLinks();
   $("file-scope").textContent = state.scope.length ? state.scope.map(scopeLabel).join("; ") : "Sin materia indicada";
   const parts = report.error ? unreadable(report.error) : explain(report, markdown, details, prompt);
@@ -321,7 +321,7 @@ function unreadable(error) {
       el(
         "div",
         {},
-        el("h1", {}, "No se ha podido abrir el proyecto"),
+        el("h1", {}, "No se ha podido abrir el archivo .elpx"),
         el("p", {}, ERRORS[error.code] ?? "El archivo no se ha podido revisar."),
       ),
     ),
@@ -345,7 +345,7 @@ function explain(report, markdown, details, prompt) {
       ? el(
           "section",
           { class: "card" },
-          el("div", { class: "card-head" }, el("h2", {}, "Sobre el proyecto en general")),
+          el("div", { class: "card-head" }, el("h2", {}, "Sobre la propuesta didáctica en general")),
           general.map((r) => finding(r, details)),
         )
       : null,
@@ -383,10 +383,10 @@ function secondOpinion(prompt, declared) {
   const [title, lead] = declared
     ? [
         "¿Trabajan de verdad tus actividades cada criterio?",
-        "Esta revisión solo mira lo que marcaste. Para saber si las actividades trabajan cada criterio, copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu proyecto.",
+        "Esta revisión solo mira lo que marcaste. Para saber si las actividades trabajan cada criterio, copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva el texto oficial de tus criterios, la normativa y el contenido que ve el alumnado, y pide citas literales de tu propuesta didáctica.",
       ]
     : [
-        `¿Qué criterios de ${state.scope.map(scopeLabel).join(" y ")} trabaja tu proyecto?`,
+        `¿Qué criterios de ${state.scope.map(scopeLabel).join(" y ")} trabaja tu propuesta didáctica?`,
         "Copia este prompt y pégalo en la IA que uses (ChatGPT, Gemini, Claude…). Lleva todos los criterios oficiales de la materia, la normativa y el contenido que ve el alumnado, y pide que te diga cuáles trabaja de verdad y cuáles marcar en la Fundamentación curricular.",
       ];
   return el(
@@ -398,7 +398,7 @@ function secondOpinion(prompt, declared) {
       "p",
       { class: "ai-warning" },
       el("strong", {}, "Antes de pegarlo: "),
-      "vas a enviar el contenido de tu proyecto a un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
+      "vas a enviar el contenido de tu propuesta didáctica a un servicio externo; comprueba que no hay datos del alumnado. La respuesta de una IA es una opinión que puede equivocarse, no una verificación: revisa sus citas.",
     ),
     el("details", { class: "prompt-full" }, el("summary", {}, "Ver el prompt completo"), text),
   );
@@ -418,7 +418,7 @@ function askSubject() {
       el(
         "div",
         {},
-        el("h2", { id: "ai-title" }, "¿Qué criterios trabaja tu proyecto?"),
+        el("h2", { id: "ai-title" }, "¿Qué criterios trabaja tu propuesta didáctica?"),
         el(
           "p",
           {},
@@ -434,11 +434,11 @@ function summary(report, fails, reviews, passes) {
   const declaredSomething = report.declarations.some((d) => d.selections.length);
   let kind, title, text;
   if (!report.declarations.length) {
-    [kind, title] = ["unknown", "Este proyecto no tiene fundamentación curricular"];
+    [kind, title] = ["unknown", "Esta propuesta didáctica no tiene fundamentación curricular"];
     text = "Añade el iDevice Fundamentación curricular en eXeLearning y marca los criterios y saberes que trabaja.";
   } else if (!declaredSomething && !fails) {
     [kind, title] = ["unknown", "La fundamentación curricular está vacía"];
-    text = "El iDevice está en el proyecto, pero no tiene ningún criterio ni saber marcado.";
+    text = "El iDevice está en la propuesta didáctica, pero no tiene ningún criterio ni saber marcado.";
   } else if (fails) {
     kind = "fail";
     title = fails === 1 ? "Hay 1 cosa que corregir" : `Hay ${fails} cosas que corregir`;
@@ -449,7 +449,7 @@ function summary(report, fails, reviews, passes) {
     text = "No hay nada que corregir.";
   } else {
     [kind, title] = ["pass", "Todo en orden en lo que has marcado"];
-    text = "Los criterios y saberes existen, están al día y el resumen coincide.";
+    text = "Los criterios y saberes existen y están al día. Falta comprobar que cada uno se trabaja con al menos una actividad: usa el prompt de segunda opinión.";
   }
   const pill = (n, cls, label) => (n ? el("li", { class: cls }, el("b", {}, String(n)), ` ${label}`) : null);
   return el(
@@ -553,7 +553,7 @@ function fine(passes) {
 }
 
 function actions(report, markdown) {
-  const name = (state.file?.name ?? "proyecto").replace(/\.(elpx|zip)$/i, "");
+  const name = (state.file?.name ?? "propuesta").replace(/\.(elpx|zip)$/i, "");
   const print = el("button", { type: "button", class: "primary" }, "Imprimir o guardar en PDF");
   print.addEventListener("click", () => window.print());
   return el(
