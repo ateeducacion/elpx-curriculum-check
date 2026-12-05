@@ -105,3 +105,11 @@ def test_the_prompt_card_takes_the_resource_type_from_the_report():
     source = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
     assert 'prompt.includes("Situación de Aprendizaje' not in source
     assert "effectiveKind(report.resourceType)" in source
+
+
+def test_the_web_scripts_declare_each_top_level_function_once():
+    """A repeated declaration is a SyntaxError in a module and leaves the page blank."""
+    for name in ("app.js", "worker.js"):
+        source = (Path(__file__).resolve().parents[1] / "web" / name).read_text(encoding="utf-8")
+        names = re.findall(r"^(?:async )?function (\w+)", source, re.M)
+        assert len(names) == len(set(names)), f"{name}: {sorted(n for n in names if names.count(n) > 1)}"
