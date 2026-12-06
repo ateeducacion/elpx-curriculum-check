@@ -131,6 +131,11 @@ const ADVICE = {
     what: "No se encuentra ningún momento en el que el alumnado reflexione sobre su aprendizaje o valore su trabajo o el de sus compañeros. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
     todo: "Puedes añadir una autoevaluación, una coevaluación o una página «¿Qué he aprendido?», sin calificación.",
   },
+  "CUR-006 REVIEW": {
+    title: "La portada no coincide con la fundamentación curricular",
+    what: "El área o el curso de la portada no son los que marca el iDevice «LOMLOE: Fundamentación Curricular».",
+    todo: "Corrige la portada o la selección del iDevice LOMLOE para que digan lo mismo.",
+  },
   "TPL-001 REVIEW": {
     title: "Quedan indicaciones de la plantilla sin borrar",
     what: "Son instrucciones para quien prepara el recurso; el alumnado no debería verlas.",
@@ -215,6 +220,7 @@ const FINE = {
   "SA-008": "Hay autoevaluación o metacognición",
   "TERM-001": "La terminología de evaluación es la del marco de Canarias",
   "TPL-001": "No quedan indicaciones de la plantilla",
+  "CUR-006": "La portada coincide con la fundamentación curricular",
 };
 
 const ERRORS = {
@@ -817,15 +823,18 @@ function finding(result, details) {
   );
 }
 
-// TPL-001 already names its pages in the message; the other rules list the activities they found.
+// TPL-001 and CUR-006 already say where in the message; the other rules list the activities they found.
 function evidenceLine(result) {
-  if (result.rule === "TPL-001") return null;
+  if (["TPL-001", "CUR-006"].includes(result.rule)) return null;
   return el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "));
 }
 
 function whatFor(result, advice, info) {
   if (result.rule === "TERM-001") return `${result.message.split("»:")[0]}». ${advice.what}`;
   // The title already says what is left: the message only adds where.
+  if (result.rule === "CUR-006") {
+    return `${result.message.replace("La portada no coincide con la fundamentación curricular, que marca", "La fundamentación curricular marca")} ${advice.what}`;
+  }
   if (result.rule === "TPL-001") {
     return `${result.message.replace("Quedan indicaciones de la plantilla sin borrar en", "Están en")} ${advice.what}`;
   }

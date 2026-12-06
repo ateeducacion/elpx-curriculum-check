@@ -7,17 +7,17 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.8.0"
+RULESET_VERSION = "0.9.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-00{n}" for n in range(1, 9))
 # SA rules about assessment, which also apply to an OA that includes it.
 SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007")
 RULES = (
     *("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001"),
-    *(*OA_RULES, *SA_RULES, "TERM-001", "TPL-001"),
+    *(*OA_RULES, *SA_RULES, "TERM-001", "TPL-001", "CUR-006"),
 )
 # Rules about the whole resource, answered once and never per lomloe iDevice.
-RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES, *SA_RULES, "TERM-001", "TPL-001")
+RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES, *SA_RULES, "TERM-001", "TPL-001", "CUR-006")
 # A learning object works one or two criteria; three only as an exception. An orientation, not a norm.
 OA_MAX_CRITERIA = 2
 # Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
@@ -125,6 +125,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     else:
         results.append(_result("TERM-001", "NOT_APPLICABLE", None, "Solo se aplica con la terminología de Canarias."))
     results.append(_check_template(package))
+    results.append(_check_cover(package, curriculum, declarations))
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
@@ -154,8 +155,9 @@ TEMPLATE_HINT = re.compile(
 )
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
 # Placeholders of the template left unchanged: block titles and the cover's fields.
+COVER_FIELDS = re.compile(r"area, materia o ambito|nivel/ciclo/curso y etapa")
 TEMPLATE_PLACEHOLDER = re.compile(
-    r"^titulo de la (?:caja de informacion|actividad)$|area, materia o ambito|nivel/ciclo/curso y etapa"
+    rf"^titulo de la (?:caja de informacion|actividad)$|{COVER_FIELDS.pattern}"
     r"|subtitulo que concreta o matiza la propuesta"
 )
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
@@ -615,6 +617,53 @@ def _check_template(package):
         )
     evidence = [_location(i) | {"type": i.type} for i in (*indications, *shown)]
     return _result("TPL-001", "REVIEW", None, " ".join(parts), evidence)
+
+
+# Words that do not tell one area from another: «Lengua Castellana y Literatura» → lengua, castellana.
+AREA_STOPWORDS = {"de", "del", "la", "las", "el", "los", "y", "e", "en", "a"}
+STAGES = {"PRI": r"\bep\b|primaria", "ESO": r"\beso\b|secundaria", "BAC": r"bachillerato"}
+ORDINAL = r"\s*\.?\s*(?:º|°|o|er|a)\b"
+
+
+def _check_cover(package, curriculum, declarations):
+    """CUR-006: the template's cover («Portada») names the areas and the course the lomloe iDevice declares. In
+    Primaria it may give the cycle instead: the 3rd cycle is 5th and 6th."""
+    subjects = sorted(_criteria(declarations, curriculum)[1])
+    # The template's instructions box on the cover lists every cycle and course: not what the cover says.
+    cover = [i for i in package.idevices if _fold(i.page_name) == "portada" and not template_guidance(i)]
+    if not subjects:
+        return _result("CUR-006", "NOT_APPLICABLE", None, "No hay criterios declarados con los que comparar.")
+    if not cover:
+        return _result("CUR-006", "NOT_APPLICABLE", None, "El recurso no tiene la portada de la plantilla oficial.")
+    text = " ".join(_fold(" ".join(_plain(i.html_view or "") for i in cover)).split())
+    if not text:
+        return _result("CUR-006", "UNKNOWN", None, "No se puede leer el texto de la portada.")
+    if COVER_FIELDS.search(text):
+        return _result("CUR-006", "NOT_APPLICABLE", None, "La portada conserva los textos de la plantilla (TPL-001).")
+    missing = [s for s in subjects if not _on_cover(text, curriculum, s)]
+    evidence = [_location(i) | {"type": i.type} for i in cover]
+    if not missing:
+        return _result("CUR-006", "PASS", None, "La portada indica el área y el curso declarados.", evidence)
+    labels = ", ".join(curriculum.nodes[s].get("prefLabel", s) for s in missing)
+    message = f"La portada no coincide con la fundamentación curricular, que marca {labels}."
+    return _result("CUR-006", "REVIEW", None, message, evidence)
+
+
+def _on_cover(text, curriculum, subject):
+    # ponytail: the area's first two significant words, «Conocimiento del Medio» for its long name; an abbreviation
+    # on the cover (CMNSC) is not recognised.
+    node = curriculum.nodes[subject]
+    name = re.sub(r"\s*\(.*\)$", "", curriculum.nodes.get(node.get("materia"), {}).get("prefLabel", ""))
+    words = [w for w in re.findall(r"\w+", _fold(name)) if w not in AREA_STOPWORDS][:2]
+    area = all(re.search(rf"\b{w}\b", text) for w in words) if words else False
+    course = curriculum.nodes.get(node.get("curso"), {}).get("notation", "")
+    stage, number = node.get("etapa", "").removeprefix("etapa:"), int(course[1:] or 0)
+    if not re.search(STAGES.get(stage, r"$^"), text):
+        return False
+    said = re.search(rf"\b{number}{ORDINAL}", text)
+    if stage == "PRI":
+        said = said or re.search(rf"\b{(number + 1) // 2}{ORDINAL}\s*ciclo\b", text)
+    return area and bool(said)
 
 
 def _pages(idevices):

@@ -147,6 +147,7 @@ def test_a_dataset_without_a_pinned_curriculum_is_unknown():
         ("TIP-001", "UNKNOWN"),
         ("TERM-001", "NOT_APPLICABLE"),
         ("TPL-001", "PASS"),
+        ("CUR-006", "NOT_APPLICABLE"),
     }
 
 
@@ -924,3 +925,70 @@ def test_a_mentoring_note_inside_teacher_recommendations_is_an_indication():
     result = tpl(check(template_leftovers(box), two_subjects()))
     assert result["status"] == "REVIEW"
     assert "modo docente" not in result["message"]
+
+
+# CUR-006: the cover says the same area and course as the declaration (#54).
+
+
+def with_cover(cover, *criteria):
+    """An OA declaring the given criteria, with the template's cover page («Portada») saying `cover`."""
+    package = oa_package(*criteria)
+    html = None if cover is None else f"<p>Título</p>{cover}"
+    slide = Idevice("p9", "Portada", "b9", "s", "slide", None, True, html)
+    return Package(package.sha256, [slide, *package.idevices], package.properties, package.pages)
+
+
+def cover_rule(report):
+    return next(r for r in report["results"] if r["rule"] == "CUR-006")
+
+
+def test_the_cover_names_the_area_and_the_cycle(curriculum):
+    for cover in (
+        "<p>3.er ciclo EP</p><p>Conocimiento del Medio</p>",
+        "<p>6.º de Primaria · Conocimiento del Medio</p>",
+    ):
+        assert cover_rule(check(with_cover(cover, "PC9N06CE5.2"), curriculum))["status"] == "PASS", cover
+
+
+def test_a_cover_with_another_area_or_course_asks_for_review(curriculum):
+    for cover in ("<p>3.er ciclo EP · Matemáticas</p>", "<p>2.º ciclo EP · Conocimiento del Medio</p>"):
+        result = cover_rule(check(with_cover(cover, "PC9N06CE5.2"), curriculum))
+        assert result["status"] == "REVIEW", cover
+        assert "Conocimiento del Medio Natural, Social y cultural · 6º Primaria" in result["message"]
+
+
+def test_every_area_of_an_interdisciplinary_proposal_is_on_the_cover(curriculum):
+    both = ("PC9N06CE5.2", "PLCL06CE3.1")
+    alone = "<p>3.er ciclo EP · Conocimiento del Medio</p>"
+    assert cover_rule(check(with_cover(alone, *both), curriculum))["status"] == "REVIEW"
+    together = "<p>3.er ciclo EP · Conocimiento del Medio y Lengua Castellana y Literatura</p>"
+    assert cover_rule(check(with_cover(together, *both), curriculum))["status"] == "PASS"
+
+
+def test_the_cover_is_compared_only_when_it_can_be(curriculum):
+    template = "<p>Área, materia o ámbito</p><p>Nivel/Ciclo/Curso y Etapa</p>"
+    assert cover_rule(check(with_cover(template, "PC9N06CE5.2"), curriculum))["status"] == "NOT_APPLICABLE"
+    assert cover_rule(check(oa_package("PC9N06CE5.2"), curriculum))["status"] == "NOT_APPLICABLE"
+    assert cover_rule(check(with_cover(None, "PC9N06CE5.2"), curriculum))["status"] == "UNKNOWN"
+    assert cover_rule(check(with_cover("<p>Matemáticas</p>"), curriculum))["status"] == "NOT_APPLICABLE"
+
+
+def test_the_cover_names_the_stage_and_an_eso_course(curriculum):
+    assert cover_rule(check(with_cover("<p>1.º ESO · Biología y Geología</p>", "SBIG01CE1.1"), curriculum))[
+        "status"
+    ] == ("PASS")
+    wrong_stage = with_cover("<p>6.º ESO · Conocimiento del Medio</p>", "PC9N06CE5.2")
+    assert cover_rule(check(wrong_stage, curriculum))["status"] == "REVIEW"
+
+
+def test_an_unfilled_subtitle_does_not_stop_the_comparison(curriculum):
+    cover = "<p>Subtítulo que concreta o matiza la propuesta</p><p>3.er ciclo EP · Matemáticas</p>"
+    assert cover_rule(check(with_cover(cover, "PC9N06CE5.2"), curriculum))["status"] == "REVIEW"
+
+
+def test_the_instructions_box_on_the_cover_is_not_the_cover(curriculum):
+    box = "<p>Instrucciones (borrar antes de publicar): 1.er/2.º/3.er ciclo EP · Área, materia o ámbito</p>"
+    package = with_cover("<p>3.er ciclo EP · Matemáticas</p>", "PC9N06CE5.2")
+    guide = Idevice("p9", "Portada", "b8", "g", "text", None, False, box)
+    package = Package(package.sha256, [guide, *package.idevices], package.properties, package.pages)
+    assert cover_rule(check(package, curriculum))["status"] == "REVIEW"
