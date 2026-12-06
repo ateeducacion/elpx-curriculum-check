@@ -4,7 +4,7 @@ import pytest
 
 from elpx_curriculum_check.curriculum import Curriculum, load_curriculum
 from elpx_curriculum_check.elpx import Idevice, Package, Page, read_package
-from elpx_curriculum_check.rules import OA_RULES, RULES, SA_RULES, check
+from elpx_curriculum_check.rules import OA_RULES, RULES, SA_RULES, check, template_guidance
 
 # FAIL results (rule, target) that each lomloe case of the corpus must produce, and nothing else.
 EXPECTED_FAILS = {
@@ -840,3 +840,9 @@ def test_more_template_boxes_are_guidance_not_content():
     ):
         rules = sa(check(sa_package(box), two_subjects(), resource_type="sa"))
         assert (rules["SA-001"]["status"], rules["SA-002"]["status"]) == ("REVIEW", "REVIEW"), box
+
+
+def test_every_template_box_marked_to_delete_is_guidance():
+    """The official template's «Ejemplo de Primaria (borrar)» and similar headings (#47 review)."""
+    for text in ("Ejemplo de Educación Infantil (borrar)", "Ejemplo de Primaria (borrar)", "Ejemplo de ESO (borrar)"):
+        assert template_guidance(Idevice("p", "Fundamentación curricular", "b", "t", "text", None, False, text)), text

@@ -138,7 +138,7 @@ OA_GUIDE_SECTIONS = ("fundamentacion curricular", "enfoque metodologico", "recur
 # of its own, not the template's guidance boxes.
 SA_SECTIONS = ("evaluacion", "tecnicas", "herramientas", "instrumentos", "sesion", "sesiones", "temporalizacion")
 TEMPLATE_HINT = re.compile(
-    r"borrar antes de publicar|si la propuesta del rea lo requiere|ejemplo de redaccion|ejemplo \(borrar\)"
+    r"borrar antes de publicar|si la propuesta del rea lo requiere|ejemplo de redaccion|\(borrar\b"
     r"|eliminar o duplicar tantas veces como sea necesario|\bescribir aqui\b"
 )
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
