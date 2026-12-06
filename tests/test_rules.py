@@ -992,3 +992,15 @@ def test_the_instructions_box_on_the_cover_is_not_the_cover(curriculum):
     guide = Idevice("p9", "Portada", "b8", "g", "text", None, False, box)
     package = Package(package.sha256, [guide, *package.idevices], package.properties, package.pages)
     assert cover_rule(check(package, curriculum))["status"] == "REVIEW"
+
+
+def test_the_cover_of_an_infantil_or_a_dotted_ep_proposal(curriculum):
+    """Real covers from the Ecoescuela mediateca: «2º ciclo de EI» and «1º ciclo de E.P.»."""
+    infantil = with_cover("<p>Descubrimiento y exploración del entorno</p><p>2º ciclo de EI</p>", "IDE306CE1.2")
+    assert cover_rule(check(infantil, curriculum))["status"] == "PASS"
+    first_cycle = with_cover("<p>Matemáticas</p><p>1º ciclo de E.P.</p>", "PMAT02CE1.1")
+    assert cover_rule(check(first_cycle, curriculum))["status"] == "PASS"
+    in_words = with_cover("<p>Descubrimiento y exploración del entorno</p><p>Segundo ciclo de EI</p>", "IDE306CE1.2")
+    assert cover_rule(check(in_words, curriculum))["status"] == "PASS"
+    wrong_cycle = with_cover("<p>Descubrimiento y exploración del entorno</p><p>1.er ciclo de EI</p>", "IDE306CE1.2")
+    assert cover_rule(check(wrong_cycle, curriculum))["status"] == "REVIEW"

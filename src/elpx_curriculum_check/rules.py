@@ -621,13 +621,25 @@ def _check_template(package):
 
 # Words that do not tell one area from another: «Lengua Castellana y Literatura» → lengua, castellana.
 AREA_STOPWORDS = {"de", "del", "la", "las", "el", "los", "y", "e", "en", "a"}
-STAGES = {"PRI": r"\bep\b|primaria", "ESO": r"\beso\b|secundaria", "BAC": r"bachillerato"}
+# «EP», «E.P.», «EI»: the stage as covers write it.
+STAGES = {
+    "INF": r"\be\.?\s?i\b\.?|infantil",
+    "PRI": r"\be\.?\s?p\b\.?|primaria",
+    "ESO": r"\beso\b|secundaria",
+    "BAC": r"bachillerato",
+}
 ORDINAL = r"\s*\.?\s*(?:º|°|o|er|a)\b"
+ORDINAL_WORDS = {1: "primer|primero", 2: "segundo", 3: "tercer|tercero", 4: "cuarto", 5: "quinto", 6: "sexto"}
+
+
+def _ordinal(number):
+    """«6.º», «6º» or «sexto»."""
+    return rf"(?:\b{number}{ORDINAL}|\b(?:{ORDINAL_WORDS.get(number, '$^')})\b)"
 
 
 def _check_cover(package, curriculum, declarations):
     """CUR-006: the template's cover («Portada») names the areas and the course the lomloe iDevice declares. In
-    Primaria it may give the cycle instead: the 3rd cycle is 5th and 6th."""
+    Primaria and Infantil it may give the cycle instead: the 3rd cycle of Primaria is 5th and 6th."""
     subjects = sorted(_criteria(declarations, curriculum)[1])
     # The template's instructions box on the cover lists every cycle and course: not what the cover says.
     cover = [i for i in package.idevices if _fold(i.page_name) == "portada" and not template_guidance(i)]
@@ -660,9 +672,11 @@ def _on_cover(text, curriculum, subject):
     stage, number = node.get("etapa", "").removeprefix("etapa:"), int(course[1:] or 0)
     if not re.search(STAGES.get(stage, r"$^"), text):
         return False
-    said = re.search(rf"\b{number}{ORDINAL}", text)
-    if stage == "PRI":
-        said = said or re.search(rf"\b{(number + 1) // 2}{ORDINAL}\s*ciclo\b", text)
+    said = re.search(_ordinal(number), text)
+    # Primaria has three two-year cycles; Infantil, two of three years (0-3 and 3-6).
+    cycle = {"PRI": (number + 1) // 2, "INF": 1 if number <= 3 else 2}.get(stage)
+    if cycle:
+        said = said or re.search(rf"{_ordinal(cycle)}\s*ciclo\b", text)
     return area and bool(said)
 
 
