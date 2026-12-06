@@ -1,3 +1,4 @@
+import dataclasses
 import json
 
 import pytest
@@ -1038,3 +1039,37 @@ def test_metacognition_need_not_be_called_que_he_aprendido():
 def test_an_oa_without_any_reflection_only_gets_a_suggestion():
     report = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
     assert statuses(report, "OA-004") == ["SUGGESTION"]
+
+
+def test_the_justification_parts_as_real_resources_write_them():
+    """Justifications of OAs in the Ecoescuela mediateca (CC BY-SA 4.0) that say all three parts their own way."""
+    for justification in (
+        "<p>Se aprenderá a interpretar los parámetros de una recta, mediante el cálculo, para encontrar soluciones a "
+        "problemas de la vida cotidiana.</p>",
+        "<p>Se aprenderá a identificar los componentes de un automatismo, aplicando las cuatro habilidades del "
+        "pensamiento computacional, para terminar diseñando los algoritmos de una vivienda inteligente.</p>",
+        "<p>Se desarrollará el pensamiento computacional a través del trabajo de un algoritmo, con el fin de "
+        "clasificar a los seres vivos.</p>",
+        "<p>Se reconocerán patrones y se crearán algoritmos mediante la identificación de formas geométricas, con el "
+        "fin de desarrollar el pensamiento computacional.</p>",
+        "<p>Se aprenderá a relacionar elementos del territorio a través de retos para iniciarse en la "
+        "programación.</p>",
+        "<p>En este objeto de aprendizaje trabajarás el lenguaje de la probabilidad mediante la programación de un "
+        "dado digital para identificar sucesos seguros, posibles e imposibles.</p>",
+    ):
+        report = check(full_oa("X01CE1.1", justification=justification), two_subjects(), resource_type="oa")
+        assert statuses(report, "OA-005") == ["PASS"], justification
+
+
+def test_a_justification_in_teacher_mode_is_still_the_justification():
+    package = full_oa("X01CE1.1")
+    hidden = [dataclasses.replace(i, learner_visible=False) if i.idevice_id == "j" else i for i in package.idevices]
+    report = check(
+        Package(package.sha256, hidden, package.properties, package.pages), two_subjects(), resource_type="oa"
+    )
+    assert statuses(report, "OA-005") == ["PASS"]
+
+
+def test_a_justification_that_only_describes_still_asks_for_review():
+    report = check(full_oa("X01CE1.1", justification="<p>Este recurso trata de los volcanes.</p>"), two_subjects())
+    assert statuses(report, "OA-005") == ["REVIEW"]

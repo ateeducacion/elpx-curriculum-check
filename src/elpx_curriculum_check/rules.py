@@ -262,10 +262,14 @@ def effective_type(kind):
 GRADES = re.compile(r"\bsobre (10|diez|100)\b|\bnota minima\b|\bpuntuacion minima\b|\bcalificacion")
 # «sin calificación», «ni recoge calificación»: what is recommended in an OA, not a grade.
 NO_GRADE = re.compile(r"\b(?:sin|no|ni)\b(?:\s+\w+){0,2}\s+calificacion\w*")
+# As real justifications say each part: «se reconocerán patrones», «aplicando…», «para encontrar soluciones».
 JUSTIFICATION_PARTS = {
-    "qué se aprenderá": re.compile(r"\baprender"),
-    "a través de qué": re.compile(r"\ba traves de\b|\bmediante\b"),
-    "con qué finalidad": re.compile(r"\bfinalidad\b|\bcon el fin de\b|\bcon el objetivo de\b|\bproposito\b"),
+    "qué se aprenderá": re.compile(r"\baprender|\bse \w+(?:ara|era|ira)n?\b|\b\w+(?:aras|eras|iras)\b"),
+    "a través de qué": re.compile(r"\ba traves del?\b|\bmediante\b|\ba partir del?\b|\b\w{3,}(?:ando|iendo)\b"),
+    "con qué finalidad": re.compile(
+        r"\bfinalidad\b|\bcon el fin de\b|\bcon el objetivo de\b|\bproposito\b"
+        r"|\bpara (?:que\b|\w+[aei]r(?:se|lo|la|los|las|le|les)?\b)"
+    ),
 }
 
 
@@ -278,7 +282,14 @@ def _check_oa(package, curriculum, declarations, kind, activities):
         _check_oa_activities(activities),
         _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
         _check_oa_metacognition(package, visible, activities),
-        _check_oa_justification([i for i in visible if re.search(r"\bjustificacion\b", _fold(i.page_name))]),
+        # Visible or in teacher mode: the justification says what the OA is for, whoever reads it.
+        _check_oa_justification(
+            [
+                i
+                for i in package.idevices
+                if re.search(r"\bjustificacion\b", _fold(i.page_name)) and not template_guidance(i) and i.html_view
+            ]
+        ),
     ]
 
 
