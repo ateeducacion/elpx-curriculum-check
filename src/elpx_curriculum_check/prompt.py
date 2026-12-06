@@ -151,8 +151,9 @@ entrevista) y la herramienta (con qué valora el logro: rúbrica, lista de cotej
 deduzcas de las actividades. Si no constan, escribe «no consta».
 13. Las Instrucciones de evaluación de Canarias no permiten puntuar ni ponderar los instrumentos: señala \
 cualquier porcentaje o puntuación asignada a un instrumento.
-14. La autoevaluación y la coevaluación no son evidencias para calificar: informan al alumnado, pero la \
-calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), individual o grupal."""
+14. La autoevaluación y la coevaluación no son evidencias para calificar: aportan información al alumnado y al \
+profesorado, pero la calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), \
+individual o grupal."""
 
 DISCOVER_ANSWER = """\
 Responde con estos apartados:
@@ -179,8 +180,9 @@ recoge la información (técnicas) y el soporte con el que valora el logro (rúb
 Usa la terminología del marco autonómico que se indique y, si no se indica, nombra cada elemento por su función.
 12. Toma lo que produce el alumnado de lo que declaran la guía o el texto, esté dentro o fuera del recurso; no lo \
 deduzcas de las actividades. Si no consta, escribe «no consta».
-13. La autoevaluación y la coevaluación no son evidencias para calificar: informan al alumnado, pero la \
-calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), individual o grupal."""
+13. La autoevaluación y la coevaluación no son evidencias para calificar: aportan información al alumnado y al \
+profesorado, pero la calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), \
+individual o grupal."""
 ANSWER_ASSESSMENT_GENERAL = """\
 ### Evaluación
 Una tabla por criterio: Criterio | Lo que produce el alumnado | Dónde se realiza (en qué página del recurso o \
