@@ -51,7 +51,7 @@ def test_resources_without_a_declaration_are_not_applicable(corpus, curriculum):
             continue
         report = check(read_package(root / case["file"]), curriculum)
         assert report["declarations"] == [], case["id"]
-        about_declarations = [r for r in report["results"] if r["rule"] not in ("TIP-001", "TERM-001")]
+        about_declarations = [r for r in report["results"] if r["rule"] not in ("TIP-001", "TERM-001", "TPL-001")]
         assert {r["status"] for r in about_declarations} == {"NOT_APPLICABLE"}, case["id"]
         assert {r["rule"] for r in report["results"]} == set(RULES) - set(OA_RULES) - set(SA_RULES), case["id"]
 
@@ -146,6 +146,7 @@ def test_a_dataset_without_a_pinned_curriculum_is_unknown():
         ("CUR-005", "NOT_APPLICABLE"),
         ("TIP-001", "UNKNOWN"),
         ("TERM-001", "NOT_APPLICABLE"),
+        ("TPL-001", "PASS"),
     }
 
 
@@ -873,3 +874,53 @@ def test_a_declaration_without_dataset_keeps_the_canarian_vocabulary():
     properties = declaring("X01CE1.1")
     del properties["lomloeDataset"]
     assert check(lomloe_package(properties), two_subjects())["glossary"] == "canarias"
+
+
+# TPL-001: template leftovers (#53).
+
+
+def template_leftovers(*idevices):
+    package = full_oa("X01CE1.1")
+    return Package(package.sha256, [*package.idevices, *idevices], package.properties, package.pages)
+
+
+def tpl(report):
+    return next(r for r in report["results"] if r["rule"] == "TPL-001")
+
+
+def test_a_clean_resource_passes_tpl001():
+    assert tpl(check(full_oa("X01CE1.1"), two_subjects()))["status"] == "PASS"
+
+
+def test_template_indications_left_in_ask_for_review_with_their_pages():
+    leftovers = (
+        Idevice("p7", "Portada", "b7", "c", "text", None, False, "<p>Instrucciones (borrar antes de publicar)</p>"),
+        Idevice("p8", "Enfoque metodológico", "b8", "e", "text", None, False, "<p>Escribir aquí el enfoque.</p>"),
+        Idevice(
+            "p9", "Actividades", "b9", "t", "text", None, True, "<p>Texto.</p>", block_name="Título de la actividad"
+        ),
+        Idevice("p7", "Portada", "b0", "s", "slide", None, True, "<p>Área, materia o ámbito</p>"),
+    )
+    result = tpl(check(template_leftovers(*leftovers), two_subjects()))
+    assert result["status"] == "REVIEW"
+    assert {e["idevice_id"] for e in result["evidence"]} == {"c", "e", "t", "s"}
+    assert "«Portada», «Enfoque metodológico» y «Actividades»" in result["message"]
+
+
+def test_teacher_recommendations_stay_in_teacher_mode_but_not_for_learners():
+    advice = {"block_name": "Recomendaciones para el profesorado"}
+    hidden = Idevice("p8", "Actividades", "b8", "h", "text", None, False, "<p>Sugerencias.</p>", **advice)
+    assert tpl(check(template_leftovers(hidden), two_subjects()))["status"] == "PASS"
+    shown = Idevice("p8", "Actividades", "b8", "v", "text", None, True, "<p>Sugerencias.</p>", **advice)
+    result = tpl(check(template_leftovers(shown), two_subjects()))
+    assert (result["status"], "pásalas a modo docente" in result["message"]) == ("REVIEW", True)
+
+
+def test_a_mentoring_note_inside_teacher_recommendations_is_an_indication():
+    note = "<p>Indicación para la mentoría (borrar antes de publicar)</p>"
+    box = Idevice(
+        "p8", "Actividades", "b8", "m", "text", None, False, note, block_name="Recomendaciones para el profesorado"
+    )
+    result = tpl(check(template_leftovers(box), two_subjects()))
+    assert result["status"] == "REVIEW"
+    assert "modo docente" not in result["message"]
