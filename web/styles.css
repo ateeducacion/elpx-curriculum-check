@@ -748,6 +748,11 @@ select {
 .finding.fail .dot {
   background: var(--fail);
 }
+.finding.suggestion .dot {
+  background: var(--muted);
+  border-radius: 50%;
+}
+
 .finding.review .dot {
   background: var(--review);
   border-radius: 2px;
