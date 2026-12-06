@@ -1023,3 +1023,18 @@ def test_instruments_outside_the_resource_need_no_review():
     assert rules["SA-009"]["status"] == "PASS"
     plain = sa(check(full_oa("X01CE1.1"), two_subjects(), resource_type="oa"))
     assert plain["SA-009"]["status"] == "NOT_APPLICABLE"
+
+
+def test_metacognition_need_not_be_called_que_he_aprendido():
+    """A reflection under another name still counts: the template's page title is an example (teacher review)."""
+    for texts in (
+        ("<p>Metacognición: piensa en cómo has trabajado en este bloque.</p>",),
+        ("<p>Para un momento y piensa en lo que has aprendido. ¿Qué te ha costado más?</p>",),
+    ):
+        report = check(full_oa("X01CE1.1", learned=False, texts=texts), two_subjects(), resource_type="oa")
+        assert statuses(report, "OA-004") == ["PASS"], texts
+
+
+def test_an_oa_without_any_reflection_only_gets_a_suggestion():
+    report = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
+    assert statuses(report, "OA-004") == ["SUGGESTION"]

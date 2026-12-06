@@ -277,7 +277,7 @@ def _check_oa(package, curriculum, declarations, kind, activities):
         _check_oa_scope(*_criteria(declarations, curriculum)),
         _check_oa_activities(activities),
         _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
-        _check_oa_metacognition(found, activities),
+        _check_oa_metacognition(package, visible, activities),
         _check_oa_justification([i for i in visible if re.search(r"\bjustificacion\b", _fold(i.page_name))]),
     ]
 
@@ -314,11 +314,14 @@ def _check_oa_grades(visible, includes_evaluation):
     return _result("OA-003", "PASS", None, "No se encuentran notas ni puntuaciones dirigidas al alumnado.")
 
 
-def _check_oa_metacognition(found, activities):
-    if "que he aprendido" in found or activities["autoevaluacion"]:
-        return _result("OA-004", "PASS", None, "Hay una página «¿Qué he aprendido?» o una autoevaluación visible.")
+def _check_oa_metacognition(package, visible, activities):
+    # «¿Qué he aprendido?» is the template's example, not a required name: any visible reflection counts.
+    names = [p.name for p in package.pages] + [i.block_name for i in visible]
+    texts = [_plain(i.html_view or "") for i in visible]
+    if activities["autoevaluacion"] or any(REFLECTION.search(_fold(t)) for t in (*names, *texts)):
+        return _result("OA-004", "PASS", None, "Hay un momento de metacognición o una autoevaluación visible.")
     # Advisable, not required: a suggestion that never counts as something to review.
-    message = "Puedes añadir una página «¿Qué he aprendido?» o una autoevaluación visible."
+    message = "Puedes añadir un momento de metacognición, como una página «¿Qué he aprendido?», o una autoevaluación."
     return _result("OA-004", "SUGGESTION", None, message)
 
 
@@ -349,7 +352,9 @@ TECHNIQUES = re.compile(
 CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto\s*:")
 CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
 PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
-REFLECTION = re.compile(r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b")
+REFLECTION = re.compile(
+    r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b|\blo que (?:has|he|hemos) aprendido\b"
+)
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 # Where an instrument is done, from its own words: productions outside the resource.
 OUTSIDE = re.compile(
