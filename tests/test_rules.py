@@ -828,3 +828,15 @@ def test_everyday_words_are_not_a_context_a_challenge_or_a_product():
     text = "<p>Calcula el producto de dos números y resuelve el problema según el contexto.</p>"
     rules = sa(check(sa_package(text), two_subjects(), resource_type="sa"))
     assert (rules["SA-001"]["status"], rules["SA-002"]["status"]) == ("REVIEW", "REVIEW")
+
+
+def test_more_template_boxes_are_guidance_not_content():
+    """«Eliminar o duplicar…», «Ejemplo (borrar)» and unfilled «Escribir aquí…» template boxes (#47 review)."""
+    for box in (
+        "<p>Eliminar o duplicar tantas veces como sea necesario, siguiendo las instrucciones de «Producto final del "
+        "bloque 1».</p>",
+        "<p>Ejemplo (borrar): el producto final es un mural sobre el reto.</p>",
+        "<p>Escribir aquí el producto final y el reto.</p>",
+    ):
+        rules = sa(check(sa_package(box), two_subjects(), resource_type="sa"))
+        assert (rules["SA-001"]["status"], rules["SA-002"]["status"]) == ("REVIEW", "REVIEW"), box

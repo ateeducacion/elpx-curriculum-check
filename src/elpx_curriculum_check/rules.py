@@ -137,7 +137,10 @@ OA_GUIDE_SECTIONS = ("fundamentacion curricular", "enfoque metodologico", "recur
 # Sections of an SA. The template also has «Guía didáctica > Evaluación», so «evaluacion» counts only with content
 # of its own, not the template's guidance boxes.
 SA_SECTIONS = ("evaluacion", "tecnicas", "herramientas", "instrumentos", "sesion", "sesiones", "temporalizacion")
-TEMPLATE_HINT = re.compile(r"borrar antes de publicar|si la propuesta del rea lo requiere|ejemplo de redaccion")
+TEMPLATE_HINT = re.compile(
+    r"borrar antes de publicar|si la propuesta del rea lo requiere|ejemplo de redaccion|ejemplo \(borrar\)"
+    r"|eliminar o duplicar tantas veces como sea necesario|\bescribir aqui\b"
+)
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
