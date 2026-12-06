@@ -126,6 +126,11 @@ const ADVICE = {
     what: "Las Instrucciones de evaluación no permiten otorgar puntuación o ponderación a los instrumentos.",
     todo: "Quita los porcentajes y valora el criterio con su herramienta.",
   },
+  "SA-009 REVIEW": {
+    title: "Se usa un iDevice como instrumento de evaluación",
+    what: "Los iDevices suelen ser actividades formativas. Si lo usas como instrumento, servirá para decidir la calificación del criterio.",
+    todo: "Comprueba que es la producción con la que quieres valorar el criterio.",
+  },
   "SA-008 SUGGESTION": {
     title: "Puedes añadir un momento de autoevaluación, coevaluación o metacognición",
     what: "No se encuentra ningún momento en el que el alumnado reflexione sobre su aprendizaje o valore su trabajo o el de sus compañeros. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
@@ -155,6 +160,11 @@ const ADVICE = {
 
 // With the general vocabulary each element is named by its function: elsewhere a rubric is often an instrument.
 const ADVICE_GENERAL = {
+  "SA-009 REVIEW": {
+    title: "Una actividad del recurso sirve para valorar el criterio",
+    what: "Las actividades del recurso suelen ser formativas. Si una sirve para valorar el criterio, decidirá su calificación.",
+    todo: "Comprueba que es la producción con la que quieres valorar el criterio.",
+  },
   "SA-003 REVIEW": {
     title: "No consta qué produce el alumnado",
     what: "La SA declara criterios, pero no se encuentra qué producciones del alumnado aportarán las evidencias. Que haya actividades interactivas no basta: pueden ser solo práctica, y las producciones pueden estar fuera del recurso (una exposición, una maqueta, un cuaderno).",
@@ -218,6 +228,7 @@ const FINE = {
   "SA-006": "Los instrumentos son variados",
   "SA-007": "No se puntúan ni ponderan los instrumentos",
   "SA-008": "Hay autoevaluación o metacognición",
+  "SA-009": "Ningún iDevice se usa como instrumento de evaluación",
   "TERM-001": "La terminología de evaluación es la del marco de Canarias",
   "TPL-001": "No quedan indicaciones de la plantilla",
   "CUR-006": "La portada coincide con la fundamentación curricular",

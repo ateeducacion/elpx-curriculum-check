@@ -9,9 +9,9 @@ from html.parser import HTMLParser
 REPORT_VERSION = "0.6.0"
 RULESET_VERSION = "0.9.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
-SA_RULES = tuple(f"SA-00{n}" for n in range(1, 9))
+SA_RULES = tuple(f"SA-00{n}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
-SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007")
+SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007", "SA-009")
 RULES = (
     *("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001"),
     *(*OA_RULES, *SA_RULES, "TERM-001", "TPL-001", "CUR-006"),
@@ -452,6 +452,8 @@ SA_MESSAGES = {
         "none": "No constan instrumentos.",
         "unweighted": "No se puntúan ni ponderan los instrumentos.",
         "weighted": "Se puntúa o pondera un instrumento.",
+        "in_idevice": "Se usa un iDevice como instrumento de evaluación: ",
+        "no_idevice": "Ningún iDevice se usa como instrumento de evaluación.",
     },
     "general": {
         "declared": "Consta lo que produce el alumnado para aportar evidencias.",
@@ -466,12 +468,14 @@ SA_MESSAGES = {
         "none": "No constan producciones del alumnado.",
         "unweighted": "No se puntúan ni ponderan las producciones del alumnado.",
         "weighted": "Se puntúa o pondera una producción del alumnado.",
+        "in_idevice": "Una actividad del recurso sirve para valorar el criterio: ",
+        "no_idevice": "Ninguna actividad del recurso sirve para valorar el criterio.",
     },
 }
 
 
 def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"]):
-    """SA-001 to SA-008: orientations for a learning situation. Never a FAIL."""
+    """SA-001 to SA-009: orientations for a learning situation. Never a FAIL."""
     pages = [p.name for p in package.pages if p.learner_visible and not re.search(r"\bguia\b", _fold(p.name))]
     declared = [
         d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
@@ -544,6 +548,21 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
             )
         ),
     ]
+    # Activities are usually formative: one used as an instrument decides the grade, so the teacher confirms it.
+    in_idevices = [(row, idevice) for _, row, idevice in declared if row["where"].startswith("iDevice")]
+    results.append(
+        _result(
+            "SA-009",
+            "REVIEW",
+            None,
+            words["in_idevice"]
+            + ", ".join(dict.fromkeys(row["where"].removeprefix("iDevice de la página ") for row, _ in in_idevices))
+            + ".",
+            where(i for _, i in in_idevices),
+        )
+        if in_idevices
+        else _result("SA-009", "PASS", None, words["no_idevice"])
+    )
     return results, _assessment_rows(declared, criteria)
 
 

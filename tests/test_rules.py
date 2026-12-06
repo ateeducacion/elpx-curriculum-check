@@ -635,7 +635,7 @@ def sa(report):
 def test_a_complete_sa_passes_every_sa_rule():
     report = check(sa_package(), two_subjects(), resource_type="sa")
     assert {rule: r["status"] for rule, r in sa(report).items()} == {
-        **{f"SA-00{n}": "PASS" for n in range(1, 9)},
+        **{f"SA-00{n}": "PASS" for n in range(1, 10)},
         "TERM-001": "PASS",
     }
     assert report["assessment"] == [
@@ -1004,3 +1004,22 @@ def test_the_cover_of_an_infantil_or_a_dotted_ep_proposal(curriculum):
     assert cover_rule(check(in_words, curriculum))["status"] == "PASS"
     wrong_cycle = with_cover("<p>Descubrimiento y exploración del entorno</p><p>1.er ciclo de EI</p>", "IDE306CE1.2")
     assert cover_rule(check(wrong_cycle, curriculum))["status"] == "REVIEW"
+
+
+# SA-009: an iDevice used as an assessment instrument (#39, proposed by the reviewer).
+
+
+def test_an_idevice_used_as_an_instrument_asks_for_review():
+    guide = (
+        "<p>Instrumento de evaluación: cuestionario de «Actividades» (X01CE1.1). Técnica: análisis de producciones.</p>"
+    )
+    rules = sa(check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa"))
+    assert rules["SA-009"]["status"] == "REVIEW"
+    assert "«Actividades»" in rules["SA-009"]["message"]
+
+
+def test_instruments_outside_the_resource_need_no_review():
+    rules = sa(check(sa_package(), two_subjects(), resource_type="sa"))
+    assert rules["SA-009"]["status"] == "PASS"
+    plain = sa(check(full_oa("X01CE1.1"), two_subjects(), resource_type="oa"))
+    assert plain["SA-009"]["status"] == "NOT_APPLICABLE"
