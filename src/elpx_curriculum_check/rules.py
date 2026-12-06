@@ -238,8 +238,16 @@ def _sections(package):
     names += [i.block_name for i in package.idevices]
     found = {}
     for name in names:
-        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS, *SA_SECTIONS):
+        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS):
             if re.search(rf"\b{key}\b", _fold(name)):
+                found.setdefault(key, " ".join(name.split()))
+        # An SA section is the whole name, as the guide titles it: «Instrumentos herreños» or «Evaluación de daños»
+        # in a story are not. Sessions and timing may lead a title: «Sesión 1: el reto».
+        bare = re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(name))
+        for key in SA_SECTIONS:
+            if re.fullmatch(rf"{key}(?: de evaluacion| final)?", bare) or (
+                key in ("sesion", "sesiones", "temporalizacion") and re.match(rf"{key}\b", bare)
+            ):
                 found.setdefault(key, " ".join(name.split()))
     if "evaluacion" in found and not _own_evaluation(package):
         del found["evaluacion"]
@@ -365,6 +373,7 @@ CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafi
 PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
 REFLECTION = re.compile(
     r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b|\blo que (?:has|he|hemos) aprendido\b"
+    r"|\breflexion(?:a|amos|emos)?\b"
 )
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 # Where an instrument is done, from its own words: productions outside the resource.

@@ -1073,3 +1073,29 @@ def test_a_justification_in_teacher_mode_is_still_the_justification():
 def test_a_justification_that_only_describes_still_asks_for_review():
     report = check(full_oa("X01CE1.1", justification="<p>Este recurso trata de los volcanes.</p>"), two_subjects())
     assert statuses(report, "OA-005") == ["REVIEW"]
+
+
+def test_a_reflection_page_counts_as_metacognition_whatever_its_title():
+    """Titles of OAs in the Ecoescuela mediateca: «Reflexionamos sobre lo aprendido», «¡Reflexionamos!»."""
+    for title in ("Reflexionamos sobre lo aprendido", "¡Reflexionamos!", "Reflexiona sobre lo aprendido"):
+        package = full_oa("X01CE1.1", learned=False)
+        pages = [*package.pages, Page("p9", title, "", 9, True)]
+        idevices = [
+            *package.idevices,
+            Idevice("p9", title, "b9", "r", "text", None, True, "<p>¿Qué has descubierto?</p>"),
+        ]
+        report = check(Package(package.sha256, idevices, package.properties, pages), two_subjects(), resource_type="oa")
+        assert statuses(report, "OA-004") == ["PASS"], title
+
+
+def test_pages_that_only_mention_instruments_or_evaluation_are_not_sa_sections():
+    """«Instrumentos herreños» (musical ones) or «Evaluación de daños» in a story are not assessment sections."""
+    for title in ("Instrumentos herreños", "Los instrumentos de la Carraqueña", "Evaluación de daños y aprendizajes"):
+        package = oa_package("X01CE1.1", extra_pages=(title,))
+        idevices = [*package.idevices, Idevice("p7", title, "b7", "x", "text", None, True, "<p>Texto propio.</p>")]
+        kind = check(Package(package.sha256, idevices, package.properties, package.pages), two_subjects())
+        assert not any("apartados de evaluación" in s["reason"] for s in kind["resourceType"]["signals"]), title
+    for title in ("Instrumentos de evaluación", "Técnicas", "2. Temporalización", "Sesión 1: el reto"):
+        package = oa_package("X01CE1.1", extra_pages=(title,))
+        reasons = [s["reason"] for s in check(package, two_subjects())["resourceType"]["signals"]]
+        assert any("apartados de evaluación" in r for r in reasons), title
