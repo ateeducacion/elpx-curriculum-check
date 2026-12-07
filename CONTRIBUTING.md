@@ -54,7 +54,7 @@ El lector recibe archivos no fiables. `scripts/fuzz.py` toma los `.elpx` del cor
 - Bytes del ZIP y truncados.
 - Trozos de `content.xml` y fragmentos peligrosos (`<!ENTITY`, `NUL`, UTF-8 inválido, anidamiento profundo).
 - Visibilidad, modo docente y padres de página, con ciclos.
-- `jsonProperties` con formas inesperadas.
+- `jsonProperties` con formas inesperadas, también con JSON anidado a miles de niveles, y listas de comprobación cifradas.
 - Entradas con nombres inseguros y paquetes anidados.
 
 Para cada caso comprueba un contrato:
@@ -62,7 +62,7 @@ Para cada caso comprueba un contrato:
 - El lector devuelve un paquete o lanza `ElpxError`; nunca otra excepción.
 - `check` no lanza ninguna excepción.
 - El informe valida contra `schemas/report.schema.json` y sale igual en una segunda ejecución.
-- El Markdown y el prompt se construyen sin errores.
+- El Markdown y el prompt se construyen sin errores. La mitad de los casos llevan materia y curso, para que el prompt se construya aunque el recurso no declare nada.
 - El caso termina en menos de 20 s.
 
 Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guarda con `--replay SEMILLA:N --save caso.elpx`. Después se escribe un test de regresión mínimo con ese fallo (sin subir el archivo), se arregla y se añade su mutante.

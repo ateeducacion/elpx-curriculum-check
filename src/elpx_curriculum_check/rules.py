@@ -1,10 +1,11 @@
 """Deterministic checks of the curriculum declarations of the lomloe iDevice."""
 
 import html
-import json
 import re
 import unicodedata
 from html.parser import HTMLParser
+
+from .elpx import load_json
 
 REPORT_VERSION = "0.6.0"
 RULESET_VERSION = "0.9.0"
@@ -632,8 +633,8 @@ def _game_text(encoded):
 def game_data(encoded):
     """Data of a game or checklist, which eXeLearning saves encoded in the HTML. None when it is not one."""
     try:
-        obj = json.loads(_game_text(encoded))
-    except (ValueError, RecursionError):
+        obj = load_json(_game_text(encoded))
+    except ValueError:
         return None
     return obj if isinstance(obj, dict) and "typeGame" in obj else None
 
@@ -822,7 +823,7 @@ def _check_activities(target, activities):
 
 def _check_idevice(idevice, curriculum, activities, scope, rules):
     try:
-        props = json.loads(idevice.json_properties or "")
+        props = load_json(idevice.json_properties or "")
     except ValueError:
         props = None
     if not isinstance(props, dict) or not isinstance(props.get("lomloeSelections"), list):

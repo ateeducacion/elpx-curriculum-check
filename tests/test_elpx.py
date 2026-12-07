@@ -214,3 +214,34 @@ def test_a_zip_whose_directory_lies_about_its_size_is_invalid(tmp_path):
     with pytest.raises(ElpxError) as error:
         read_package(path)
     assert error.value.code == "ZIP_INVALID"
+
+
+# JSON inside the package is untrusted too: json.loads recurses, and so do those who walk what it returns (#69).
+
+
+def nested(depth, inner="1"):
+    return "[" * depth + inner + "]" * depth
+
+
+def test_json_is_read_down_to_the_depth_limit_and_no_further():
+    limit = elpx.MAX_JSON_DEPTH
+    assert elpx.load_json(nested(limit)) == json.loads(nested(limit))
+    assert elpx.load_json('{"a": ' * limit + "1" + "}" * limit) == json.loads('{"a": ' * limit + "1" + "}" * limit)
+    for text in (nested(limit + 1), '{"a": ' * (limit + 1) + "1" + "}" * (limit + 1), nested(2_000_000)):
+        with pytest.raises(ValueError, match="nested"):
+            elpx.load_json(text)
+
+
+def test_brackets_inside_json_strings_are_not_nesting():
+    texts = {"html": "[" * 500 + "{" * 500, "quoted": 'dice "[[[[" y \\ sigue', "cierra": "]" * 500}
+    assert elpx.load_json(json.dumps(texts)) == texts
+    assert elpx.load_json(json.dumps([texts, "\\", "[", {"]": '"'}])) == [texts, "\\", "[", {"]": '"'}]
+
+
+def test_json_with_unbalanced_brackets_or_not_json_at_all_is_a_value_error():
+    for text in ("[" * 100_000, "]" * 5, "][", nested(3) + "]", '["' + "[" * 100_000, "{not json"):
+        with pytest.raises(ValueError, match="unbalanced"):
+            elpx.load_json(text)
+    for text in ("", "[1,]", '{"a" 1}', "[}", "{]", "[" * 30 + "}" * 30):
+        with pytest.raises(json.JSONDecodeError):
+            elpx.load_json(text)

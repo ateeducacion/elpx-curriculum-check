@@ -1,7 +1,8 @@
 """Seeded fuzz contract for the ELPX reader and the rules.
 
 Every input is a package of the pinned corpus, mutated at random: bytes of the ZIP, spans of content.xml, dangerous
-fragments, visibility and parents of pages, jsonProperties of unexpected shapes, unsafe or nested entries. For each:
+fragments, visibility and parents of pages, jsonProperties of unexpected shapes or nested thousands of levels deep,
+encoded checklists, unsafe or nested entries. For each:
 
 - the reader returns a package or raises ElpxError, never anything else;
 - check() does not raise, its report is JSON that validates against schemas/report.schema.json and is the same on a
@@ -67,6 +68,8 @@ FRAGMENTS = [
     b"</odeComponent>",
     UNWRITTEN,
     UNWRITTEN[:40] + b"%uD8AF%zz%u12" + b"%C9" * 3000,
+    # The same checklist with «,"x":[[[…]]]» before its last brace: a game nested deep.
+    UNWRITTEN[:-3] + b"%BE%B0%EA%B0%A8" + b"%C9" * 3000 + b"%CF" * 3000 + b"%EF",
 ]
 # jsonProperties of unexpected shapes, and lomloeSelections of unexpected items.
 SELECTIONS = [
@@ -95,6 +98,11 @@ PROPERTIES = [
     '{"lomloeSelections": null, "lomloeDataset": 3}',
     '{"lomloeSummaryHtml": 5, "lomloeSelections": []}',
     '{"lomloeSummaryHtml": "<span class=\\"lomloe-badge\\">", "lomloeSelections": []}',
+    # Nested beyond what json.loads, or whoever walks its result, can recurse.
+    "[" * 2000 + "]" * 2000,
+    '{"lomloeDataset": "ES-CN", "lomloeSelections": ' + "[" * 200_000 + "]" * 200_000 + "}",
+    '{"x": ' * 3000 + '"dos palabras"' + "}" * 3000,
+    "[" * 100_000,
 ]
 
 
@@ -165,7 +173,9 @@ def _properties(rng, xml):
     parts = xml.split(b"<jsonProperties>")
     if len(parts) < 2:
         return xml
-    n = rng.randrange(1, len(parts))
+    declarations = [n for n in range(1, len(parts)) if b"lomloeSelections" in parts[n]]
+    # Half of the times in the declaration, where the rules read it; elsewhere only the prompt does.
+    n = rng.choice(declarations) if declarations and rng.random() < 0.5 else rng.randrange(1, len(parts))
     end = parts[n].find(b"</jsonProperties>")
     if end < 0:
         return xml
@@ -208,14 +218,20 @@ def case(seed, n, packages):
     data = rng.choice(packages)
     for _ in range(rng.randint(1, 3)):
         data = mutate(rng, data)
-    return data, rng.choice(["auto", "oa", "sa"]), rng.choice([None, "general"])
+    # With a scope the prompt is built even when nothing is declared: without one, most cases never reach it.
+    options = {
+        "resource_type": rng.choice(["auto", "oa", "sa"]),
+        "glossary": rng.choice([None, "general"]),
+        "scope": rng.choice([(), ("SBIG01",), ("XXXX99",)]),
+    }
+    return data, options
 
 
 def _timeout(*_):
     raise TimeoutError(f"the case took more than {LIMIT} s")
 
 
-def verify(data, resource_type, glossary, curriculum):
+def verify(data, options, curriculum):
     """Raise AssertionError (or anything else) when the contract breaks."""
     with tempfile.NamedTemporaryFile(suffix=".elpx") as tmp:
         tmp.write(data)
@@ -225,10 +241,7 @@ def verify(data, resource_type, glossary, curriculum):
         except ElpxError as error:
             jsonschema.validate({"error": {"code": error.code, "message": str(error)}}, SCHEMA)
             return "refused"
-    reports = [
-        json.loads(json.dumps(check(package, curriculum, resource_type=resource_type, glossary=glossary)))
-        for _ in range(2)
-    ]
+    reports = [json.loads(json.dumps(check(package, curriculum, **options))) for _ in range(2)]
     assert reports[0] == reports[1], "check() is not deterministic"
     jsonschema.validate(reports[0], SCHEMA)
     render(reports[0])
@@ -240,10 +253,10 @@ def run(seed, numbers, curriculum, packages, save=None):
     failures, counts = [], {"read": 0, "refused": 0}
     signal.signal(signal.SIGALRM, _timeout)
     for n in numbers:
-        data, resource_type, glossary = case(seed, n, packages)
+        data, options = case(seed, n, packages)
         signal.alarm(LIMIT)
         try:
-            counts[verify(data, resource_type, glossary, curriculum)] += 1
+            counts[verify(data, options, curriculum)] += 1
         except Exception:
             failures.append((n, traceback.format_exc(limit=6)))
             if save:

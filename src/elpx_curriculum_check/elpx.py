@@ -2,12 +2,15 @@
 
 The package is untrusted: it is read in memory (nothing is written to disk), entry count
 and decompressed sizes are bounded, unsafe entry paths and entity declarations are
-refused, and only the structure needed by the checks is extracted.
+refused, and only the structure needed by the checks is extracted. The JSON it carries
+is read with load_json, which bounds its nesting.
 """
 
 import hashlib
 import io
+import json
 import posixpath
+import re
 import zipfile
 import zlib
 from dataclasses import dataclass, field
@@ -17,12 +20,32 @@ from xml.etree import ElementTree
 MAX_PACKAGE_BYTES = 512 * 1024 * 1024
 MAX_ENTRIES = 10_000
 MAX_XML_BYTES = 64 * 1024 * 1024
+# Real resources nest their JSON 7 levels at most.
+MAX_JSON_DEPTH = 64
+JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*+"', re.DOTALL)
+NOT_A_BRACKET = re.compile(r"[^\[\]{}]+")
 
 
 class ElpxError(Exception):
     def __init__(self, code, message):
         super().__init__(f"{code}: {message}")
         self.code = code
+
+
+def load_json(text):
+    """JSON from a package. ValueError when it is not JSON or nests deeper than MAX_JSON_DEPTH: json.loads recurses,
+    and so does whoever walks what it returns, so a few KB of «[[[[…» ended in RecursionError, or took the
+    interpreter down in the browser. The depth is measured on the text, before anything recurses."""
+    # Only the brackets outside strings, all of one kind: whether each closes its own kind is for json.loads to say.
+    brackets = NOT_A_BRACKET.sub("", JSON_STRING.sub("", text)).replace("{", "[").replace("}", "]")
+    # Each pass removes the innermost pairs: what is left after MAX_JSON_DEPTH passes is deeper, or never closes.
+    for _ in range(MAX_JSON_DEPTH):
+        brackets, before = brackets.replace("[]", ""), len(brackets)
+        if len(brackets) in (0, before):
+            break
+    if brackets:
+        raise ValueError(f"JSON nested deeper than {MAX_JSON_DEPTH} levels, or with unbalanced brackets")
+    return json.loads(text)
 
 
 @dataclass(frozen=True)
