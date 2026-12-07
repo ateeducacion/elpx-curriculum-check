@@ -94,7 +94,9 @@ def _content_xml(data, nested):
             if not nested and len(inner) > 1:
                 raise ElpxError("NESTED_PACKAGE_AMBIGUOUS", f"{len(inner)} nested packages")
             raise ElpxError("CONTENT_XML_MISSING", "no content.xml in the package")
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as error:
+    # A corrupt archive surfaces as ValueError too: a name flagged UTF-8 that is not (UnicodeDecodeError), or a
+    # directory offset past the end of the file (negative seek).
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, ValueError) as error:
         raise ElpxError("ZIP_INVALID", str(error)) from error
 
 

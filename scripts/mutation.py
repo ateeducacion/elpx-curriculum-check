@@ -291,6 +291,13 @@ MUTANTS = [
         ELPX,
     ),
     _mutant(
+        "a corrupt ZIP directory escapes as ValueError, not ZIP_INVALID",
+        "elpx.py",
+        "RuntimeError, ValueError) as error:",
+        "RuntimeError) as error:",
+        ELPX,
+    ),
+    _mutant(
         "a hidden page does not hide its subpages",
         "elpx.py",
         "return not parent[page_id] or visible(parent[page_id], (*seen, page_id))",

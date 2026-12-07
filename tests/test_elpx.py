@@ -185,3 +185,32 @@ def test_reader_extracts_ode_properties_pages_block_name_and_teacher_only(tmp_pa
 def test_a_page_without_order_has_no_order(tmp_path):
     xml = CONTENT.replace("<odeNavStructures/>", "<odeNavStructures>" + page_xml("p", order="") + "</odeNavStructures>")
     assert [p.order for p in read_package(package(tmp_path, {"content.xml": xml})).pages] == [None]
+
+
+def _zip_bytes(name, data=b"<x/>"):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr(name, data)
+    return bytearray(out.getvalue())
+
+
+def test_a_zip_with_an_entry_name_that_is_not_utf8_is_invalid(tmp_path):
+    """Found by scripts/fuzz.py: zipfile raises UnicodeDecodeError for a name flagged as UTF-8 that is not."""
+    data = _zip_bytes("é.xml")
+    path = tmp_path / "bad-name.elpx"
+    path.write_bytes(bytes(data).replace("é".encode(), b"\xc3\x28"))
+    with pytest.raises(ElpxError) as error:
+        read_package(path)
+    assert error.value.code == "ZIP_INVALID"
+
+
+def test_a_zip_whose_directory_lies_about_its_size_is_invalid(tmp_path):
+    """Found by scripts/fuzz.py: a directory offset past the end makes zipfile seek before the file's start."""
+    data = _zip_bytes("content.xml")
+    end = data.rfind(b"PK\x05\x06")
+    data[end + 16 : end + 20] = (2**22).to_bytes(4, "little")
+    path = tmp_path / "bad-directory.elpx"
+    path.write_bytes(bytes(data))
+    with pytest.raises(ElpxError) as error:
+        read_package(path)
+    assert error.value.code == "ZIP_INVALID"

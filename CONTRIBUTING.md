@@ -23,6 +23,7 @@ Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://d
 uv run pytest --cov    # falla por debajo del 90 % de cobertura
 uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
 uv run python scripts/mutation.py    # todos los mutantes deben morir
+uv run python scripts/fuzz.py        # ningún paquete mutado rompe el contrato
 ```
 
 ### Mutantes de código
@@ -45,6 +46,26 @@ _mutant(
 - **Para probar solo unos pocos,** pasa parte de sus nombres: `uv run python scripts/mutation.py cover`.
 
 No tiene que ver con las mutaciones de `evaluation/mutations.json`. Aquellas cambian el **recurso** para medir las reglas; estas cambian el **código** para medir los tests.
+
+### Fuzz del lector y de las reglas
+
+El lector recibe archivos no fiables. `scripts/fuzz.py` toma los `.elpx` del corpus fijado y los muta al azar:
+
+- Bytes del ZIP y truncados.
+- Trozos de `content.xml` y fragmentos peligrosos (`<!ENTITY`, `NUL`, UTF-8 inválido, anidamiento profundo).
+- Visibilidad, modo docente y padres de página, con ciclos.
+- `jsonProperties` con formas inesperadas.
+- Entradas con nombres inseguros y paquetes anidados.
+
+Para cada caso comprueba un contrato:
+
+- El lector devuelve un paquete o lanza `ElpxError`; nunca otra excepción.
+- `check` no lanza ninguna excepción.
+- El informe valida contra `schemas/report.schema.json` y sale igual en una segunda ejecución.
+- El Markdown y el prompt se construyen sin errores.
+- El caso termina en menos de 20 s.
+
+Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guarda con `--replay SEMILLA:N --save caso.elpx`. Después se escribe un test de regresión mínimo con ese fallo (sin subir el archivo), se arregla y se añade su mutante.
 
 Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica Pyodide):
 
