@@ -1,4 +1,3 @@
-import dataclasses
 import json
 from dataclasses import replace
 
@@ -1273,9 +1272,10 @@ def test_an_oa_without_any_reflection_only_gets_a_suggestion():
     assert statuses(report, "OA-004") == ["SUGGESTION"]
 
 
-def test_the_justification_parts_as_real_resources_write_them():
-    """Justifications of OAs in the Ecoescuela mediateca (CC BY-SA 4.0) that say all three parts their own way."""
-    for justification in (
+@pytest.mark.parametrize(
+    "justification",
+    [
+        # Justifications of OAs in the Ecoescuela mediateca (CC BY-SA 4.0) that say all three parts their own way.
         "<p>Se aprenderá a interpretar los parámetros de una recta, mediante el cálculo, para encontrar soluciones a "
         "problemas de la vida cotidiana.</p>",
         "<p>Se aprenderá a identificar los componentes de un automatismo, aplicando las cuatro habilidades del "
@@ -1288,18 +1288,56 @@ def test_the_justification_parts_as_real_resources_write_them():
         "programación.</p>",
         "<p>En este objeto de aprendizaje trabajarás el lenguaje de la probabilidad mediante la programación de un "
         "dado digital para identificar sucesos seguros, posibles e imposibles.</p>",
-    ):
-        report = check(full_oa("X01CE1.1", justification=justification), two_subjects(), resource_type="oa")
-        assert statuses(report, "OA-005") == ["PASS"], justification
+        # A future without «se» (#60 review).
+        "<p>El alumnado identificará los volcanes mediante mapas para valorar el paisaje.</p>",
+    ],
+)
+def test_the_justification_parts_as_real_resources_write_them(justification):
+    report = check(full_oa("X01CE1.1", justification=justification), two_subjects(), resource_type="oa")
+    assert statuses(report, "OA-005") == ["PASS"]
+
+
+@pytest.mark.parametrize(
+    "justification",
+    [
+        # Words that only look like a future once accents are gone (#60 review).
+        "<p>De muchas maneras y en las primeras fronteras, mediante mapas, para valorar el paisaje.</p>",
+        "<p>Se considera el paisaje y se espera mucho, mediante mapas, para valorar las islas.</p>",
+        # «para» before an ordinal or «cualquier» is no purpose (#60 review).
+        "<p>Se aprenderá a reconocer volcanes mediante mapas, para primer ciclo.</p>",
+        "<p>Se aprenderá a reconocer volcanes mediante mapas, para tercer curso o para cualquier grupo.</p>",
+        # Names and nouns ending as a gerund, or «a partir de» a course, are no means (#60 review).
+        "<p>Se aprenderá con Fernando, Armando y Orlando para valorar el paisaje.</p>",
+        "<p>Se aprenderá un comando a partir de 6.º curso para valorar el paisaje.</p>",
+    ],
+)
+def test_words_that_only_look_like_a_justification_part_ask_for_review(justification):
+    report = check(full_oa("X01CE1.1", justification=justification), two_subjects(), resource_type="oa")
+    assert statuses(report, "OA-005") == ["REVIEW"]
+
+
+def oa_005(package):
+    return next(r for r in check(package, two_subjects(), resource_type="oa")["results"] if r["rule"] == "OA-005")
 
 
 def test_a_justification_in_teacher_mode_is_still_the_justification():
     package = full_oa("X01CE1.1")
-    hidden = [dataclasses.replace(i, learner_visible=False) if i.idevice_id == "j" else i for i in package.idevices]
-    report = check(
-        Package(package.sha256, hidden, package.properties, package.pages), two_subjects(), resource_type="oa"
-    )
-    assert statuses(report, "OA-005") == ["PASS"]
+    teacher = [
+        replace(i, learner_visible=False, teacher_only=True) if i.idevice_id == "j" else i for i in package.idevices
+    ]
+    assert oa_005(Package(package.sha256, teacher, package.properties, package.pages))["status"] == "PASS"
+
+
+def test_a_hidden_or_empty_justification_is_not_the_justification():
+    """A hidden draft is not published; an empty one is there but says nothing (#60 review)."""
+    package = full_oa("X01CE1.1")
+    hidden = [replace(i, learner_visible=False) if i.idevice_id == "j" else i for i in package.idevices]
+    result = oa_005(Package(package.sha256, hidden, package.properties, package.pages))
+    assert (result["status"], result["message"]) == ("REVIEW", "No se encuentra una página de justificación.")
+    empty = [replace(i, html_view=None) if i.idevice_id == "j" else i for i in package.idevices]
+    result = oa_005(Package(package.sha256, empty, package.properties, package.pages))
+    assert result["status"] == "REVIEW"
+    assert result["message"].startswith("A la justificación le falta")
 
 
 def test_a_justification_that_only_describes_still_asks_for_review():
@@ -1307,30 +1345,110 @@ def test_a_justification_that_only_describes_still_asks_for_review():
     assert statuses(report, "OA-005") == ["REVIEW"]
 
 
-def test_a_reflection_page_counts_as_metacognition_whatever_its_title():
-    """Titles of OAs in the Ecoescuela mediateca: «Reflexionamos sobre lo aprendido», «¡Reflexionamos!»."""
-    for title in ("Reflexionamos sobre lo aprendido", "¡Reflexionamos!", "Reflexiona sobre lo aprendido"):
-        package = full_oa("X01CE1.1", learned=False)
-        pages = [*package.pages, Page("p9", title, "", 9, True)]
-        idevices = [
-            *package.idevices,
-            Idevice("p9", title, "b9", "r", "text", None, True, "<p>¿Qué has descubierto?</p>"),
-        ]
-        report = check(Package(package.sha256, idevices, package.properties, pages), two_subjects(), resource_type="oa")
-        assert statuses(report, "OA-004") == ["PASS"], title
+def with_reflection_page(title, html="<p>¿Qué has descubierto?</p>"):
+    package = full_oa("X01CE1.1", learned=False)
+    return with_page(package, Page("p9", title, "", 9, True), Idevice("p9", title, "b9", "r", "text", None, True, html))
 
 
-def test_pages_that_only_mention_instruments_or_evaluation_are_not_sa_sections():
+@pytest.mark.parametrize(
+    "title",
+    [
+        # Titles of OAs in the Ecoescuela mediateca.
+        "Reflexionamos sobre lo aprendido",
+        "¡Reflexionamos!",
+        "Reflexiona sobre lo aprendido",
+        # Any form of the word, as a whole name (#60 review).
+        "Reflexiones",
+        "Momento de reflexión",
+        "3. Reflexión final",
+    ],
+)
+def test_a_reflection_page_counts_as_metacognition_whatever_its_title(title):
+    assert oa_004(with_reflection_page(title))["status"] == "PASS"
+    sa_008 = sa(check(with_reflection_page(title), two_subjects(), resource_type="sa"))["SA-008"]
+    assert sa_008["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "html",
+    ["<p>Reflexiona sobre tu aprendizaje.</p>", "<p>Vamos a reflexionar sobre lo aprendido.</p>"],
+)
+def test_a_reflection_on_ones_own_learning_counts(html):
+    assert oa_004(full_oa("X01CE1.1", learned=False, texts=(html,)))["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    ("title", "html"),
+    [
+        # «Reflexión» alone is often light, symmetry or an exercise, not metacognition (#60 review).
+        ("Volcanes", "<p>La reflexión de la luz en el agua.</p>"),
+        ("Volcanes", "<p>Reflexiona y responde: ¿por qué entra en erupción?</p>"),
+        ("Reflexión de la luz", "<p>Los espejos.</p>"),
+    ],
+)
+def test_reflection_about_something_else_only_gets_a_suggestion(title, html):
+    assert oa_004(with_reflection_page(title, html))["status"] == "SUGGESTION"
+    sa_008 = sa(check(with_reflection_page(title, html), two_subjects(), resource_type="sa"))["SA-008"]
+    assert sa_008["status"] == "SUGGESTION"
+
+
+def assessment_signal(package):
+    return any(
+        "apartados de evaluación" in s["reason"] for s in check(package, two_subjects())["resourceType"]["signals"]
+    )
+
+
+def with_text_page(title, parent=""):
+    """The OA with one more page, with text of its own, under the given parent."""
+    package = oa_package("X01CE1.1")
+    page = Page("p9", title, parent, 9, True)
+    return with_page(package, page, Idevice("p9", title, "b9", "x", "text", None, True, "<p>Texto propio.</p>"))
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Instrumentos herreños",
+        "Los instrumentos de la Carraqueña",
+        "Evaluación de daños y aprendizajes",
+        # Instruments, tools or techniques alone are only sections in the guide; a session has its number (#60 review).
+        "Instrumentos",
+        "Herramientas",
+        "Sesión de fotos",
+    ],
+)
+def test_pages_that_only_mention_instruments_or_evaluation_are_not_sa_sections(title):
     """«Instrumentos herreños» (musical ones) or «Evaluación de daños» in a story are not assessment sections."""
-    for title in ("Instrumentos herreños", "Los instrumentos de la Carraqueña", "Evaluación de daños y aprendizajes"):
-        package = oa_package("X01CE1.1", extra_pages=(title,))
-        idevices = [*package.idevices, Idevice("p7", title, "b7", "x", "text", None, True, "<p>Texto propio.</p>")]
-        kind = check(Package(package.sha256, idevices, package.properties, package.pages), two_subjects())
-        assert not any("apartados de evaluación" in s["reason"] for s in kind["resourceType"]["signals"]), title
-    for title in ("Instrumentos de evaluación", "Técnicas", "2. Temporalización", "Sesión 1: el reto"):
-        package = oa_package("X01CE1.1", extra_pages=(title,))
-        reasons = [s["reason"] for s in check(package, two_subjects())["resourceType"]["signals"]]
-        assert any("apartados de evaluación" in r for r in reasons), title
+    assert not assessment_signal(with_text_page(title))
+
+
+@pytest.mark.parametrize(
+    ("title", "parent"),
+    [
+        ("Instrumentos de evaluación", ""),
+        ("2. Temporalización", ""),
+        ("Sesión 1: el reto", ""),
+        ("Técnicas", "p1"),
+        # Coordinated keys and complements, as guides title them (#60 review).
+        ("Técnicas e instrumentos de evaluación", ""),
+        ("Técnicas, herramientas e instrumentos de evaluación", ""),
+        ("Evaluación del aprendizaje", ""),
+        ("Criterios de evaluación", ""),
+        ("Desarrollo de las sesiones", ""),
+        # Double or non-breaking spaces do not hide the name (#60 review).
+        ("Instrumentos  de\xa0evaluación", ""),
+    ],
+)
+def test_assessment_sections_as_guides_title_them(title, parent):
+    assert assessment_signal(with_text_page(title, parent))
+
+
+def test_a_story_page_does_not_make_the_template_evaluation_page_own_assessment():
+    """Only an «Evaluación» section with text of its own counts, not any page with the word (#60 review)."""
+    package = with_text_page("Evaluación de daños")
+    package = with_page(package, Page("p8", "Evaluación", "p1", 8, True))
+    assert not assessment_signal(package)
+    assert assessment_signal(with_text_page("Evaluación", "p1"))
 
 
 @pytest.mark.parametrize(

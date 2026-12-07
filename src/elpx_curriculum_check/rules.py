@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.12.0"
+RULESET_VERSION = "0.13.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -224,13 +224,39 @@ def _type_signals(package, curriculum, declarations):
 
 
 def _own_evaluation(package):
-    """An «Evaluación» page or block with text of its own, beyond the template's guidance boxes."""
+    """An «Evaluación» section, page or block, with text of its own, beyond the template's guidance boxes."""
     for idevice in package.idevices:
-        where = _fold(f"{idevice.page_name} {idevice.block_name}")
-        text = _plain(idevice.html_view).strip()
-        if re.search(r"\bevaluacion\b", where) and text and not template_guidance(idevice):
+        named = "evaluacion" in _sa_keys(idevice.page_name) | _sa_keys(idevice.block_name)
+        if named and _plain(idevice.html_view).strip() and not template_guidance(idevice):
             return True
     return False
+
+
+# Instruments, tools and techniques, alone or coordinated: «Técnicas, herramientas e instrumentos de evaluación».
+TRIAD = r"(?:tecnicas|herramientas|instrumentos)"
+TRIAD_SECTION = re.compile(rf"{TRIAD}(?:(?:\s*,\s*|\s+[ye]\s+){TRIAD})*(?P<of> de evaluacion)?")
+EVALUATION_SECTION = re.compile(r"(?:criterios de )?evaluacion(?: final| del aprendizaje)?")
+# Sessions and timing may lead a title: «Sesión 1: el reto», «Temporalización y recursos».
+SESSION_SECTION = re.compile(
+    r"(?P<sesion>sesion \d)|(?:desarrollo de (?:las )?)?(?P<sesiones>sesiones)\b|temporalizacion\b"
+)
+
+
+def _sa_keys(name, in_guide=False):
+    """SA section keys of a page or block name, which must be the whole name as the guide titles it: «Instrumentos
+    herreños» or «Evaluación de daños» in a story are not. Instruments, tools or techniques alone count only in the
+    guide, where they are its sections; elsewhere they need «de evaluación»."""
+    bare = " ".join(re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(name)).split())
+    keys = set()
+    triad = TRIAD_SECTION.fullmatch(bare)
+    if triad and (in_guide or triad["of"]):
+        keys.update(re.findall(TRIAD, bare))
+    if EVALUATION_SECTION.fullmatch(bare):
+        keys.add("evaluacion")
+    session = SESSION_SECTION.match(bare)
+    if session:
+        keys.add("sesion" if session["sesion"] else "sesiones" if session["sesiones"] else "temporalizacion")
+    return keys
 
 
 def template_guidance(idevice):
@@ -242,21 +268,21 @@ def template_guidance(idevice):
 
 def _sections(package):
     """Template section keys found in page and block names, with the first name that matched each one."""
-    names = [p.name for p in package.pages] or [i.page_name for i in package.idevices]
-    names += [i.block_name for i in package.idevices]
+    guide = _guide_pages(package)
+
+    def in_guide(page_id, page_name):
+        return page_id in guide or bool(re.search(r"\bguia\b", _fold(page_name)))
+
+    names = [(p.name, in_guide(p.page_id, p.name)) for p in package.pages]
+    names = names or [(i.page_name, in_guide(i.page_id, i.page_name)) for i in package.idevices]
+    names += [(i.block_name, in_guide(i.page_id, i.page_name)) for i in package.idevices]
     found = {}
-    for name in names:
+    for name, guided in names:
         for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS):
             if re.search(rf"\b{key}\b", _fold(name)):
                 found.setdefault(key, " ".join(name.split()))
-        # An SA section is the whole name, as the guide titles it: «Instrumentos herreños» or «Evaluación de daños»
-        # in a story are not. Sessions and timing may lead a title: «Sesión 1: el reto».
-        bare = re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(name))
-        for key in SA_SECTIONS:
-            if re.fullmatch(rf"{key}(?: de evaluacion| final)?", bare) or (
-                key in ("sesion", "sesiones", "temporalizacion") and re.match(rf"{key}\b", bare)
-            ):
-                found.setdefault(key, " ".join(name.split()))
+        for key in sorted(_sa_keys(name, guided), key=SA_SECTIONS.index):
+            found.setdefault(key, " ".join(name.split()))
     if "evaluacion" in found and not _own_evaluation(package):
         del found["evaluacion"]
     return found
@@ -278,13 +304,19 @@ def effective_type(kind):
 GRADES = re.compile(r"\bsobre (10|diez|100)\b|\bnota minima\b|\bpuntuacion minima\b|\bcalificacion")
 # «sin calificación», «ni recoge calificación»: what is recommended in an OA, not a grade.
 NO_GRADE = re.compile(r"\b(?:sin|no|ni)\b(?:\s+\w+){0,2}\s+calificacion\w*")
-# As real justifications say each part: «se reconocerán patrones», «aplicando…», «para encontrar soluciones».
+# As real justifications say each part: «se reconocerán patrones», «aplicando…», «para encontrar soluciones». They are
+# searched on the folded text followed by the lowercase one, which keeps the accent that tells a future («trabajarás»)
+# from «maneras» or «se considera».
 JUSTIFICATION_PARTS = {
-    "qué se aprenderá": re.compile(r"\baprender|\bse \w+(?:ara|era|ira)n?\b|\b\w+(?:aras|eras|iras)\b"),
-    "a través de qué": re.compile(r"\ba traves del?\b|\bmediante\b|\ba partir del?\b|\b\w{3,}(?:ando|iendo)\b"),
+    "qué se aprenderá": re.compile(r"\baprender|\b(?!(?:ser|estar)án?\b)\w+(?:ará|erá|irá)[ns]?\b"),
+    # ponytail: a list of names and nouns that end as a gerund; grow it with the false positives the corpus shows.
+    "a través de qué": re.compile(
+        r"\ba traves del?\b|\bmediante\b"
+        r"|\b(?!(?:fernando|armando|orlando|rolando|comando)\b)\w{3,}(?:ando|iendo)\b"
+    ),
     "con qué finalidad": re.compile(
         r"\bfinalidad\b|\bcon el fin de\b|\bcon el objetivo de\b|\bproposito\b"
-        r"|\bpara (?:que\b|\w+[aei]r(?:se|lo|la|los|las|le|les)?\b)"
+        r"|\bpara (?:que\b|(?!(?:primer|tercer|cualquier)\b)\w+[aei]r(?:se|lo|la|los|las|le|les)?\b)"
     ),
 }
 
@@ -303,7 +335,9 @@ def _check_oa(package, curriculum, declarations, kind, activities):
             [
                 i
                 for i in package.idevices
-                if re.search(r"\bjustificacion\b", _fold(i.page_name)) and not template_guidance(i) and i.html_view
+                if (i.learner_visible or i.teacher_only)
+                and re.search(r"\bjustificacion\b", _fold(i.page_name))
+                and not template_guidance(i)
             ]
         ),
     ]
@@ -364,7 +398,8 @@ def _check_oa_metacognition(package, visible, activities):
 def _check_oa_justification(idevices):
     if not idevices:
         return _result("OA-005", "REVIEW", None, "No se encuentra una página de justificación.")
-    text = _fold(" ".join(_plain(i.html_view) for i in idevices))
+    raw = " ".join(_plain(i.html_view) for i in idevices)
+    text = f"{_fold(raw)}\n{unicodedata.normalize('NFC', raw).casefold()}"
     missing = [part for part, pattern in JUSTIFICATION_PARTS.items() if not pattern.search(text)]
     evidence = [_location(i) | {"type": i.type} for i in idevices]
     if missing:
