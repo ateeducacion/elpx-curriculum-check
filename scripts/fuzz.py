@@ -39,6 +39,12 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".cache"
 SCHEMA = json.loads((ROOT / "schemas/report.schema.json").read_text(encoding="utf-8"))
 LIMIT = 20
+# The template's checklist with a statement unwritten, as eXeLearning saves it: escape() of each code unit XOR 146.
+UNWRITTEN = (
+    b"%E9%B0%E6%EB%E2%F7%D5%F3%FF%F7%B0%A8%B0%D1%FD%E6%F7%F8%FD%B0%BE%B0%FE%F7%E4%F7%FE%E1%B0%A8%C9%E9%B0%FB%E6%F7%FF"
+    b"%B0%A8%B0%C1%7B%B2%BC%BC%BC%B2%BA%F3%E2%E0%F7%FC%F6%FB%E8%F3%F8%F7%B2%A3%B2%F6%F7%FE%B2%F0%FE%FD%E3%E7%F7%BB%BC"
+    b"%B0%EF%CF%EF"
+)
 # Fragments that have broken XML readers or the assumptions of the rules.
 FRAGMENTS = [
     b'<!DOCTYPE x [<!ENTITY e "boom">]>',
@@ -57,6 +63,10 @@ FRAGMENTS = [
     "¿Qué he aprendido? Evaluación · Portada 6.º E.P. sobre 10 ".encode(),
     b"<key>visibility</key><value>false</value>",
     b"<key>teacherOnly</key><value>true</value>",
+    b"<odeComponent><odeIdeviceTypeName>checklist</odeIdeviceTypeName><htmlView>" + UNWRITTEN + b"</htmlView>"
+    b"</odeComponent>",
+    UNWRITTEN,
+    UNWRITTEN[:40] + b"%uD8AF%zz%u12" + b"%C9" * 3000,
 ]
 # jsonProperties of unexpected shapes, and lomloeSelections of unexpected items.
 SELECTIONS = [

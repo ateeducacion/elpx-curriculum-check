@@ -492,6 +492,8 @@ def full_oa(*criteria, justification=JUSTIFICATION, activities=("complete",), le
         *(Idevice("p3", "Volcanes", "b3", f"a{n}", kind, None, True) for n, kind in enumerate(activities)),
         *(Idevice("p3", "Volcanes", "b3", f"t{n}", "text", None, True, html) for n, html in enumerate(texts)),
     ]
+    if learned:
+        idevices.append(Idevice("p4", "¿Qué he aprendido?", "b4", "l", "text", None, True, "<p>Tres ideas.</p>"))
     return Package("0" * 64, idevices, {"pp_title": "Volcanes"}, pages)
 
 
@@ -1113,3 +1115,58 @@ def test_what_only_teachers_see_is_not_shown_to_learners():
     )
     assert statuses(report, "OA-003") == ["PASS"]
     assert statuses(report, "OA-004") == ["SUGGESTION"]
+
+
+# The template brings «¿Qué he aprendido?» with a checklist to write: it counts once it is written (#66).
+
+UNWRITTEN = (
+    "Sé ... (aprendizaje 1 del bloque).",
+    "Sé ... (aprendizaje 2 del bloque).",
+    "Sé explicar cómo lo he conseguido.",
+)
+
+
+def learned_page(*idevices):
+    """An OA whose «¿Qué he aprendido?» page holds only these iDevices."""
+    package = full_oa("X01CE1.1", learned=False)
+    pages = [*package.pages, Page("p9", "¿Qué he aprendido?", "", 9, True)]
+    return Package(package.sha256, [*package.idevices, *idevices], package.properties, pages)
+
+
+def template_checklist(encode_game, *statements):
+    """The «Lista de comprobación» of that page, as eXeLearning saves it: its statements encoded in the HTML."""
+    data = {"typeGame": "Cotejo", "title": "¿Qué sé hacer ahora?", "levels": [{"item": s} for s in statements]}
+    html = f'<div class="listacotejo-DataGame js-hidden">{encode_game(data)}</div><div>Navegador incompatible</div>'
+    return Idevice("p9", "¿Qué he aprendido?", "b9", "c", "checklist", None, True, html, "¿Qué sé hacer ahora?")
+
+
+REFLECTION_RULES = (("oa", "OA-004"), ("sa", "SA-008"))
+
+
+def test_the_template_checklist_left_unwritten_is_not_a_self_assessment(encode_game):
+    """The empty official template gave PASS for the page and the checklist it brings."""
+    unwritten = learned_page(template_checklist(encode_game, *UNWRITTEN))
+    written = learned_page(template_checklist(encode_game, "Sé situar los volcanes de Canarias en un mapa."))
+    for kind, rule in REFLECTION_RULES:
+        assert statuses(check(unwritten, two_subjects(), resource_type=kind), rule) == ["SUGGESTION"], rule
+        assert statuses(check(written, two_subjects(), resource_type=kind), rule) == ["PASS"], rule
+
+
+def test_the_unwritten_checklist_is_a_template_leftover(encode_game):
+    result = tpl(check(learned_page(template_checklist(encode_game, *UNWRITTEN)), two_subjects()))
+    assert (result["status"], [e["idevice_id"] for e in result["evidence"]]) == ("REVIEW", ["c"])
+    assert "«¿Qué he aprendido?»" in result["message"]
+    written = learned_page(template_checklist(encode_game, "Sé situar los volcanes de Canarias en un mapa."))
+    assert tpl(check(written, two_subjects()))["status"] == "PASS"
+
+
+def test_a_reflection_page_counts_by_what_learners_find_in_it():
+    """Its name alone says the template was used, not that anyone reflects."""
+    box = "<p>Instrucciones o recomendaciones con carácter general (borrar antes de publicar)</p>"
+    guidance = Idevice("p9", "¿Qué he aprendido?", "b9", "g", "text", None, True, box)
+    hidden = Idevice("p9", "¿Qué he aprendido?", "b9", "h", "text", None, False, "<p>Piensa en ello.</p>")
+    own = Idevice("p9", "¿Qué he aprendido?", "b9", "o", "text", None, True, "<p>Escribe tres ideas.</p>")
+    for kind, rule in REFLECTION_RULES:
+        for package in (learned_page(), learned_page(guidance), learned_page(hidden)):
+            assert statuses(check(package, two_subjects(), resource_type=kind), rule) == ["SUGGESTION"], rule
+        assert statuses(check(learned_page(own), two_subjects(), resource_type=kind), rule) == ["PASS"], rule

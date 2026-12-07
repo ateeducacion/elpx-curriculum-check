@@ -64,6 +64,57 @@ MUTANTS = [
         "elif TEMPLATE_ADVICE.search(title):",
         RULES,
     ),
+    _mutant(
+        "the template's checklist with its statements unwritten is content of the resource",
+        "rules.py",
+        "    ) or _unwritten_checklist(idevice)",
+        "    )",
+        RULES,
+    ),
+    _mutant(
+        "the template's checklist with its statements unwritten is a self-assessment",
+        "rules.py",
+        "if _unwritten_checklist(idevice):",
+        "if False:",
+        RULES,
+    ),
+    _mutant(
+        "an unwritten checklist is not a leftover of the template",
+        "rules.py",
+        "or placeholder or _unwritten_checklist(idevice):",
+        "or placeholder:",
+        RULES,
+    ),
+    _mutant(
+        "a reflection page counts by its name, with nothing of its own in it",
+        "rules.py",
+        "own = (i.page_name for i in package.idevices if i.learner_visible and not template_guidance(i))",
+        "own = (p.name for p in package.pages)",
+        RULES,
+    ),
+    # rules.py: games and checklists, which eXeLearning saves encoded
+    _mutant(
+        "a game is decoded with another key",
+        "rules.py",
+        "chr(ord(unit) ^ 146)",
+        "chr(ord(unit) ^ 147)",
+        RULES,
+        "tests/test_prompt.py",
+    ),
+    _mutant(
+        "the two halves of an emoji in a game are not joined",
+        "rules.py",
+        'return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")',
+        "return text",
+        "tests/test_prompt.py",
+    ),
+    _mutant(
+        "a %uXXXX escape in a game is not read",
+        "rules.py",
+        'r"%u([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})"',
+        'r"%U([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})"',
+        "tests/test_prompt.py",
+    ),
     # rules.py: typology
     _mutant(
         "an SA section may be any name holding the word: «Instrumentos herreños»",

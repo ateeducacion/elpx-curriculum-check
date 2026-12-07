@@ -226,10 +226,11 @@ def _own_evaluation(package):
 
 
 def template_guidance(idevice):
-    """Guidance boxes of the official template, which authors should delete: never content of the resource."""
+    """What the official template brings for its author to delete or to write, never content of the resource: its
+    guidance boxes and its checklist with the statements unwritten."""
     return bool(
         TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
-    )
+    ) or _unwritten_checklist(idevice)
 
 
 def _sections(package):
@@ -289,7 +290,7 @@ def _check_oa(package, curriculum, declarations, kind, activities):
         _check_oa_scope(*_criteria(declarations, curriculum)),
         _check_oa_activities(activities),
         _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
-        _check_oa_metacognition(package, visible, activities),
+        _check_oa_metacognition(visible, activities),
         # Visible or in teacher mode: the justification says what the OA is for, whoever reads it.
         _check_oa_justification(
             [
@@ -333,11 +334,11 @@ def _check_oa_grades(visible, includes_evaluation):
     return _result("OA-003", "PASS", None, "No se encuentran notas ni puntuaciones dirigidas al alumnado.")
 
 
-def _check_oa_metacognition(package, visible, activities):
-    # «¿Qué he aprendido?» is the template's example, not a required name: any visible reflection counts.
-    names = [p.name for p in package.pages] + [i.block_name for i in visible]
-    texts = [_plain(i.html_view or "") for i in visible]
-    if activities["autoevaluacion"] or any(REFLECTION.search(_fold(t)) for t in (*names, *texts)):
+def _check_oa_metacognition(visible, activities):
+    # «¿Qué he aprendido?» is the template's example, not a required name: any visible reflection counts. A page
+    # counts by what learners find in it, not by its name alone: the template brings that page.
+    words = [word for i in visible for word in (i.page_name, i.block_name, _plain(i.html_view or ""))]
+    if activities["autoevaluacion"] or any(REFLECTION.search(_fold(word)) for word in words):
         return _result("OA-004", "PASS", None, "Hay un momento de metacognición o una autoevaluación visible.")
     # Advisable, not required: a suggestion that never counts as something to review.
     message = "Puedes añadir un momento de metacognición, como una página «¿Qué he aprendido?», o una autoevaluación."
@@ -506,7 +507,9 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
     ]
     folded = _fold(" ".join(text for _, text in texts))
-    names = _fold(" ".join(p.name for p in package.pages))
+    # A page counts by what learners find in it, not by its name alone: the template brings «¿Qué he aprendido?».
+    own = (i.page_name for i in package.idevices if i.learner_visible and not template_guidance(i))
+    names = _fold(" ".join(own))
     # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment.
     tool_idevices = [i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only]
     teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
@@ -609,6 +612,42 @@ def _plain(markup):
     return html.unescape(re.sub(r"<[^>]+>", " ", markup or ""))
 
 
+# Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15".
+ENCODED_BLOB = re.compile(r"(%[0-9A-Fa-f]{2}){2}")
+MAX_GAME_CHARS = 60_000
+# The template's «Lista de comprobación» with its statements unwritten: «Sé ... (aprendizaje 1 del bloque).»
+UNWRITTEN_STATEMENT = re.compile(r"\(aprendizaje \d+ del bloque\)")
+
+
+def _game_text(encoded):
+    """What eXeLearning's decrypt() gives: JavaScript's unescape(), then each UTF-16 code unit XOR 146."""
+    if len(encoded) > MAX_GAME_CHARS:
+        return ""
+    units = re.sub(r"%u([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})", lambda m: chr(int(m[1] or m[2], 16)), encoded)
+    text = "".join(chr(ord(unit) ^ 146) for unit in units)
+    # Code units, not characters: the two halves of «🙂» are joined here, and a loose half is replaced.
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def game_data(encoded):
+    """Data of a game or checklist, which eXeLearning saves encoded in the HTML. None when it is not one."""
+    try:
+        obj = json.loads(_game_text(encoded))
+    except (ValueError, RecursionError):
+        return None
+    return obj if isinstance(obj, dict) and "typeGame" in obj else None
+
+
+def _unwritten_checklist(idevice):
+    """The template's checklist as it comes: a self-assessment only once its statements are written. Read from the
+    decoded text, without parsing it: whatever the payload nests, check() does not recurse."""
+    return idevice.type == "checklist" and any(
+        UNWRITTEN_STATEMENT.search(_fold(_game_text(token)))
+        for token in _plain(idevice.html_view).split()
+        if ENCODED_BLOB.match(token)
+    )
+
+
 def _check_type(kind):
     """TIP-001: the resource type is declared, or detected with medium or high confidence."""
     if kind["declared"]:
@@ -646,7 +685,8 @@ def _check_template(package):
     indications, shown = [], []
     for idevice in package.idevices:
         text, title = _fold(_plain(idevice.html_view or "")), _fold(idevice.block_name)
-        if TEMPLATE_HINT.search(text) or TEMPLATE_PLACEHOLDER.search(text) or TEMPLATE_PLACEHOLDER.search(title):
+        placeholder = TEMPLATE_PLACEHOLDER.search(text) or TEMPLATE_PLACEHOLDER.search(title)
+        if TEMPLATE_HINT.search(text) or placeholder or _unwritten_checklist(idevice):
             indications.append(idevice)
         elif TEMPLATE_ADVICE.search(title) and idevice.learner_visible:
             shown.append(idevice)
@@ -752,6 +792,8 @@ def _activities(package):
     }
     for idevice in package.idevices:
         kind = activity_kind(idevice)
+        if _unwritten_checklist(idevice):
+            continue
         if idevice.learner_visible or (idevice.teacher_only and kind == "herramienta"):
             groups[kind].append(_location(idevice) | {"type": idevice.type})
     return groups

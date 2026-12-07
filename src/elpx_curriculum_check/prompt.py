@@ -10,9 +10,8 @@ The resource text is untrusted, so it is fenced and cannot contain the fence mar
 import json
 import re
 from html.parser import HTMLParser
-from urllib.parse import unquote_to_bytes
 
-from .rules import effective_type, template_guidance
+from .rules import ENCODED_BLOB, effective_type, game_data, template_guidance
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
 END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
@@ -386,33 +385,16 @@ def _lines(idevice):
     return lines
 
 
-# Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15".
-ENCODED_BLOB = re.compile(r"(%[0-9A-Fa-f]{2}){2}")
-
-
 def _expand_encoded(line, *, require_space):
     """Decrypt eXeLearning XOR-146 game/checklist payloads; always drop raw %-encoded blobs."""
     if ENCODED_BLOB.match(line) and " " not in line:
-        obj = _decrypt_game(line)
+        obj = game_data(line)
         if not obj:
             return []
         return [item for value in _strings(obj) for item in _text(value) if " " in item]
     if require_space and " " not in line:
         return []
     return [line]
-
-
-def _decrypt_game(encoded):
-    if len(encoded.encode("utf-8")) > MAX_CHARS:
-        return None
-    raw = unquote_to_bytes(encoded)
-    if len(raw) > MAX_CHARS:
-        return None
-    try:
-        obj = json.loads(bytes(b ^ 146 for b in raw).decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
-        return None
-    return obj if isinstance(obj, dict) and "typeGame" in obj else None
 
 
 def _strings(data):
