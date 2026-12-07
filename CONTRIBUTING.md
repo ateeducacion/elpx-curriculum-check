@@ -21,8 +21,30 @@ Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://d
 
 ```bash
 uv run pytest --cov    # falla por debajo del 90 % de cobertura
-uv run ruff check src tests && uv run ruff format --check src tests
+uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
+uv run python scripts/mutation.py    # todos los mutantes deben morir
 ```
+
+### Mutantes de código
+
+La cobertura dice que una línea se ejecutó, no que un test fallaría si estuviera mal. Casi todas las reglas son expresiones regulares y filtros, y quitar una alternativa o invertir un filtro no baja la cobertura. Por eso `scripts/mutation.py` guarda una lista de mutantes: cada uno es una sustitución exacta en `src`, con el nombre de la propiedad que rompe y los tests que deben fallar al aplicarla.
+
+```python
+_mutant(
+    "a rubric learners see is the teacher's tool",
+    "rules.py",
+    "i.type in TOOL_OR_SELF and i.teacher_only",
+    "i.type in TOOL_OR_SELF",
+    "tests/test_rules.py",
+),
+```
+
+- **Si un mutante sobrevive,** falta un test para esa propiedad: escríbelo. Si ninguna entrada puede distinguir el mutante del original (es equivalente), quítalo y explica por qué en el PR.
+- **Al añadir una regla o un filtro,** añade el mutante de la propiedad que protege. Cada módulo de `src` necesita al menos uno, salvo los exentos de `EXEMPT`.
+- **El texto sustituido aparece una sola vez en su archivo.** Si alguien reformatea esa línea, el mutante se rompe (`tests/test_mutation.py` lo detecta) y hay que volver a revisarlo.
+- **Para probar solo unos pocos,** pasa parte de sus nombres: `uv run python scripts/mutation.py cover`.
+
+No tiene que ver con las mutaciones de `evaluation/mutations.json`. Aquellas cambian el **recurso** para medir las reglas; estas cambian el **código** para medir los tests.
 
 Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica Pyodide):
 

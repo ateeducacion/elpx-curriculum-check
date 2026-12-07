@@ -37,8 +37,8 @@ jobs:
           python-version: ${{ matrix.python }}
       # The lockfile must match pyproject.toml; no secrets are used anywhere.
       - run: uv sync --locked
-      - run: uv run ruff check src tests
-      - run: uv run ruff format --check src tests
+      - run: uv run ruff check src tests scripts
+      - run: uv run ruff format --check src tests scripts
       # Downloads the curriculum and the corpus pinned in sources.json and verifies their SHA-256.
       # Fails under 90 % coverage (pyproject.toml).
       - run: uv run pytest --cov --cov-report=xml
@@ -49,3 +49,20 @@ jobs:
           disable_search: true
           use_oidc: true
           fail_ci_if_error: false
+
+  mutation:
+    name: Mutantes de código
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+      # Each mutant is an exact substitution in src; every one must make its tests fail (CONTRIBUTING.md).
+      - run: uv run python scripts/mutation.py

@@ -1099,3 +1099,17 @@ def test_pages_that_only_mention_instruments_or_evaluation_are_not_sa_sections()
         package = oa_package("X01CE1.1", extra_pages=(title,))
         reasons = [s["reason"] for s in check(package, two_subjects())["resourceType"]["signals"]]
         assert any("apartados de evaluación" in r for r in reasons), title
+
+
+def test_what_only_teachers_see_is_not_shown_to_learners():
+    """A pass mark or a reflection in teacher mode is not what the OA shows its learners."""
+    hidden = ("<p>Nota mínima: 5 sobre 10.</p>", "<p>¿Qué he aprendido hoy?</p>")
+    package = full_oa("X01CE1.1", learned=False, texts=hidden)
+    teacher = [
+        dataclasses.replace(i, learner_visible=False) if i.idevice_id.startswith("t") else i for i in package.idevices
+    ]
+    report = check(
+        Package(package.sha256, teacher, package.properties, package.pages), two_subjects(), resource_type="oa"
+    )
+    assert statuses(report, "OA-003") == ["PASS"]
+    assert statuses(report, "OA-004") == ["SUGGESTION"]
