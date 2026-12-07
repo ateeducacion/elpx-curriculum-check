@@ -636,7 +636,7 @@ def sa(report):
 def test_a_complete_sa_passes_every_sa_rule():
     report = check(sa_package(), two_subjects(), resource_type="sa")
     assert {rule: r["status"] for rule, r in sa(report).items()} == {
-        **{f"SA-00{n}": "PASS" for n in range(1, 10)},
+        **{f"SA-{n:03d}": "PASS" for n in range(1, 10)},
         "TERM-001": "PASS",
     }
     assert report["assessment"] == [
@@ -1234,3 +1234,103 @@ def test_instruments_outside_the_resource_need_no_review():
     assert rules["SA-009"]["status"] == "PASS"
     plain = sa(check(full_oa("X01CE1.1"), two_subjects(), resource_type="oa"))
     assert plain["SA-009"]["status"] == "NOT_APPLICABLE"
+
+
+def with_page(package, page, *idevices):
+    """The package with one more page and its iDevices."""
+    return Package(package.sha256, [*package.idevices, *idevices], package.properties, [*package.pages, page])
+
+
+def sa_009(package, **options):
+    return sa(check(package, two_subjects(), resource_type="sa", **options))["SA-009"]
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        # Only the instrument's own words name the page, not the technique or the criterion (#58 review).
+        "<p>Técnica: análisis de producciones de Actividades · Instrumento: informe escrito</p>",
+        "<p>Criterio de evaluación X01CE1.1 · Instrumento: informe escrito</p>",
+        # A subpage of the guide is not where learners do the instrument, even with an activity.
+        "<p>Instrumento: informe escrito de la Evaluación</p>",
+        # A page without activities: the instrument is done elsewhere.
+        "<p>Instrumento: informe escrito del Producto final</p>",
+    ],
+)
+def test_a_page_is_an_instrument_only_when_the_instrument_names_a_page_with_activities(guide):
+    package = sa_package(guide, activities=("form",))
+    package = with_page(
+        package,
+        Page("p6", "Evaluación", "p1", 6, True),
+        Idevice("p6", "Evaluación", "b6", "e", "form", None, True),
+    )
+    package = with_page(
+        package,
+        Page("p7", "Producto final", "", 7, True),
+        Idevice("p7", "Producto final", "b7", "f", "text", None, True, "<p>Haz un informe.</p>"),
+    )
+    assert sa_009(package)["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        # Each instrument of the label is classified apart: the oral presentation does not hide the quiz.
+        "<p>Instrumentos: exposición oral y cuestionario de Actividades</p>",
+        # Every label of a paragraph counts, not just the first one.
+        "<p>Instrumento: exposición oral · Instrumento: cuestionario de Actividades</p>",
+        # An empty item of the list is no instrument.
+        "<p>Instrumentos: exposición oral, , cuestionario de Actividades</p>",
+    ],
+)
+def test_every_instrument_of_a_paragraph_is_checked(guide):
+    result = sa_009(sa_package(guide, activities=("form",)))
+    assert result["status"] == "REVIEW"
+    assert result["message"].endswith(": «Actividades».")
+
+
+def test_two_labels_in_a_paragraph_give_two_rows():
+    guide = "<p>Instrumento: exposición oral · Instrumento: cuestionario de Actividades</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert [(r["instrument"], r["where"]) for r in rows if r["criterion"] == "X01CE1.1"] == [
+        ("exposición oral", "fuera del recurso"),
+        ("cuestionario de Actividades", "iDevice de la página «Actividades»"),
+    ]
+
+
+def test_an_instrument_with_parts_inside_and_outside_says_both():
+    guide = "<p>Instrumentos: exposición oral y cuestionario de Actividades</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso, iDevice de la página «Actividades»"
+
+
+def test_without_instruments_sa_009_does_not_apply():
+    assert sa_009(sa_package("<p>Contexto: volcanes.</p>"))["status"] == "NOT_APPLICABLE"
+
+
+def test_sa_009_applies_to_an_oa_that_includes_assessment():
+    package = sa_package("<p>Instrumento: cuestionario de Actividades</p>", activities=("form",))
+    evaluated = sa(check(package, two_subjects(), resource_type="oa", includes_evaluation=True))
+    assert evaluated["SA-009"]["status"] == "REVIEW"
+    assert "SA-009" in oa_003_message(check(package, two_subjects(), resource_type="oa", includes_evaluation=True))
+
+
+def oa_003_message(report):
+    return next(r["message"] for r in report["results"] if r["rule"] == "OA-003")
+
+
+def test_pages_whose_parents_loop_are_not_in_the_guide():
+    """An untrusted package can make two pages each other's parent: the walk up stops."""
+    package = sa_package("<p>Instrumento: cuestionario de Bucle</p>")
+    package = with_page(
+        package, Page("p8", "Bucle", "p9", 8, True), Idevice("p8", "Bucle", "b8", "q", "form", None, True)
+    )
+    package = with_page(package, Page("p9", "Otra", "p8", 9, True))
+    assert sa_009(package)["status"] == "REVIEW"
+
+
+def test_sa_009_with_the_general_vocabulary_speaks_of_activities():
+    guide = "<p>Instrumento: cuestionario de Actividades</p>"
+    result = sa_009(sa_package(guide, activities=("form",)), glossary="general")
+    assert result["message"] == "Una actividad del recurso sirve para valorar el criterio: «Actividades»."
+    assert "instrumento" not in sa_009(sa_package(), glossary="general")["message"].lower()

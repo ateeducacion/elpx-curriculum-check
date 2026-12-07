@@ -7,9 +7,9 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.10.0"
+RULESET_VERSION = "0.11.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
-SA_RULES = tuple(f"SA-00{n}" for n in range(1, 10))
+SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
 SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007", "SA-009")
 RULES = (
@@ -311,7 +311,7 @@ def _check_oa_activities(activities):
 
 def _check_oa_grades(visible, includes_evaluation):
     if includes_evaluation:
-        message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-007."
+        message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-007 y SA-009."
         return _result("OA-003", "NOT_APPLICABLE", None, message)
     graded = [
         _location(i) | {"type": i.type} for i in visible if GRADES.search(NO_GRADE.sub("", _fold(_plain(i.html_view))))
@@ -395,35 +395,48 @@ def _texts(package):
 
 
 def _declared_instruments(texts, criteria, pages):
-    """Instruments declared with a label, each with the criteria it names, where it is done, technique and tool."""
+    """Instruments declared with a label, each with the criteria it names, where it is done, technique and tool.
+
+    One item per label: (codes, row, iDevice of the label, pages of the resource it names)."""
     declared = []
     for idevice, text in texts:
-        match = INSTRUMENT_LABEL.search(text)
-        if not match:
-            continue
-        instrument = match.group(1).strip(" .")
-        if TOOLS.match(ARTICLE.sub("", _fold(instrument))):
-            continue  # a tool called an instrument: TERM-001 says so
-        # A page counts only when named as a whole word, outside the label itself; the longest name wins.
-        folded = re.sub(r"\binstrumentos?(?: de evaluacion)?\b", " ", _fold(text))
-        named = (
-            n for n in sorted(pages, key=len, reverse=True) if re.search(rf"(?<!\w){re.escape(_fold(n))}(?!\w)", folded)
-        )
-        page = next(named, None)
-        where = (
-            "fuera del recurso"
-            if OUTSIDE.search(_fold(instrument))
-            else f"iDevice de la página «{page}»"
-            if page
-            else "tarea descrita en un texto"
-        )
         technique, tool = (
             m.group(1).strip(" .") if (m := label.search(text)) else None for label in (TECHNIQUE_LABEL, TOOL_LABEL)
         )
         codes = [c for c in criteria if re.search(rf"{re.escape(c)}(?!\d)", text)]
-        row = {"instrument": instrument, "where": where, "technique": technique, "tool": tool}
-        declared.append((codes, row, idevice))
+        for match in INSTRUMENT_LABEL.finditer(text):
+            instrument = match.group(1).strip(" .")
+            if TOOLS.match(ARTICLE.sub("", _fold(instrument))):
+                continue  # a tool called an instrument: TERM-001 says so
+            places = _instrument_places(instrument, pages)
+            where = ", ".join(dict.fromkeys(f"iDevice de la página «{p}»" if p in pages else p for p in places))
+            where = where or "tarea descrita en un texto"
+            row = {"instrument": instrument, "where": where, "technique": technique, "tool": tool}
+            declared.append((codes, row, idevice, [p for p in dict.fromkeys(places) if p in pages]))
     return declared
+
+
+def _instrument_places(instrument, pages):
+    """Where each instrument of a label is done: a page named in its own words, outside, or a described task.
+
+    A page counts only when named as a whole word; the longest name wins. Page names are masked first, so their
+    own «y» or commas do not split them and their words do not read as outside the resource."""
+    folded, named = _fold(instrument), []
+    for name in sorted(pages, key=len, reverse=True):
+        pattern = rf"(?<!\w){re.escape(_fold(name))}(?!\w)"
+        if re.search(pattern, folded):
+            folded = re.sub(pattern, f"\0{len(named)}\0", folded)
+            named.append(name)
+    places = []
+    for part in re.split(r",|\by\b", folded):
+        mine = [named[int(n)] for n in re.findall(r"\0(\d+)\0", part)]
+        if OUTSIDE.search(re.sub(r"\0\d+\0", " ", part)):
+            places.append("fuera del recurso")
+        elif mine:
+            places += mine
+        elif part.strip():
+            places.append("tarea descrita en un texto")
+    return places
 
 
 def _instrument_parts(instrument):
@@ -434,10 +447,10 @@ def _instrument_parts(instrument):
 
 def _assessment_rows(declared, criteria):
     """One row per criterion. Instruments that name no criterion cover them all, if none names one."""
-    linked = any(codes for codes, _, _ in declared)
+    linked = any(codes for codes, _, _, _ in declared)
     rows = []
     for code in criteria:
-        mine = [row for codes, row, _ in declared if code in codes or not linked]
+        mine = [row for codes, row, _, _ in declared if code in codes or not linked]
         empty = {"instrument": None, "where": None, "technique": None, "tool": None}
         rows += [{"criterion": code} | row for row in mine] or [{"criterion": code} | empty]
     return rows
@@ -484,7 +497,17 @@ SA_MESSAGES = {
 
 def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"]):
     """SA-001 to SA-009: orientations for a learning situation. Never a FAIL."""
-    pages = [p.name for p in package.pages if p.learner_visible and not re.search(r"\bguia\b", _fold(p.name))]
+    # Pages where learners do activities, outside the guide and its subpages («Evaluación», «Recursos»).
+    by_id = {p.page_id: p for p in package.pages}
+
+    def in_guide(page, seen=()):
+        if re.search(r"\bguia\b", _fold(page.name)):
+            return True
+        parent = by_id.get(page.parent_id)
+        return parent is not None and parent.page_id not in seen and in_guide(parent, (*seen, page.page_id))
+
+    with_activities = {a["page_id"] for a in activities["actividad"]}
+    pages = [p.name for p in package.pages if p.page_id in with_activities and not in_guide(p)]
     declared = [
         d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
     ]
@@ -500,7 +523,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
     def where(idevices):
         return [_location(i) | {"type": i.type} for i in dict.fromkeys(idevices)]
 
-    instruments = {part for _, row, _ in declared for part in _instrument_parts(row["instrument"])}
+    instruments = {part for _, row, _, _ in declared for part in _instrument_parts(row["instrument"])}
     has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
     # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name.
     weighted = [
@@ -523,12 +546,12 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
             words["declared"],
             words["undeclared"] + (words["only_tool"] if has_tool else ""),
             "herramienta" if has_tool else None,
-            where(i for _, _, i in declared),
+            where(i for _, _, i, _ in declared),
         ),
         found("SA-004", has_tool, words["tool"], words["no_tool"]),
         found(
             "SA-005",
-            TECHNIQUES.search(folded) or any(row["technique"] for _, row, _ in declared),
+            TECHNIQUES.search(folded) or any(row["technique"] for _, row, _, _ in declared),
             words["technique"],
             words["no_technique"],
         ),
@@ -557,20 +580,15 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         ),
     ]
     # Activities are usually formative: one used as an instrument decides the grade, so the teacher confirms it.
-    in_idevices = [(row, idevice) for _, row, idevice in declared if row["where"].startswith("iDevice")]
-    results.append(
-        _result(
-            "SA-009",
-            "REVIEW",
-            None,
-            words["in_idevice"]
-            + ", ".join(dict.fromkeys(row["where"].removeprefix("iDevice de la página ") for row, _ in in_idevices))
-            + ".",
-            where(i for _, i in in_idevices),
-        )
-        if in_idevices
-        else _result("SA-009", "PASS", None, words["no_idevice"])
-    )
+    in_idevices = [(named, idevice) for _, _, idevice, named in declared if named]
+    if not declared:
+        results.append(_result("SA-009", "NOT_APPLICABLE", None, words["none"]))
+    elif in_idevices:
+        named = dict.fromkeys(f"«{p}»" for pages_named, _ in in_idevices for p in pages_named)
+        message = words["in_idevice"] + ", ".join(named) + "."
+        results.append(_result("SA-009", "REVIEW", None, message, where(i for _, i in in_idevices)))
+    else:
+        results.append(_result("SA-009", "PASS", None, words["no_idevice"]))
     return results, _assessment_rows(declared, criteria)
 
 
