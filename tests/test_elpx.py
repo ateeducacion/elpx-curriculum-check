@@ -1,6 +1,7 @@
 import io
 import json
 import struct
+import time
 import zipfile
 
 import pytest
@@ -303,3 +304,34 @@ def test_content_xml_in_an_encoding_the_parser_cannot_read_is_malformed(tmp_path
 @pytest.mark.parametrize("xml", [CONTENT.encode().replace(b"<ode ", b"<ode\x00 "), CONTENT.encode() + b"\xc3"])
 def test_content_xml_with_nul_or_invalid_utf8_is_malformed(tmp_path, xml):
     assert _read_bytes(tmp_path, zip_bytes({"content.xml": xml})) == "XML_MALFORMED"
+
+
+def test_a_string_that_never_closes_is_read_in_linear_time():
+    """Every quote after it escaped: the string pattern restarted at each one, 12 s for 100 KB."""
+    # What follows an unclosed string is inside it, not brackets: json.loads reports the string.
+    for text in ('"]', '"' + '\\"' * 10 + "]}", '"[\\'):
+        with pytest.raises(json.JSONDecodeError, match="Unterminated string"):
+            elpx.load_json(text)
+    for tail in ('\\"' * 50_000, '\\"' * 50_000 + "\\", "[" * 50_000):
+        started = time.perf_counter()
+        with pytest.raises(ValueError, match="unbalanced"):
+            elpx.load_json('{"lomloeSelections": "' + tail)
+        assert time.perf_counter() - started < 1, tail[:4]
+    # Closed, the same escaped quotes are still a string, and the brackets after it still count.
+    assert elpx.load_json('["' + '\\"' * 1000 + '"]') == ['"' * 1000]
+    with pytest.raises(ValueError, match="nested"):
+        elpx.load_json('["\\"",' + nested(elpx.MAX_JSON_DEPTH) + "]")
+
+
+def test_a_chain_of_thousands_of_pages_is_read_without_recursing(tmp_path):
+    depth = 3000
+    pages = [page_xml("p0")] + [page_xml(f"p{n}", parent=f"p{n - 1}", order=n + 1) for n in range(1, depth)]
+    assert len(visible_ids(tmp_path, *pages)) == depth
+    hidden = [page_xml("p0"), page_xml("p1", parent="p0", page_props={"visibility": "false"}), *pages[2:]]
+    assert visible_ids(tmp_path, *hidden) == {"i-p0"}
+
+
+def test_pages_whose_parents_form_a_cycle_are_dropped(tmp_path):
+    cycle = [page_xml("first"), page_xml("a", parent="b", order=2), page_xml("b", parent="a", order=3)]
+    assert visible_ids(tmp_path, *cycle) == {"i-first"}
+    assert visible_ids(tmp_path, page_xml("first"), page_xml("self", parent="self", order=2)) == {"i-first"}

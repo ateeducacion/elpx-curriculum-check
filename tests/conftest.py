@@ -27,10 +27,12 @@ UNESCAPED = string.ascii_letters + string.digits + "@*_+-./"
 
 @pytest.fixture(scope="session")
 def encode_game():
-    """eXeLearning's encrypt(): JSON, each UTF-16 code unit XOR 146, then JavaScript's escape()."""
+    """eXeLearning's encrypt(): JSON, each UTF-16 code unit XOR 146, then JavaScript's escape(). A str payload is
+    taken as JSON text already: json.dumps cannot write one nested deeper than the recursion limit."""
 
     def encode(payload):
-        units = json.dumps(payload, ensure_ascii=False).encode("utf-16-le")
+        text = payload if isinstance(payload, str) else json.dumps(payload, ensure_ascii=False)
+        units = text.encode("utf-16-le")
         codes = [int.from_bytes(units[n : n + 2], "little") ^ 146 for n in range(0, len(units), 2)]
         return "".join(chr(c) if chr(c) in UNESCAPED else f"%{c:02X}" if c < 256 else f"%u{c:04X}" for c in codes)
 

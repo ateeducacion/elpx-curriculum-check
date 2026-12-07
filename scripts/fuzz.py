@@ -105,6 +105,8 @@ PROPERTIES = [
     f'{{"lomloeDataset": "{DATASET}", "lomloeSelections": ' + "[" * 200_000 + "]" * 200_000 + "}",
     '{"x": ' * 3000 + '"dos palabras"' + "}" * 3000,
     "[" * 100_000,
+    # A string that never closes, every quote after it escaped: the string pattern once took quadratic time.
+    '"' + '\\"' * 50_000,
 ]
 
 
@@ -221,6 +223,7 @@ def case(seed, n, packages):
     for _ in range(rng.randint(1, 3)):
         data = mutate(rng, data)
     # With a scope the prompt is built even when nothing is declared: without one, most cases never reach it.
+    # XXXX99 is a scope with no criteria: the prompt is not built, which is checked too.
     options = {
         "resource_type": rng.choice(["auto", "oa", "sa"]),
         "glossary": rng.choice([None, "general"]),

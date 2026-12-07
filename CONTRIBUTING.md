@@ -63,7 +63,7 @@ Para cada caso comprueba un contrato:
 - El lector devuelve un paquete o lanza `ElpxError`; nunca otra excepción.
 - `check` no lanza ninguna excepción.
 - El informe valida contra `schemas/report.schema.json` y sale igual en una segunda ejecución.
-- El Markdown y el prompt se construyen sin errores. La mitad de los casos llevan materia y curso, para que el prompt se construya aunque el recurso no declare nada.
+- El Markdown y el prompt se construyen sin errores. Uno de cada tres casos lleva una materia y curso con criterios, para que el prompt se construya aunque el recurso no declare nada; otro de cada tres, un alcance sin criterios (`XXXX99`), con el que no se construye.
 - El caso termina en menos de 20 s.
 
 Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guarda con `--replay SEMILLA:N --save caso.elpx` (`--save` solo vale con `--replay`). El límite de tiempo usa `SIGALRM`, así que el fuzz solo funciona en sistemas POSIX (Linux, macOS). Después se escribe un test de regresión mínimo con ese fallo (sin subir el archivo), se arregla y se añade su mutante.

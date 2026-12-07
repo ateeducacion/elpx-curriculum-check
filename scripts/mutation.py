@@ -520,8 +520,8 @@ MUTANTS = [
     _mutant(
         "a hidden page does not hide its subpages",
         "elpx.py",
-        "return not parent[page_id] or visible(parent[page_id], (*seen, page_id))",
-        "return True",
+        "page_id = parent[page_id]\n",
+        "return True\n",
         ELPX,
     ),
     _mutant(
@@ -551,6 +551,13 @@ MUTANTS = [
         "elpx.py",
         'JSON_STRING.sub("", text)',
         "text",
+        ELPX,
+    ),
+    _mutant(
+        "a string that never closes is not a string",
+        "elpx.py",
+        """JSON_STRING = re.compile(r'"(?:[^"\\\\]|\\\\.?)*+"?', re.DOTALL)""",
+        """JSON_STRING = re.compile(r'"(?:[^"\\\\]|\\\\.)*+"', re.DOTALL)""",
         ELPX,
     ),
     _mutant(

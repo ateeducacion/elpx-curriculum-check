@@ -356,9 +356,12 @@ def test_json_nested_too_deep_is_left_out_of_the_prompt_instead_of_breaking_it(c
     game = {"typeGame": "Cotejo", "title": "Lista de control"}
     for _ in range(100):
         game = {"typeGame": "Cotejo", "title": "Texto muy profundo", "levels": [game]}
-    idevice = Idevice("p1", "Lista", "b1", "i1", "checklist", None, True, f"<div>{encode_game(game)}</div>")
-    package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
-    assert "Texto muy profundo" not in build(package, check(package, curriculum), curriculum)
+    # 1200 games one inside another, past the recursion limit: written by hand, json.dumps cannot.
+    deepest = '{"typeGame": "Cotejo", "title": "Texto muy profundo", "levels": [' * 1200 + "{}" + "]}" * 1200
+    for payload in (game, deepest):
+        idevice = Idevice("p1", "Lista", "b1", "i1", "checklist", None, True, f"<div>{encode_game(payload)}</div>")
+        package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
+        assert "Texto muy profundo" not in build(package, check(package, curriculum), curriculum)
 
 
 # The prompt by resource type, #37.

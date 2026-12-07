@@ -22,7 +22,8 @@ MAX_ENTRIES = 10_000
 MAX_XML_BYTES = 64 * 1024 * 1024
 # Real resources nest their JSON 7 levels at most.
 MAX_JSON_DEPTH = 64
-JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*+"', re.DOTALL)
+# A string that never closes runs to the end: retried from each later quote, it took quadratic time.
+JSON_STRING = re.compile(r'"(?:[^"\\]|\\.?)*+"?', re.DOTALL)
 NOT_A_BRACKET = re.compile(r"[^\[\]{}]+")
 
 try:
@@ -210,12 +211,16 @@ def _visible_pages(navs):
     roots = [n for n in navs if not _child_text(n, "odeParentPageId")]
     first = _child_text(min(roots, key=lambda n: _order(n)), "odePageId") if roots else None
 
-    def visible(page_id, seen=()):
-        if page_id == first:
-            return True
-        if page_id in hidden or page_id in seen or page_id not in parent:
-            return False  # pages whose parent is missing (or a cycle) are dropped on import
-        return not parent[page_id] or visible(parent[page_id], (*seen, page_id))
+    def visible(page_id):
+        seen = set()  # a loop, not recursion: a chain of thousands of pages would exhaust the stack
+        while page_id != first:
+            if page_id in hidden or page_id in seen or page_id not in parent:
+                return False  # pages whose parent is missing (or a cycle) are dropped on import
+            seen.add(page_id)
+            page_id = parent[page_id]
+            if not page_id:
+                return True
+        return True
 
     return {page_id for page_id in parent if visible(page_id)}
 
