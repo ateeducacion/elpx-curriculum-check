@@ -18,6 +18,27 @@ MAX_PACKAGE_BYTES = 512 * 1024 * 1024
 MAX_ENTRIES = 10_000
 MAX_XML_BYTES = 64 * 1024 * 1024
 
+try:
+    from compression.zstd import ZstdError
+except ImportError:  # Python < 3.14: no Zstandard in zipfile
+    ZstdError = zlib.error
+
+# What zipfile raises for a corrupt archive besides BadZipFile: a broken stream (zlib.error, OSError from bz2 and
+# lzma, ZstdError), a truncated one (EOFError), an unsupported method (NotImplementedError), an encrypted entry
+# (RuntimeError), a name flagged UTF-8 that is not or a negative seek (ValueError), a zip64 offset past 2**63
+# (OverflowError).
+ZIP_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    EOFError,
+    NotImplementedError,
+    RuntimeError,
+    ValueError,
+    OSError,
+    OverflowError,
+    ZstdError,
+)
+
 
 class ElpxError(Exception):
     def __init__(self, code, message):
@@ -94,9 +115,7 @@ def _content_xml(data, nested):
             if not nested and len(inner) > 1:
                 raise ElpxError("NESTED_PACKAGE_AMBIGUOUS", f"{len(inner)} nested packages")
             raise ElpxError("CONTENT_XML_MISSING", "no content.xml in the package")
-    # A corrupt archive surfaces as ValueError too: a name flagged UTF-8 that is not (UnicodeDecodeError), or a
-    # directory offset past the end of the file (negative seek).
-    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError, ValueError) as error:
+    except ZIP_ERRORS as error:
         raise ElpxError("ZIP_INVALID", str(error)) from error
 
 
@@ -123,7 +142,8 @@ def _parse(xml):
         raise ElpxError("XML_ENTITY", "content.xml declares entities")
     try:
         return ElementTree.fromstring(xml)
-    except ElementTree.ParseError as error:
+    # An encoding the parser does not know (LookupError) or will not read (ValueError: shift_jis, utf-7…).
+    except (ElementTree.ParseError, LookupError, ValueError) as error:
         raise ElpxError("XML_MALFORMED", str(error)) from error
 
 

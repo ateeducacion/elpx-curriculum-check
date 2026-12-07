@@ -1635,3 +1635,44 @@ def test_a_hidden_reflection_page_is_no_metacognition():
     )
     assert oa_004(hidden)["status"] == "SUGGESTION"
     assert sa(check(hidden, two_subjects(), resource_type="sa"))["SA-008"]["status"] == "SUGGESTION"
+
+
+def dec(properties, rule, descriptors=()):
+    curriculum = Curriculum("test", "0" * 64, {"crit:X01CE1.1": CRITERION | {"descriptores": list(descriptors)}})
+    return [r for r in check(lomloe_package(properties), curriculum)["results"] if r["rule"] == rule]
+
+
+@pytest.mark.parametrize("description", [3, ["Old."], {"es": "Old."}])
+def test_a_criterion_text_that_is_not_a_string_differs_from_the_official_one(description):
+    """Found by scripts/fuzz.py: a number reached unicodedata.normalize and raised TypeError."""
+    properties = declaring("X01CE1.1")
+    properties["lomloeSelections"][0]["descripcionCriterio"] = description
+    [result] = dec(properties, "DEC-001")
+    assert result["status"] == "FAIL"
+    assert "el texto" in result["message"]
+
+
+@pytest.mark.parametrize("copied", [[["CCL1"]], [{"CCL1": True}], {"CCL1": True}, "CCL1", 7, ["CCL1", 1]])
+def test_descriptors_of_an_unexpected_shape_differ_from_the_official_ones(copied):
+    """Found by scripts/fuzz.py: a list inside the list was unhashable; a dict's keys passed for descriptors."""
+    properties = declaring("X01CE1.1")
+    properties["lomloeSelections"][0]["competenciasClave"] = copied
+    [result] = dec(properties, "DEC-001", ["CCL1"])
+    assert result["status"] == "FAIL"
+    assert "los descriptores" in result["message"]
+
+
+def test_descriptors_copied_as_a_list_of_strings_still_match():
+    properties = declaring("X01CE1.1")
+    properties["lomloeSelections"][0]["competenciasClave"] = ["CCL1"]
+    assert [r["status"] for r in dec(properties, "DEC-001", ["CCL1"])] == ["PASS"]
+
+
+@pytest.mark.parametrize("summary", [5, ["<span>"], {"html": ""}])
+def test_a_summary_that_is_not_a_string_shows_no_codes(summary):
+    """Found by scripts/fuzz.py: HTMLParser.feed raised TypeError on a number."""
+    properties = declaring("X01CE1.1")
+    properties["lomloeSummaryHtml"] = summary
+    [result] = dec(properties, "DEC-002")
+    assert result["status"] == "FAIL"
+    assert "solo en las selecciones: ['X01CE1.1']" in result["message"]
