@@ -208,7 +208,7 @@ def _type_signals(package, curriculum, declarations):
     if OA_GUIDE in found and not assessment:
         signals.append({"supports": "oa", "reason": "su guía didáctica no tiene evaluación con contenido propio"})
     if assessment:
-        quoted = ", ".join(f"«{n}»" for n in assessment[:3])
+        quoted = ", ".join(f"«{n}»" for n in list(dict.fromkeys(assessment))[:3])
         signals.append({"supports": "sa", "reason": f"tiene apartados de evaluación o de secuencia ({quoted})"})
     criteria, subjects = _criteria(declarations, curriculum)
     if len(criteria) >= 3:
@@ -235,7 +235,12 @@ def _own_evaluation(package):
 # Instruments, tools and techniques, alone or coordinated: «Técnicas, herramientas e instrumentos de evaluación».
 TRIAD = r"(?:tecnicas|herramientas|instrumentos)"
 TRIAD_SECTION = re.compile(rf"{TRIAD}(?:(?:\s*,\s*|\s+[ye]\s+){TRIAD})*(?P<of> de evaluacion)?")
-EVALUATION_SECTION = re.compile(r"(?:criterios de )?evaluacion(?: final| del aprendizaje)?")
+# An explicit list of what guides title their assessment section: «Evaluación de daños» in a story is not one.
+EVALUATION_SECTION = re.compile(
+    r"(?:criterios de |orientaciones y )?evaluacion"
+    r"(?: final| de (?:los )?aprendizajes| del aprendizaje| de la situacion de aprendizaje| del alumnado"
+    r"| y orientaciones)?"
+)
 # Sessions and timing may lead a title: «Sesión 1: el reto», «Temporalización y recursos».
 SESSION_SECTION = re.compile(
     r"(?P<sesion>sesion \d)|(?:desarrollo de (?:las )?)?(?P<sesiones>sesiones)\b|temporalizacion\b"
@@ -245,13 +250,13 @@ SESSION_SECTION = re.compile(
 def _sa_keys(name, in_guide=False):
     """SA section keys of a page or block name, which must be the whole name as the guide titles it: «Instrumentos
     herreños» or «Evaluación de daños» in a story are not. Instruments, tools or techniques alone count only in the
-    guide, where they are its sections; elsewhere they need «de evaluación»."""
+    guide, where they are its sections; elsewhere they need «de evaluación», and with it they are also «evaluacion»."""
     bare = " ".join(re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(name)).split())
     keys = set()
     triad = TRIAD_SECTION.fullmatch(bare)
     if triad and (in_guide or triad["of"]):
         keys.update(re.findall(TRIAD, bare))
-    if EVALUATION_SECTION.fullmatch(bare):
+    if EVALUATION_SECTION.fullmatch(bare) or (triad and triad["of"]):
         keys.add("evaluacion")
     session = SESSION_SECTION.match(bare)
     if session:
