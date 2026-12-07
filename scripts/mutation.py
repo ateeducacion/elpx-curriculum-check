@@ -282,6 +282,13 @@ MUTANTS = [
         RULES,
     ),
     _mutant(
+        "a block named «Mi reflexión final» is no moment of reflection",
+        "rules.py",
+        "(?:(?:mis?|tus?|nuestras?|vuestras?) )?",
+        "",
+        RULES,
+    ),
+    _mutant(
         "a hidden reflection page is metacognition",
         "rules.py",
         "_reflecting(package, [i for i in package.idevices if i.learner_visible and",
