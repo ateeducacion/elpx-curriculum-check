@@ -154,12 +154,20 @@ TEMPLATE_HINT = re.compile(
     r"|eliminar o duplicar tantas veces como sea necesario|\bescribir aqui\b"
 )
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
-# Placeholders of the template left unchanged: block titles and the cover's fields.
-COVER_FIELDS = re.compile(r"area, materia o ambito|nivel/ciclo/curso y etapa")
-TEMPLATE_PLACEHOLDER = re.compile(
-    rf"^titulo de la (?:caja de informacion|actividad)$|{COVER_FIELDS.pattern}"
+# TPL-001. Phrases only the template's indications use: they count anywhere in the text.
+TEMPLATE_NOTE = re.compile(
+    r"borrar antes de publicar|si la propuesta del rea lo requiere|\(borrar\)"
+    r"|eliminar o duplicar tantas veces como sea necesario|ejemplo de redaccion \(pulsa la papelera"
     r"|subtitulo que concreta o matiza la propuesta"
 )
+# TPL-001. Placeholders left unchanged: they count only as a whole paragraph, cover line or block title.
+TEMPLATE_PLACEHOLDER = re.compile(
+    r"titulo de la (?:caja de informacion|actividad)(?: \d+)?|area, materia o ambito|nivel/ciclo/curso y etapa"
+    r"|escribir aqui (?:la justificacion del rea|la informacion para el (?:alumnado|profesorado)"
+    r"|el enfoque metodologico del rea)\.?"
+)
+# Elements whose text is one unit on the page: paragraphs, headings, cells and the cover's SVG lines.
+UNIT_TAG = re.compile(r"</?(?:p|h[1-6]|li|div|td|th|br|text|tspan|section|blockquote|figcaption)\b[^>]*>", re.I)
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
 
@@ -337,8 +345,8 @@ def _check_oa_justification(idevices):
 
 # Assessment vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools
 # are what teachers use to value them; techniques are how teachers gather the information.
-# Self and peer assessment inform learners; only the teacher's assessment decides, so they are neither instruments
-# nor tools for grading a criterion.
+# Self and peer assessment inform learners and teachers, but only the teacher's assessment decides, so they are
+# neither instruments nor tools for grading a criterion.
 SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
 TOOLS = re.compile(r"\brubricas?\b|\blistas? de cotejo\b|\bescalas? de valoracion\b|\bdianas?\b")
 TECHNIQUES = re.compile(
@@ -598,13 +606,15 @@ def _location(idevice):
 
 def _check_template(package):
     """TPL-001: the template's indications are for whoever prepares the resource and must go before publishing. Its
-    «Recomendaciones para el profesorado» stay, in teacher mode."""
+    «Recomendaciones para el profesorado» stay, in teacher mode. A hidden iDevice is never published: it passes."""
     indications, shown = [], []
     for idevice in package.idevices:
-        text, title = _fold(_plain(idevice.html_view or "")), _fold(idevice.block_name)
-        if TEMPLATE_HINT.search(text) or TEMPLATE_PLACEHOLDER.search(text) or TEMPLATE_PLACEHOLDER.search(title):
+        if not (idevice.learner_visible or idevice.teacher_only):
+            continue
+        title, units = " ".join(_fold(idevice.block_name).split()), _units(idevice.html_view)
+        if TEMPLATE_NOTE.search(" ".join(units)) or any(TEMPLATE_PLACEHOLDER.fullmatch(u) for u in (title, *units)):
             indications.append(idevice)
-        elif TEMPLATE_ADVICE.search(title) and idevice.learner_visible:
+        if TEMPLATE_ADVICE.search(title) and idevice.learner_visible:
             shown.append(idevice)
     if not indications and not shown:
         return _result("TPL-001", "PASS", None, "No quedan indicaciones de la plantilla.")
@@ -615,12 +625,19 @@ def _check_template(package):
         parts.append(
             f"Las «Recomendaciones para el profesorado» de {_pages(shown)} las ve el alumnado: pásalas a modo docente."
         )
-    evidence = [_location(i) | {"type": i.type} for i in (*indications, *shown)]
+    evidence = [_location(i) | {"type": i.type} for i in dict.fromkeys((*indications, *shown))]
     return _result("TPL-001", "REVIEW", None, " ".join(parts), evidence)
+
+
+def _units(markup):
+    """Folded text of each paragraph, heading, cell or SVG line of an HTML fragment, spaces collapsed."""
+    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_fold(_plain(part)).split()))]
 
 
 # Words that do not tell one area from another: «Lengua Castellana y Literatura» → lengua, castellana.
 AREA_STOPWORDS = {"de", "del", "la", "las", "el", "los", "y", "e", "en", "a"}
+# The cover's fields of the template.
+COVER_FIELDS = re.compile(r"area, materia o ambito|nivel/ciclo/curso y etapa")
 # «EP», «E.P.», «EI»: the stage as covers write it.
 STAGES = {
     "INF": r"\be\.?\s?i\b\.?|infantil",
@@ -681,7 +698,7 @@ def _on_cover(text, curriculum, subject):
 
 
 def _pages(idevices):
-    names = [f"«{name}»" for name in dict.fromkeys(i.page_name for i in idevices)]
+    names = [f"«{name}»" for name in {i.page_id: i.page_name for i in idevices}.values()]
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"
 
 

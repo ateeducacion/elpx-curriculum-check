@@ -894,9 +894,30 @@ def test_a_clean_resource_passes_tpl001():
 
 
 def test_template_indications_left_in_ask_for_review_with_their_pages():
+    teacher = {"teacher_only": True}
     leftovers = (
-        Idevice("p7", "Portada", "b7", "c", "text", None, False, "<p>Instrucciones (borrar antes de publicar)</p>"),
-        Idevice("p8", "Enfoque metodológico", "b8", "e", "text", None, False, "<p>Escribir aquí el enfoque.</p>"),
+        Idevice(
+            "p7",
+            "Portada",
+            "b7",
+            "c",
+            "text",
+            None,
+            False,
+            "<p>Instrucciones (borrar antes de publicar)</p>",
+            **teacher,
+        ),
+        Idevice(
+            "p8",
+            "Enfoque metodológico",
+            "b8",
+            "e",
+            "text",
+            None,
+            False,
+            "<p>Escribir aquí el enfoque metodológico del REA.</p>",
+            **teacher,
+        ),
         Idevice(
             "p9", "Actividades", "b9", "t", "text", None, True, "<p>Texto.</p>", block_name="Título de la actividad"
         ),
@@ -908,23 +929,114 @@ def test_template_indications_left_in_ask_for_review_with_their_pages():
     assert "«Portada», «Enfoque metodológico» y «Actividades»" in result["message"]
 
 
+# The official template's cover: a Fabric.js SVG whose lines are <tspan>s.
+COVER = (
+    '<svg><text><tspan x="0">Título</tspan><tspan x="0">del OA</tspan></text>'
+    '<text><tspan x="0">Subtítulo que concreta</tspan><tspan x="0">o matiza la propuesta</tspan></text>'
+    '<text><tspan x="0">{area}</tspan><tspan x="0">{level}</tspan><tspan x="0">N.º sesiones</tspan></text></svg>'
+)
+
+
+def tpl_status(html, block_name="Texto", **flags):
+    flags = flags or {"learner_visible": True}
+    idevice = Idevice(
+        "p9",
+        "Actividades",
+        "b9",
+        "x",
+        "text",
+        None,
+        flags.pop("learner_visible", False),
+        html,
+        block_name=block_name,
+        **flags,
+    )
+    return tpl(check(template_leftovers(idevice), two_subjects()))["status"]
+
+
+def test_each_template_placeholder_left_in_asks_for_review():
+    """Every placeholder of the official template, as it comes in the .elpx (#56 review)."""
+    for html in (
+        COVER.format(area="Área, materia o ámbito", level="Matemáticas"),
+        COVER.format(area="Matemáticas", level="Nivel/Ciclo/Curso y Etapa "),
+        COVER.format(area="Biología", level="3.er ciclo EP"),
+        "<p><strong>Ejemplo de redacción (pulsa la papelera cuando lo hayas leído)</strong></p><p>«En este REA…»</p>",
+        "<p>Escribir aquí la información para el alumnado.</p>",
+        "<p>Ejemplo (borrar)</p>",
+        "<h2>Título de la caja de información</h2><p>Texto.</p>",
+        "<h2> Título de la actividad 2 </h2>",
+    ):
+        assert tpl_status(html) == "REVIEW", html
+    for block_name in ("Título de la caja de información", "Título de la actividad ", "Título de la actividad 1"):
+        assert tpl_status("<p>Texto.</p>", block_name) == "REVIEW", block_name
+
+
+def test_prose_that_mentions_the_placeholders_is_not_a_leftover():
+    """Only a whole paragraph, cover line or block title is a placeholder; the cover filled in passes (#56 review)."""
+    filled = (
+        '<svg><text><tspan x="0">Volcanes de Canarias</tspan></text>'
+        '<text><tspan x="0">Área, materia o ámbito: Biología</tspan><tspan x="0">3.er ciclo EP</tspan></text></svg>'
+    )
+    for html in (
+        "<p>Trabaja un criterio de cada área, materia o ámbito del currículo.</p>",
+        "<h2>Ejemplo de redacción de una noticia</h2><p>Lee el texto.</p>",
+        "<p>Escribir aquí tu respuesta.</p>",
+        "<p>Pon el título de la actividad en tu cuaderno.</p>",
+        filled,
+    ):
+        assert tpl_status(html) == "PASS", html
+    assert tpl_status("<p>Texto.</p>", "Título de la actividad: el volcán") == "PASS"
+
+
+def test_hidden_template_boxes_are_not_published_so_they_pass():
+    """Neither visible nor in teacher mode: the box never reaches the published resource (#56 review)."""
+    note = "<p>Instrucciones (borrar antes de publicar)</p>"
+    assert tpl_status(note, learner_visible=False) == "PASS"
+    assert tpl_status(note, teacher_only=True) == "REVIEW"
+
+
+def test_the_same_page_name_on_two_pages_names_both():
+    """Pages are told apart by id, not by name (#56 review)."""
+    leftovers = [
+        Idevice(
+            page, "Actividades", "b", page, "text", None, True, "<p>Escribir aquí la información para el alumnado.</p>"
+        )
+        for page in ("p8", "p9")
+    ]
+    assert "«Actividades» y «Actividades»" in tpl(check(template_leftovers(*leftovers), two_subjects()))["message"]
+
+
 def test_teacher_recommendations_stay_in_teacher_mode_but_not_for_learners():
     advice = {"block_name": "Recomendaciones para el profesorado"}
-    hidden = Idevice("p8", "Actividades", "b8", "h", "text", None, False, "<p>Sugerencias.</p>", **advice)
+    hidden = Idevice(
+        "p8", "Actividades", "b8", "h", "text", None, False, "<p>Sugerencias.</p>", teacher_only=True, **advice
+    )
     assert tpl(check(template_leftovers(hidden), two_subjects()))["status"] == "PASS"
     shown = Idevice("p8", "Actividades", "b8", "v", "text", None, True, "<p>Sugerencias.</p>", **advice)
     result = tpl(check(template_leftovers(shown), two_subjects()))
     assert (result["status"], "pásalas a modo docente" in result["message"]) == ("REVIEW", True)
+    assert "sin borrar" not in result["message"]
 
 
 def test_a_mentoring_note_inside_teacher_recommendations_is_an_indication():
     note = "<p>Indicación para la mentoría (borrar antes de publicar)</p>"
-    box = Idevice(
-        "p8", "Actividades", "b8", "m", "text", None, False, note, block_name="Recomendaciones para el profesorado"
-    )
+    advice = {"block_name": "Recomendaciones para el profesorado"}
+    box = Idevice("p8", "Actividades", "b8", "m", "text", None, False, note, teacher_only=True, **advice)
     result = tpl(check(template_leftovers(box), two_subjects()))
     assert result["status"] == "REVIEW"
     assert "modo docente" not in result["message"]
+
+
+def test_shown_teacher_recommendations_with_a_note_inside_report_both():
+    """The note must go and the recommendations must move to teacher mode: both are said (#56 review)."""
+    note = "<p>Indicación para la mentoría (borrar antes de publicar)</p><p>Sugerencias.</p>"
+    box = Idevice(
+        "p8", "Actividades", "b8", "m", "text", None, True, note, block_name="Recomendaciones para el profesorado"
+    )
+    result = tpl(check(template_leftovers(box), two_subjects()))
+    assert "sin borrar" in result["message"]
+    assert "pásalas a modo docente" in result["message"]
+    assert [e["idevice_id"] for e in result["evidence"]] == ["m"]
 
 
 # CUR-006: the cover says the same area and course as the declaration (#54).
