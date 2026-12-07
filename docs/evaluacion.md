@@ -56,7 +56,7 @@ Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`,
 | `dataset-desconocido` | El dataset es `ES-AN`, sin currículo fijado. | UNKNOWN en las reglas de la declaración |
 
 - **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
-- **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base.
+- **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Las mutaciones se revisan sin tipología, así que no se aplican las reglas `OA-` ni `SA-`; `TIP-001` y `TERM-001` no cuentan, porque no dependen de la mutación.
 - **Qué falta.** La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
 
 ## Cómo añadir un recurso
