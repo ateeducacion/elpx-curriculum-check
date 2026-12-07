@@ -5,7 +5,7 @@ import pytest
 from elpx_curriculum_check.curriculum import load_curriculum
 from elpx_curriculum_check.elpx import Idevice, Package, read_package
 from elpx_curriculum_check.prompt import END, MAX_CHARS, START, build
-from elpx_curriculum_check.rules import check, game_data
+from elpx_curriculum_check.rules import MAX_GAME_CHARS, check, game_data
 
 
 @pytest.fixture(scope="module")
@@ -254,6 +254,56 @@ def test_corrupted_or_oversized_encoded_strings_are_dropped(curriculum, encode_g
     assert "Texto secreto" not in content
 
 
+def game_content(curriculum, idevice):
+    package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
+    return build(package, check(package, curriculum), curriculum).split(START, 1)[1].split(END, 1)[0]
+
+
+def padded_game(encode_game, pad):
+    return encode_game({"typeGame": "Clasifica", "instructions": "Ordena los elementos", "pad": "a" * pad})
+
+
+def test_a_game_longer_than_the_limit_is_dropped(curriculum, encode_game):
+    # Each character of the payload is one %XX escape: the longest game that fits, then one character more.
+    pad = (MAX_GAME_CHARS - len(padded_game(encode_game, 0))) // 3
+    longest, longer = padded_game(encode_game, pad), padded_game(encode_game, pad + 1)
+    assert len(longest) <= MAX_GAME_CHARS < len(longer)
+    for encoded, kept in ((longest, True), (longer, False)):
+        idevice = Idevice("p1", "Juego", "b1", "i1", "classify", None, True, f"<div>{encoded}</div>")
+        assert ("Ordena los elementos" in game_content(curriculum, idevice)) is kept
+
+
+def test_the_game_interface_messages_do_not_reach_the_prompt(curriculum, encode_game):
+    """«msgs» holds some 46 interface messages per game: they pushed real pages past the prompt's limit."""
+    game = {"typeGame": "Clasifica", "instructions": "Ordena los elementos", "msgs": {"msgEnd": "Fin de la partida"}}
+    idevice = Idevice("p1", "Juego", "b1", "i1", "classify", None, True, f"<div>{encode_game(game)}</div>")
+    content = game_content(curriculum, idevice)
+    assert "Ordena los elementos" in content
+    assert "Fin de la partida" not in content
+
+
+def test_a_padlock_game_reaches_the_prompt(curriculum, encode_game):
+    """Padlock games have no typeGame: their keys start with «candado»."""
+    padlock = {"candadoInstructions": "Resuelve el enigma de la paz", "candadoRetro": "Muy bien hecho"}
+    assert game_data(encode_game(padlock)) == padlock
+    assert game_data(encode_game({"candidate": "no es un candado"})) is None
+    idevice = Idevice("p1", "Candado", "b1", "i1", "padlock", None, True, f"<div>{encode_game(padlock)}</div>")
+    assert "Resuelve el enigma de la paz" in game_content(curriculum, idevice)
+
+
+def test_written_statements_of_the_template_checklist_reach_the_prompt_without_the_unwritten_ones(
+    curriculum, encode_game
+):
+    levels = [{"item": "Sé ... (aprendizaje 1 del bloque)."}, {"item": "Sé situar los volcanes en un mapa."}]
+    data = {"typeGame": "Cotejo", "levels": levels}
+    idevice = Idevice(
+        "p1", "¿Qué he aprendido?", "b1", "i1", "checklist", None, True, f"<div>{encode_game(data)}</div>"
+    )
+    content = game_content(curriculum, idevice)
+    assert "Sé situar los volcanes en un mapa." in content
+    assert "aprendizaje 1 del bloque" not in content
+
+
 # Written by eXeLearning's own encrypt(): «é» is one code unit (%7B), «✅» a %uXXXX and «🙂» two of them.
 REAL_CHECKLIST = (
     "%E9%B0%E6%EB%E2%F7%D5%F3%FF%F7%B0%A8%B0%D1%FD%E6%F7%F8%FD%B0%BE%B0%FE%F7%E4%F7%FE%E1%B0%A8%C9%E9%B0%FB%E6%F7"
@@ -278,7 +328,7 @@ def test_a_payload_that_is_not_a_game_is_no_data(encode_game):
     assert game_data(half) == {"typeGame": "Cotejo", "title": "\ufffd"}
     # Nested beyond what json reads, and escapes that are not escapes.
     deep = encode_game({"typeGame": "Cotejo"})[:-3] + "%BE%B0%EA%B0%A8" + "%C9" * 5000
-    for encoded in (deep, "%E9%B0%zz%u12", "%E9%B0" + "A" * 70_000, ""):
+    for encoded in (deep, "%E9%B0%zz%u12", "%E9%B0" + "A" * 70_000, "", encode_game(["candado"])):
         assert game_data(encoded) is None, encoded[:40]
 
 
@@ -338,6 +388,7 @@ def test_an_sa_prompt_asks_about_assessment_and_carries_the_teacher_guide(curric
     assert "no consta" in instructions(text)
     # Only the teacher's assessment decides (#47 review).
     assert "la autoevaluación y la coevaluación no son evidencias para calificar" in instructions(text).lower()
+    assert "aportan información al alumnado y al profesorado" in instructions(text)
     assert "La persona autora indica que esta SA trabaja solo una parte de este criterio." in text
     assert text.count(TEACHER_START) == 1
     assert text.count(TEACHER_END) == 1
@@ -412,6 +463,7 @@ def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
     assert "herramienta" not in rules
     assert "nombra cada elemento por su función" in rules
     assert "la autoevaluación y la coevaluación no son evidencias para calificar" in rules
+    assert "aportan información al alumnado y al profesorado" in rules
     assert "Orden de 31 de mayo de 2023" not in text
     assert "normativa autonómica de evaluación" in text
     canarian = typed(curriculum, "sa")
