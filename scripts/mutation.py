@@ -75,8 +75,22 @@ MUTANTS = [
     _mutant(
         "an SA section may be any name holding the word: «Evaluación de daños»",
         "rules.py",
-        "if EVALUATION_SECTION.fullmatch(bare):",
-        "if EVALUATION_SECTION.search(bare):",
+        "if EVALUATION_SECTION.fullmatch(bare) or",
+        "if EVALUATION_SECTION.search(bare) or",
+        RULES,
+    ),
+    _mutant(
+        "«Evaluación de los aprendizajes» is no assessment section",
+        "rules.py",
+        '"(?: final| de (?:los )?aprendizajes|',
+        '"(?: final|',
+        RULES,
+    ),
+    _mutant(
+        "«Instrumentos de evaluación» is no assessment section, only an instrument one",
+        "rules.py",
+        'or (triad and triad["of"]):',
+        ":",
         RULES,
     ),
     _mutant(
