@@ -335,8 +335,8 @@ def _check_oa_justification(idevices):
 
 # Assessment vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools
 # are what teachers use to value them; techniques are how teachers gather the information.
-# Self and peer assessment inform learners; only the teacher's assessment decides, so they are neither instruments
-# nor tools for grading a criterion.
+# Self and peer assessment inform learners and teachers, but only the teacher's assessment decides, so they are
+# neither instruments nor tools for grading a criterion.
 SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
 TOOLS = re.compile(r"\brubricas?\b|\blistas? de cotejo\b|\bescalas? de valoracion\b|\bdianas?\b")
 TECHNIQUES = re.compile(
