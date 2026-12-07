@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.13.0"
+RULESET_VERSION = "0.13.1"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -658,7 +658,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         (
             _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
             if _reflects(" ".join(text for _, text in texts))
-            or any(_reflects(p.name, name=True) for p in package.pages)
+            or any(_reflects(p.name, name=True) for p in package.pages if p.learner_visible)
             or activities["autoevaluacion"]
             else _result(
                 "SA-008",

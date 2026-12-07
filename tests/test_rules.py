@@ -1422,6 +1422,10 @@ def test_pages_that_only_mention_instruments_or_evaluation_are_not_sa_sections(t
     assert not assessment_signal(with_text_page(title))
 
 
+def test_a_name_holding_a_section_word_is_no_section_even_in_the_guide():
+    assert not assessment_signal(with_text_page("Instrumentos herreños", "p1"))
+
+
 @pytest.mark.parametrize(
     ("title", "parent"),
     [
@@ -1619,3 +1623,15 @@ def test_what_only_teachers_see_is_not_shown_to_learners():
     )
     assert statuses(report, "OA-003") == ["PASS"]
     assert statuses(report, "OA-004") == ["SUGGESTION"]
+
+
+def test_a_hidden_reflection_page_is_no_metacognition():
+    """A «Reflexionamos» page hidden from learners is not a moment of reflection they go through."""
+    package = full_oa("X01CE1.1", learned=False)
+    hidden = with_page(
+        package,
+        Page("p9", "Reflexionamos", "", 9, False),
+        Idevice("p9", "Reflexionamos", "b9", "r", "text", None, False, "<p>Texto.</p>"),
+    )
+    assert oa_004(hidden)["status"] == "SUGGESTION"
+    assert sa(check(hidden, two_subjects(), resource_type="sa"))["SA-008"]["status"] == "SUGGESTION"
