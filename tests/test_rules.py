@@ -1361,6 +1361,14 @@ def with_reflection_page(title, html="<p>¿Qué has descubierto?</p>"):
         "Reflexiones",
         "Momento de reflexión",
         "3. Reflexión final",
+        # With a possessive in front: «Mi reflexión final» heads a block of a real SA.
+        "Mi reflexión",
+        "Mi reflexión final",
+        "Mis reflexiones",
+        "Nuestra reflexión",
+        "Nuestras reflexiones",
+        "Tu reflexión",
+        "Vuestra reflexión",
     ],
 )
 def test_a_reflection_page_counts_as_metacognition_whatever_its_title(title):
@@ -1384,6 +1392,9 @@ def test_a_reflection_on_ones_own_learning_counts(html):
         ("Volcanes", "<p>La reflexión de la luz en el agua.</p>"),
         ("Volcanes", "<p>Reflexiona y responde: ¿por qué entra en erupción?</p>"),
         ("Reflexión de la luz", "<p>Los espejos.</p>"),
+        ("La reflexión de la luz", "<p>Los espejos.</p>"),
+        ("Mi reflexión de la luz", "<p>Los espejos.</p>"),
+        ("La reflexión", "<p>Los espejos.</p>"),
     ],
 )
 def test_reflection_about_something_else_only_gets_a_suggestion(title, html):
