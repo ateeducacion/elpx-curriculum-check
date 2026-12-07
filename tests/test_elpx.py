@@ -1,5 +1,6 @@
 import io
 import json
+import struct
 import zipfile
 
 import pytest
@@ -245,3 +246,60 @@ def test_json_with_unbalanced_brackets_or_not_json_at_all_is_a_value_error():
     for text in ("", "[1,]", '{"a" 1}', "[}", "{]", "[" * 30 + "}" * 30):
         with pytest.raises(json.JSONDecodeError):
             elpx.load_json(text)
+
+
+def _read_bytes(tmp_path, data):
+    path = tmp_path / "case.elpx"
+    path.write_bytes(bytes(data))
+    with pytest.raises(ElpxError) as error:
+        read_package(path)
+    return error.value.code
+
+
+def _compressed(method, magic):
+    """A one-entry ZIP compressed with method, its stream damaged a few bytes after magic."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", method) as archive:
+        archive.writestr("content.xml", CONTENT * 20)
+    data = bytearray(out.getvalue())
+    at = data.find(magic)
+    data[at + 6 : at + 16] = b"\xff" * 10
+    return data
+
+
+def test_a_zip_whose_bzip2_stream_is_corrupt_is_invalid(tmp_path):
+    """Found by scripts/fuzz.py: the bz2 module raises OSError."""
+    assert _read_bytes(tmp_path, _compressed(zipfile.ZIP_BZIP2, b"BZh")) == "ZIP_INVALID"
+
+
+@pytest.mark.skipif(not hasattr(zipfile, "ZIP_ZSTANDARD"), reason="Zstandard in zipfile needs Python 3.14")
+def test_a_zip_whose_zstandard_stream_is_corrupt_is_invalid(tmp_path):
+    """Found by scripts/fuzz.py: compression.zstd raises ZstdError, which is not an OSError."""
+    assert _read_bytes(tmp_path, _compressed(zipfile.ZIP_ZSTANDARD, b"\x28\xb5\x2f\xfd")) == "ZIP_INVALID"
+
+
+def test_a_zip_whose_zip64_entry_offset_overflows_is_invalid(tmp_path):
+    """Found by scripts/fuzz.py: a zip64 offset of 2**63 makes zipfile seek with OverflowError."""
+    data = _zip_bytes("content.xml")
+    directory = data.find(b"PK\x01\x02")
+    name_length = struct.unpack("<H", data[directory + 28 : directory + 30])[0]
+    extra = struct.pack("<HHQ", 1, 8, 2**63)
+    data[directory + 30 : directory + 32] = struct.pack("<H", len(extra))
+    data[directory + 42 : directory + 46] = b"\xff" * 4
+    data[directory + 46 + name_length : directory + 46 + name_length] = extra
+    end = data.rfind(b"PK\x05\x06")
+    size = struct.unpack("<I", data[end + 12 : end + 16])[0]
+    data[end + 12 : end + 16] = struct.pack("<I", size + len(extra))
+    assert _read_bytes(tmp_path, data) == "ZIP_INVALID"
+
+
+@pytest.mark.parametrize("encoding", ["x-unknown", "shift_jis", "utf-7"])
+def test_content_xml_in_an_encoding_the_parser_cannot_read_is_malformed(tmp_path, encoding):
+    """Found by scripts/fuzz.py: an unknown encoding raises LookupError, a multi-byte one ValueError."""
+    xml = CONTENT.replace('encoding="UTF-8"', f'encoding="{encoding}"')
+    assert _read_bytes(tmp_path, zip_bytes({"content.xml": xml})) == "XML_MALFORMED"
+
+
+@pytest.mark.parametrize("xml", [CONTENT.encode().replace(b"<ode ", b"<ode\x00 "), CONTENT.encode() + b"\xc3"])
+def test_content_xml_with_nul_or_invalid_utf8_is_malformed(tmp_path, xml):
+    assert _read_bytes(tmp_path, zip_bytes({"content.xml": xml})) == "XML_MALFORMED"

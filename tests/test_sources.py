@@ -1,8 +1,11 @@
 import hashlib
+import io
+import zipfile
+from pathlib import Path
 
 import pytest
 
-from elpx_curriculum_check.sources import SourceError, fetch
+from elpx_curriculum_check.sources import SourceError, extract, fetch
 
 
 def source_for(tmp_path, data, sha256=None):
@@ -33,6 +36,40 @@ def test_fetch_downloads_again_when_the_cached_copy_was_altered(tmp_path):
 
 
 @pytest.mark.parametrize("url", ["http://example.org/curriculo.json", "ftp://example.org/curriculo.json"])
-def test_fetch_refuses_plain_http_and_other_schemes_before_connecting(tmp_path, url):
+def test_fetch_refuses_plain_http_and_other_schemes_before_connecting(tmp_path, url, monkeypatch):
+    # Were the scheme allowed, fail at once instead of reaching the network.
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: pytest.fail("connected to the network"))
     with pytest.raises(SourceError, match="scheme"):
         fetch({"url": url, "sha256": "0" * 64}, tmp_path / "cache")
+
+
+def test_extract_unpacks_the_pinned_archive_once(tmp_path):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("corpus/index.json", "{}")
+    source = source_for(tmp_path, out.getvalue())
+    root = extract(source, tmp_path / "cache", "corpus")
+    assert root == tmp_path / "cache" / f"corpus-{source['sha256'][:16]}"
+    assert (root / "corpus/index.json").read_text() == "{}"
+    (root / "corpus/index.json").write_text("kept")
+    assert (extract(source, tmp_path / "cache", "corpus") / "corpus/index.json").read_text() == "kept"
+    assert sorted(p.name for p in (tmp_path / "cache").iterdir()) == [root.name, "sources"]
+
+
+def test_an_interrupted_extraction_is_not_taken_for_a_whole_one(tmp_path, monkeypatch):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("corpus/index.json", "{}")
+    source = source_for(tmp_path, out.getvalue())
+
+    def interrupted(self, path):
+        Path(path).mkdir()
+        (Path(path) / "half").write_text("")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(zipfile.ZipFile, "extractall", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        extract(source, tmp_path / "cache", "corpus")
+    monkeypatch.undo()
+    root = extract(source, tmp_path / "cache", "corpus")
+    assert sorted(p.name for p in root.iterdir()) == ["corpus"]

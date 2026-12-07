@@ -11,7 +11,7 @@ import re
 from html.parser import HTMLParser
 
 from .elpx import load_json
-from .rules import ENCODED_BLOB, effective_type, game_data, template_guidance
+from .rules import ENCODED_BLOB, effective_type, game_data, template_guidance, unwritten_statement
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
 END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
@@ -172,7 +172,8 @@ Como mucho tres mejoras concretas para que el recurso trabaje mejor los criterio
 Lo que no has podido comprobar (enlaces que no abriste, texto recortado, actividades que no se ven)."""
 
 # The general vocabulary: outside Canarias a rubric is often called an instrument, so each element is named by its
-# function, and the Canarian assessment norms are left out.
+# function, and the Canarian assessment norms are left out: no rule against scoring instruments. The rule that only
+# the teacher's assessment decides stays on purpose in every framework.
 RULES_ASSESSMENT_GENERAL = """\
 11. Distingue lo que produce el alumnado (productos o evidencias), el procedimiento con el que el profesorado \
 recoge la información (técnicas) y el soporte con el que valora el logro (rúbricas, listas de cotejo, escalas). \
@@ -391,7 +392,10 @@ def _expand_encoded(line, *, require_space):
         obj = game_data(line)
         if not obj:
             return []
-        return [item for value in _strings(obj) for item in _text(value) if " " in item]
+        # «msgs» holds the game's interface («¡Fin de la partida!»), not the resource; a statement of the template's
+        # checklist left to write is not the author's either.
+        values = _strings({key: value for key, value in obj.items() if key != "msgs"})
+        return [item for value in values for item in _text(value) if " " in item and not unwritten_statement(item)]
     if require_space and " " not in line:
         return []
     return [line]

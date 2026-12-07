@@ -13,6 +13,8 @@ Each case comes from the seed and its number alone, so a failure is replayed wit
 
     uv run python scripts/fuzz.py --cases 2000 --seed 1
     uv run python scripts/fuzz.py --replay 1:417 --save /tmp/case.elpx
+
+The time limit uses SIGALRM: POSIX only.
 """
 
 import argparse
@@ -24,17 +26,16 @@ import sys
 import tempfile
 import traceback
 import zipfile
-import zlib
 from pathlib import Path
 
 import jsonschema
 
 from elpx_curriculum_check.curriculum import load_curriculum
-from elpx_curriculum_check.elpx import ElpxError, read_package
+from elpx_curriculum_check.elpx import ZIP_ERRORS, ElpxError, read_package
 from elpx_curriculum_check.markdown import render
 from elpx_curriculum_check.prompt import build
-from elpx_curriculum_check.rules import check
-from elpx_curriculum_check.sources import fetch, load_manifest
+from elpx_curriculum_check.rules import DATASET, check
+from elpx_curriculum_check.sources import extract, fetch, load_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".cache"
@@ -96,11 +97,12 @@ PROPERTIES = [
     "{",
     '{"lomloeSelections": {}}',
     '{"lomloeSelections": null, "lomloeDataset": 3}',
-    '{"lomloeSummaryHtml": 5, "lomloeSelections": []}',
-    '{"lomloeSummaryHtml": "<span class=\\"lomloe-badge\\">", "lomloeSelections": []}',
+    f'{{"lomloeDataset": "{DATASET}", "lomloeSummaryHtml": 5, "lomloeSelections": []}}',
+    f'{{"lomloeDataset": "{DATASET}", "lomloeSummaryHtml": ["x"], "lomloeSelections": []}}',
+    f'{{"lomloeDataset": "{DATASET}", "lomloeSummaryHtml": "<span class=\\"lomloe-badge\\">", "lomloeSelections": []}}',
     # Nested beyond what json.loads, or whoever walks its result, can recurse.
     "[" * 2000 + "]" * 2000,
-    '{"lomloeDataset": "ES-CN", "lomloeSelections": ' + "[" * 200_000 + "]" * 200_000 + "}",
+    f'{{"lomloeDataset": "{DATASET}", "lomloeSelections": ' + "[" * 200_000 + "]" * 200_000 + "}",
     '{"x": ' * 3000 + '"dos palabras"' + "}" * 3000,
     "[" * 100_000,
 ]
@@ -108,12 +110,8 @@ PROPERTIES = [
 
 def seeds():
     """The .elpx files of the pinned corpus, as bytes, in a stable order."""
-    source = load_manifest()["corpus"]
-    root = CACHE / f"corpus-{source['sha256'][:16]}"
-    if not (root / "corpus" / "index.json").is_file():
-        with zipfile.ZipFile(fetch(source, CACHE / "sources")) as archive:
-            archive.extractall(root)
-    return [p.read_bytes() for p in sorted((root / "corpus").rglob("*.elpx"))]
+    root = extract(load_manifest()["corpus"], CACHE, "corpus") / "corpus"
+    return [p.read_bytes() for p in sorted(root.rglob("*.elpx"))]
 
 
 def _entries(data):
@@ -164,6 +162,8 @@ def _text(rng, xml):
         return xml
     n = rng.randrange(1, len(parts))
     text = rng.choice(FRAGMENTS).decode("utf-8", "replace")
+    # Escaping keeps the XML well formed; a control character XML does not allow (NUL…) would not.
+    text = "".join(c for c in text if c >= " " or c in "\t\n\r")
     parts[n] = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").encode() + parts[n]
     return tag.join(parts)
 
@@ -183,13 +183,15 @@ def _properties(rng, xml):
         value = rng.choice(PROPERTIES)
     else:
         selections = [rng.choice(SELECTIONS) for _ in range(rng.randint(0, 4))]
-        value = json.dumps({"lomloeDataset": "lomloe-ES-CN", "lomloeSelections": selections})
+        value = json.dumps({"lomloeDataset": DATASET, "lomloeSelections": selections})
     escaped = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").encode()
     parts[n] = escaped + parts[n][end:]
     return b"<jsonProperties>".join(parts)
 
 
 def mutate(rng, data):
+    if not data:
+        return data  # an earlier truncation left nothing to mutate
     op = rng.randrange(10)
     if op == 0:
         data = bytearray(data)
@@ -200,7 +202,7 @@ def mutate(rng, data):
         return data[: rng.randrange(len(data))]
     try:
         entries = _entries(data)
-    except (zipfile.BadZipFile, zlib.error, EOFError, ValueError, OSError, NotImplementedError, RuntimeError):
+    except ZIP_ERRORS:
         return data  # an earlier mutation broke the ZIP: keep it broken
     if op == 2:
         name = rng.choice(["../evil.txt", "/abs.txt", "a/../../b", "c:\\x", "x/../../content.xml", "\\\\server\\x"])
@@ -241,28 +243,36 @@ def verify(data, options, curriculum):
         except ElpxError as error:
             jsonschema.validate({"error": {"code": error.code, "message": str(error)}}, SCHEMA)
             return "refused"
-    reports = [json.loads(json.dumps(check(package, curriculum, **options))) for _ in range(2)]
-    assert reports[0] == reports[1], "check() is not deterministic"
-    jsonschema.validate(reports[0], SCHEMA)
-    render(reports[0])
-    build(package, reports[0], curriculum)
+    # Compared as text, key order included; an explicit raise, not an assert that python -O would drop.
+    first, second = (json.dumps(check(package, curriculum, **options)) for _ in range(2))
+    if first != second:
+        raise AssertionError("check() is not deterministic")
+    report = json.loads(first)
+    jsonschema.validate(report, SCHEMA)
+    render(report)
+    build(package, report, curriculum)
     return "read"
 
 
 def run(seed, numbers, curriculum, packages, save=None):
     failures, counts = [], {"read": 0, "refused": 0}
-    signal.signal(signal.SIGALRM, _timeout)
-    for n in numbers:
-        data, options = case(seed, n, packages)
-        signal.alarm(LIMIT)
-        try:
-            counts[verify(data, options, curriculum)] += 1
-        except Exception:
-            failures.append((n, traceback.format_exc(limit=6)))
-            if save:
-                Path(save).write_bytes(data)
-        finally:
-            signal.alarm(0)
+    previous = signal.signal(signal.SIGALRM, _timeout)
+    try:
+        for n in numbers:
+            data = None
+            signal.alarm(LIMIT)
+            try:
+                data, options = case(seed, n, packages)
+                counts[verify(data, options, curriculum)] += 1
+            except Exception:
+                # The innermost frames: where it broke, not the harness that called it.
+                failures.append((n, traceback.format_exc(limit=-6)))
+                if save and data is not None:
+                    Path(save).write_bytes(data)
+            finally:
+                signal.alarm(0)
+    finally:
+        signal.signal(signal.SIGALRM, previous)
     return counts, failures
 
 
@@ -273,6 +283,8 @@ def main(argv=None):
     parser.add_argument("--replay", metavar="SEED:N", help="run one case again")
     parser.add_argument("--save", type=Path, help="write the failing input there (with --replay)")
     args = parser.parse_args(argv)
+    if args.save and not args.replay:
+        parser.error("--save needs --replay")
     curriculum = load_curriculum(fetch(load_manifest()["curriculum"], CACHE / "sources"))
     packages = seeds()
     if args.replay:
