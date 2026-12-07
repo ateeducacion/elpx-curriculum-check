@@ -53,23 +53,30 @@ MUTANTS = [
     _mutant(
         "the template's «Evaluación» box is an assessment of the resource's own",
         "rules.py",
-        "where) and text and not template_guidance(idevice):",
-        "where) and text:",
+        "if named and _plain(idevice.html_view).strip() and not template_guidance(idevice):",
+        "if named and _plain(idevice.html_view).strip():",
         RULES,
     ),
     _mutant(
         "teacher recommendations in teacher mode are an indication left in",
         "rules.py",
-        "elif TEMPLATE_ADVICE.search(title) and idevice.learner_visible:",
-        "elif TEMPLATE_ADVICE.search(title):",
+        "if TEMPLATE_ADVICE.search(title) and idevice.learner_visible:",
+        "if TEMPLATE_ADVICE.search(title):",
         RULES,
     ),
     # rules.py: typology
     _mutant(
         "an SA section may be any name holding the word: «Instrumentos herreños»",
         "rules.py",
-        'if re.fullmatch(rf"{key}(?: de evaluacion| final)?", bare) or (',
-        'if re.search(rf"\\b{key}\\b", bare) or (',
+        "triad = TRIAD_SECTION.fullmatch(bare)",
+        "triad = TRIAD_SECTION.search(bare)",
+        RULES,
+    ),
+    _mutant(
+        "an SA section may be any name holding the word: «Evaluación de daños»",
+        "rules.py",
+        "if EVALUATION_SECTION.fullmatch(bare):",
+        "if EVALUATION_SECTION.search(bare):",
         RULES,
     ),
     _mutant(
@@ -124,25 +131,53 @@ MUTANTS = [
         RULES,
     ),
     _mutant(
-        "«Comprueba lo aprendido», a quiz, is metacognition",
+        "«Comprueba lo que has aprendido», a quiz, is metacognition",
         "rules.py",
-        'r"|\\breflexion(?:a|amos|emos)?\\b"',
-        'r"|\\breflexion(?:a|amos|emos)?\\b|\\blo aprendido\\b"',
+        'rf"|\\b(?:reflexion|piens|pensa)\\w*(?:\\s+\\w+){{0,3}}?\\s+lo que {LEARNED}"',
+        'rf"|\\blo que {LEARNED}"',
         RULES,
         "tests/test_schema.py",
     ),
     _mutant(
         "a justification in teacher mode is not the justification",
         "rules.py",
-        "and not template_guidance(i) and i.html_view",
-        "and not template_guidance(i) and i.learner_visible",
+        "                if (i.learner_visible or i.teacher_only)\n",
+        "                if i.learner_visible\n",
+        RULES,
+    ),
+    _mutant(
+        "a hidden justification is the justification",
+        "rules.py",
+        "                if (i.learner_visible or i.teacher_only)\n",
+        "                if True\n",
+        RULES,
+    ),
+    _mutant(
+        "a hidden reflection page is metacognition",
+        "rules.py",
+        "for p in package.pages if p.learner_visible)",
+        "for p in package.pages)",
         RULES,
     ),
     _mutant(
         "«para» with an infinitive says no purpose",
         "rules.py",
-        'r"|\\bpara (?:que\\b|\\w+[aei]r(?:se|lo|la|los|las|le|les)?\\b)"',
+        'r"|\\bpara (?:que\\b|(?!(?:primer|tercer|cualquier)\\b)\\w+[aei]r(?:se|lo|la|los|las|le|les)?\\b)"',
         'r""',
+        RULES,
+    ),
+    _mutant(
+        "«para primer ciclo» says a purpose",
+        "rules.py",
+        "(?!(?:primer|tercer|cualquier)\\b)",
+        "",
+        RULES,
+    ),
+    _mutant(
+        "«maneras» says what will be learned",
+        "rules.py",
+        "\\w+(?:ará|erá|irá)[ns]?",
+        "\\w+(?:ara|era|ira)[ns]?",
         RULES,
     ),
     # rules.py: SA
@@ -178,8 +213,8 @@ MUTANTS = [
     _mutant(
         "an oral presentation is done in an iDevice",
         "rules.py",
-        "if OUTSIDE.search(_fold(instrument))",
-        "if False",
+        'if OUTSIDE.search(re.sub(r"\\0\\d+\\0", " ", part)):',
+        "if False:",
         RULES,
     ),
     _mutant(
@@ -200,7 +235,7 @@ MUTANTS = [
     _mutant(
         "the cover need not name the stage",
         "rules.py",
-        'if not re.search(STAGES.get(stage, r"$^"), text):',
+        'if not (re.search(STAGES.get(stage, r"$^"), text) or (stage == "ESO" and ESO.search(raw))):',
         "if False:",
         RULES,
     ),
@@ -395,8 +430,11 @@ def problems(root=ROOT):
     """What makes the gate unsound before anything runs: an ambiguous mutant or an unguarded module."""
     found = []
     for mutant in MUTANTS:
-        source = (root / PACKAGE / mutant["file"]).read_text(encoding="utf-8")
-        count = source.count(mutant["old"])
+        module = root / PACKAGE / mutant["file"]
+        if not module.is_file():
+            found.append(f"«{mutant['name']}»: {PACKAGE / mutant['file']} does not exist.")
+            continue
+        count = module.read_text(encoding="utf-8").count(mutant["old"])
         if count != 1:
             found.append(f"«{mutant['name']}»: the text occurs {count} times in {mutant['file']}, not once.")
         found += [f"«{mutant['name']}»: {t} does not exist." for t in mutant["tests"] if not (root / t).is_file()]
@@ -411,6 +449,8 @@ def problems(root=ROOT):
 
 def _tree(directory):
     """A copy of src with every other top-level entry of the repository linked, not copied."""
+    # The download cache must be the repository's, or each run downloads into the temporary tree.
+    (ROOT / ".cache").mkdir(exist_ok=True)
     for entry in ROOT.iterdir():
         if entry.name in ("src", ".git", ".venv"):
             continue
@@ -419,16 +459,16 @@ def _tree(directory):
 
 
 def _run(directory, tests):
-    """'passed' or 'killed'. A run that collected nothing or broke proves nothing, and raises."""
+    """'passed', 'failed', 'timeout' or 'broken' (pytest could not run the tests: an import error, say), and what
+    pytest said."""
     env = os.environ | {"PYTHONPATH": str(directory / "src"), "PYTHONDONTWRITEBYTECODE": "1"}
     command = [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *tests]
     try:
         run = subprocess.run(command, cwd=directory, env=env, capture_output=True, text=True, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        return "killed"  # a hang is noticed too
-    if run.returncode in (0, 1):
-        return "passed" if run.returncode == 0 else "killed"
-    raise RuntimeError(f"The run proves nothing: pytest exited with {run.returncode}.\n{run.stdout}{run.stderr}")
+        return "timeout", f"pytest took more than {TIMEOUT} s."
+    verdict = {0: "passed", 1: "failed"}.get(run.returncode, "broken")
+    return verdict, f"pytest exited with {run.returncode}.\n{run.stdout}{run.stderr}"
 
 
 def main(argv):
@@ -436,6 +476,9 @@ def main(argv):
         print("\n".join(found))
         return 1
     selected = [m for m in MUTANTS if not argv or any(a in m["name"] for a in argv)]
+    if not selected:
+        print(f"No mutant name contains {' or '.join(map(repr, argv))}.")
+        return 1
     with tempfile.TemporaryDirectory(prefix="elpx-mutation-") as tmp:
         directory = Path(tmp)
         _tree(directory)
@@ -451,19 +494,22 @@ def main(argv):
         if not where.startswith(str(directory)):
             print(f"The run proves nothing: the tests import {where}, not the copy.")
             return 1
-        tests = sorted({t for m in selected for t in m["tests"]})
-        if _run(directory, tests) != "passed":
-            print("The tests fail before any mutant is applied.")
-            return 1
+        # Each set of tests a mutant runs must pass on its own before any mutant is applied.
+        for tests in sorted({tuple(m["tests"]) for m in selected}):
+            verdict, said = _run(directory, tests)
+            if verdict != "passed":
+                print(f"Before any mutant is applied, {' '.join(tests)}: {verdict}. {said}")
+                return 1
         survivors = []
         for mutant in selected:
             path = directory / PACKAGE / mutant["file"]
             original = path.read_text(encoding="utf-8")
             path.write_text(original.replace(mutant["old"], mutant["new"]), encoding="utf-8")
             try:
-                verdict = _run(directory, mutant["tests"])
+                verdict, _ = _run(directory, mutant["tests"])
             finally:
                 path.write_text(original, encoding="utf-8")
+            # A failure, a hang or a run the mutant breaks (an import error) all kill it.
             print(f"{verdict:7} {mutant['file']}: {mutant['name']}", flush=True)
             if verdict == "passed":
                 survivors.append(mutant["name"])

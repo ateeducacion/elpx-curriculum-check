@@ -173,7 +173,8 @@ Como mucho tres mejoras concretas para que el recurso trabaje mejor los criterio
 Lo que no has podido comprobar (enlaces que no abriste, texto recortado, actividades que no se ven)."""
 
 # The general vocabulary: outside Canarias a rubric is often called an instrument, so each element is named by its
-# function, and the Canarian assessment norms are left out.
+# function, and the Canarian assessment norms are left out: no rule against scoring instruments. The rule that only
+# the teacher's assessment decides stays on purpose in every framework.
 RULES_ASSESSMENT_GENERAL = """\
 11. Distingue lo que produce el alumnado (productos o evidencias), el procedimiento con el que el profesorado \
 recoge la información (técnicas) y el soporte con el que valora el logro (rúbricas, listas de cotejo, escalas). \
