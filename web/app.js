@@ -207,6 +207,7 @@ const FINE_GENERAL = {
   "SA-005": "Consta cómo se recoge la información",
   "SA-006": "Las producciones del alumnado son variadas",
   "SA-007": "No se puntúan ni ponderan las producciones",
+  "SA-009": "Ninguna actividad del recurso sirve para valorar el criterio",
 };
 
 // What a passing check means, in one line, for the list of things that are fine.
@@ -844,9 +845,13 @@ function finding(result, details) {
   );
 }
 
-// TPL-001 and CUR-006 already say where in the message; the other rules list the activities they found.
+// TPL-001 and CUR-006 already say where in the message; SA-009's evidence is the guide, so it names the pages
+// from its message. The other rules list the activities they found.
 function evidenceLine(result) {
   if (["TPL-001", "CUR-006"].includes(result.rule)) return null;
+  if (result.rule === "SA-009") {
+    return el("p", { class: "muted" }, "Páginas: ", result.message.slice(result.message.indexOf(": ") + 2, -1));
+  }
   return el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "));
 }
 
