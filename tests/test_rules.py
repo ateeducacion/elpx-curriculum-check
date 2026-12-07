@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -1116,3 +1117,101 @@ def test_the_cover_of_an_infantil_or_a_dotted_ep_proposal(curriculum):
     assert cover_rule(check(in_words, curriculum))["status"] == "PASS"
     wrong_cycle = with_cover("<p>Descubrimiento y exploración del entorno</p><p>1.er ciclo de EI</p>", "IDE306CE1.2")
     assert cover_rule(check(wrong_cycle, curriculum))["status"] == "REVIEW"
+
+
+def cover_status(cover, *criteria, curriculum):
+    return cover_rule(check(with_cover(cover, *criteria), curriculum))["status"]
+
+
+@pytest.mark.parametrize(
+    ("cover", "criterion", "status"),
+    [
+        # A cycle's ordinal is not the course: 3rd cycle of Primaria is 5th and 6th, not 3rd (#57 review).
+        ("<p>3.er ciclo EP · Conocimiento del Medio</p>", "PC9N03CE1.1", "REVIEW"),
+        ("<p>Tercer ciclo EP · Conocimiento del Medio</p>", "PC9N03CE1.1", "REVIEW"),
+        ("<p>2.º ciclo de EI · Descubrimiento y exploración del entorno</p>", "IDE302CE1.1", "REVIEW"),
+        ("<p>3.º de Primaria · Conocimiento del Medio</p>", "PC9N03CE1.1", "PASS"),
+        # «3 o 4 sesiones», «3.er trimestre»: numbers that are not the course.
+        ("<p>1.º ESO · Biología y Geología · 3 o 4 sesiones</p>", "SBIG03CE1.1", "REVIEW"),
+        ("<p>1.º ESO · Biología y Geología · De 3 a 5 sesiones</p>", "SBIG03CE1.1", "REVIEW"),
+        ("<p>1.º ESO · Biología y Geología · 3.er trimestre</p>", "SBIG03CE1.1", "REVIEW"),
+        ("<p>3.º ESO · Biología y Geología · 3 o 4 sesiones</p>", "SBIG03CE1.1", "PASS"),
+        # The degree sign some covers use for «º».
+        ("<p>6° de Primaria · Conocimiento del Medio</p>", "PC9N06CE1.1", "PASS"),
+        ("<p>5° de Primaria · Conocimiento del Medio</p>", "PC9N06CE1.1", "REVIEW"),
+        # A foreign language is named by the language alone, and must be that one.
+        ("<p>Inglés · 1.º ESO</p>", "SLNT01CE1.1", "PASS"),
+        ("<p>Lengua extranjera (Francés) · 1.º ESO</p>", "SLNT01CE1.1", "REVIEW"),
+        ("<p>Francés · 1.º ESO</p>", "SSGN01CE1.1", "PASS"),
+        # «Matemáticas A» and «Matemáticas B» are different subjects.
+        ("<p>Matemáticas A · 4.º ESO</p>", "SMMA04CE1.1", "PASS"),
+        ("<p>Matemáticas B · 4.º ESO</p>", "SMMA04CE1.1", "REVIEW"),
+        # The Roman numeral of a Bachillerato subject is its course, checked apart.
+        ("<p>Matemáticas · 1.º Bachillerato</p>", "BMTI01CE1.1", "PASS"),
+        ("<p>Matemáticas · 2.º Bachillerato</p>", "BMTI01CE1.1", "REVIEW"),
+        # Infantil by age: the 4th course is the class of 3-year-olds.
+        ("<p>Educación Infantil 3 años · Descubrimiento y exploración del entorno</p>", "IDE304CE1.1", "PASS"),
+        ("<p>Educación Infantil 4 años · Descubrimiento y exploración del entorno</p>", "IDE304CE1.1", "REVIEW"),
+        # Dotted and short stage names.
+        ("<p>1.º E.S.O. · Biología y Geología</p>", "SBIG01CE1.1", "PASS"),
+        ("<p>1.º Bach. · Matemáticas</p>", "BMTI01CE1.1", "PASS"),
+        ("<p>1.º BACH · Matemáticas</p>", "BMTI01CE1.1", "PASS"),
+        # «por eso» is not the stage.
+        ("<p>1.º · Biología y Geología, por eso</p>", "SBIG01CE1.1", "REVIEW"),
+        ("<p>1.º · Biología y Geología · Eso es</p>", "SBIG01CE1.1", "REVIEW"),
+        # The template's labels kept with their values filled in.
+        (
+            "<p>Área, materia o ámbito: Conocimiento del Medio</p><p>Nivel/Ciclo/Curso y Etapa: 3.º de Primaria</p>",
+            "PC9N03CE1.1",
+            "PASS",
+        ),
+        (
+            "<p>Área, materia o ámbito: Matemáticas</p><p>Nivel/Ciclo/Curso y Etapa: 3.º de Primaria</p>",
+            "PC9N03CE1.1",
+            "REVIEW",
+        ),
+        (
+            "<p>Área, materia o ámbito</p><p>3.º de Primaria · Conocimiento del Medio</p>",
+            "PC9N03CE1.1",
+            "NOT_APPLICABLE",
+        ),
+    ],
+)
+def test_what_the_cover_says(curriculum, cover, criterion, status):
+    assert cover_status(cover, criterion, curriculum=curriculum) == status
+
+
+def test_a_hidden_idevice_on_the_cover_does_not_give_the_course(curriculum):
+    package = with_cover("<p>Biología y Geología · ESO</p>", "SBIG01CE1.1")
+    note = Idevice("p9", "Portada", "b8", "n", "text", None, False, "<p>1.º ESO</p>")
+    hidden = Package(package.sha256, [note, *package.idevices], package.properties, package.pages)
+    assert cover_rule(check(hidden, curriculum))["status"] == "REVIEW"
+    shown = Package(
+        package.sha256, [replace(note, learner_visible=True), *package.idevices], package.properties, package.pages
+    )
+    assert cover_rule(check(shown, curriculum))["status"] == "PASS"
+
+
+def test_the_cover_page_is_found_by_word(curriculum):
+    package = with_cover("<p>3.º de Primaria · Conocimiento del Medio</p>", "PC9N03CE1.1")
+    for name, status in (("1. Portada ", "PASS"), ("Contraportada", "NOT_APPLICABLE")):
+        renamed = [replace(i, page_name=name) if i.page_name == "Portada" else i for i in package.idevices]
+        result = cover_rule(check(Package(package.sha256, renamed, package.properties, package.pages), curriculum))
+        assert result["status"] == status, name
+
+
+def test_a_subject_missing_from_the_curriculum_is_unknown():
+    result = cover_rule(check(with_cover("<p>1.º ESO · Matemáticas</p>", "X01CE1.1"), two_subjects()))
+    assert result["status"] == "UNKNOWN"
+    assert "asig:X01" in result["message"]
+
+
+def test_a_declaration_of_another_dataset_is_unknown(curriculum):
+    package = with_cover("<p>1.º ESO · Biología y Geología</p>", "SBIG01CE1.1")
+    lomloe = [
+        replace(i, json_properties=i.json_properties.replace('"ES-CN"', '"ES-AN"')) if i.type == "lomloe" else i
+        for i in package.idevices
+    ]
+    result = cover_rule(check(Package(package.sha256, lomloe, package.properties, package.pages), curriculum))
+    assert result["status"] == "UNKNOWN"
+    assert "ES-AN" in result["message"]

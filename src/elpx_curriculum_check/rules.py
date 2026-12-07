@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.9.0"
+RULESET_VERSION = "0.10.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-00{n}" for n in range(1, 9))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -634,19 +634,25 @@ def _units(markup):
     return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_fold(_plain(part)).split()))]
 
 
-# Words that do not tell one area from another: «Lengua Castellana y Literatura» → lengua, castellana.
+# Words that do not tell one area from another: «Lengua Castellana y Literatura» → Lengua, Castellana. Matched on the
+# label as written, so the designator of «Matemáticas A» is kept.
 AREA_STOPWORDS = {"de", "del", "la", "las", "el", "los", "y", "e", "en", "a"}
-# The cover's fields of the template.
-COVER_FIELDS = re.compile(r"area, materia o ambito|nivel/ciclo/curso y etapa")
-# «EP», «E.P.», «EI»: the stage as covers write it.
+# «EP», «E.P.», «EI», «E.S.O.», «Bach.»: the stage as covers write it. ESO is matched on the unfolded text, in capitals,
+# so that «por eso» is not the stage.
 STAGES = {
     "INF": r"\be\.?\s?i\b\.?|infantil",
     "PRI": r"\be\.?\s?p\b\.?|primaria",
-    "ESO": r"\beso\b|secundaria",
-    "BAC": r"bachillerato",
+    "ESO": r"secundaria",
+    "BAC": r"bachillerato|\bbach\b",
 }
-ORDINAL = r"\s*\.?\s*(?:º|°|o|er|a)\b"
+ESO = re.compile(r"\bE\.?\s?S\.?\s?O\b")
+# «6.º», «6º», «6°», «3.er», «1.ª»: the suffix goes right after the number, so «3 o 4 sesiones» is no course.
+ORDINAL = r"\.?(?:[º°ª]|(?:o|er|a)\b)"
 ORDINAL_WORDS = {1: "primer|primero", 2: "segundo", 3: "tercer|tercero", 4: "cuarto", 5: "quinto", 6: "sexto"}
+# An ordinal followed by these words is not the course: «3.er ciclo», «2.º trimestre», «1.ª sesión».
+NOT_COURSE = r"(?!\s*(?:ciclo|trimestre|sesion|evaluacion)\b)"
+# The cover's fields of the template. Alone on a line they are unfilled; before a value, only a label.
+COVER_FIELDS = re.compile(r"area, materia o ambito|nivel/ciclo/curso y etapa")
 
 
 def _ordinal(number):
@@ -658,18 +664,32 @@ def _check_cover(package, curriculum, declarations):
     """CUR-006: the template's cover («Portada») names the areas and the course the lomloe iDevice declares. In
     Primaria and Infantil it may give the cycle instead: the 3rd cycle of Primaria is 5th and 6th."""
     subjects = sorted(_criteria(declarations, curriculum)[1])
-    # The template's instructions box on the cover lists every cycle and course: not what the cover says.
-    cover = [i for i in package.idevices if _fold(i.page_name) == "portada" and not template_guidance(i)]
-    if not subjects:
+    # The template's instructions box on the cover lists every cycle and course: not what the cover says. A hidden
+    # iDevice is not published.
+    cover = [
+        i
+        for i in package.idevices
+        if re.search(r"\bportada\b", _fold(i.page_name)) and i.learner_visible and not template_guidance(i)
+    ]
+    other = sorted({str(d["dataset"]) for d in declarations if d["dataset"] != DATASET})
+    if not subjects and not other:
         return _result("CUR-006", "NOT_APPLICABLE", None, "No hay criterios declarados con los que comparar.")
     if not cover:
         return _result("CUR-006", "NOT_APPLICABLE", None, "El recurso no tiene la portada de la plantilla oficial.")
-    text = " ".join(_fold(" ".join(_plain(i.html_view or "") for i in cover)).split())
-    if not text:
-        return _result("CUR-006", "UNKNOWN", None, "No se puede leer el texto de la portada.")
-    if COVER_FIELDS.search(text):
+    if not subjects:
+        message = f"No hay currículo fijado para el dataset {', '.join(other)}."
+        return _result("CUR-006", "UNKNOWN", None, message)
+    units = [u for i in cover for u in _units(i.html_view)]
+    if any(COVER_FIELDS.fullmatch(u) for u in units):
         return _result("CUR-006", "NOT_APPLICABLE", None, "La portada conserva los textos de la plantilla (TPL-001).")
-    missing = [s for s in subjects if not _on_cover(text, curriculum, s)]
+    if not units:
+        return _result("CUR-006", "UNKNOWN", None, "No se puede leer el texto de la portada.")
+    unknown = [s for s in subjects if s not in curriculum.nodes]
+    if unknown:
+        return _result("CUR-006", "UNKNOWN", None, f"No están en el currículo: {', '.join(unknown)}.")
+    raw = " ".join(_plain(i.html_view or "") for i in cover)
+    text = COVER_FIELDS.sub(" ", " ".join(units))
+    missing = [s for s in subjects if not _on_cover(text, raw, curriculum, s)]
     evidence = [_location(i) | {"type": i.type} for i in cover]
     if not missing:
         return _result("CUR-006", "PASS", None, "La portada indica el área y el curso declarados.", evidence)
@@ -678,22 +698,37 @@ def _check_cover(package, curriculum, declarations):
     return _result("CUR-006", "REVIEW", None, message, evidence)
 
 
-def _on_cover(text, curriculum, subject):
+def _area_words(name):
+    """Words of an area's label that the cover must say: the language of «Lengua extranjera (Inglés)», else the first
+    two significant words without the Roman numeral of the course («Matemáticas I»)."""
+    name = re.sub(r"\s*\([^()]*\)$", "", name)
+    language = re.search(r"\(([^()]*)\)$", name)
+    if language:
+        return [_fold(language[1])]
+    words = [w for w in re.findall(r"\w+", name) if w not in AREA_STOPWORDS and not re.fullmatch(r"[IVX]+", w)]
+    return [_fold(w) for w in words[:2]]
+
+
+def _on_cover(text, raw, curriculum, subject):
     # ponytail: the area's first two significant words, «Conocimiento del Medio» for its long name; an abbreviation
     # on the cover (CMNSC) is not recognised.
     node = curriculum.nodes[subject]
-    name = re.sub(r"\s*\(.*\)$", "", curriculum.nodes.get(node.get("materia"), {}).get("prefLabel", ""))
-    words = [w for w in re.findall(r"\w+", _fold(name)) if w not in AREA_STOPWORDS][:2]
-    area = all(re.search(rf"\b{w}\b", text) for w in words) if words else False
+    words = _area_words(curriculum.nodes.get(node.get("materia"), {}).get("prefLabel", ""))
+    # A one-letter designator goes right after its word: «Matemáticas A», not any «a» on the cover.
+    patterns = [rf"\b{a} {b}\b" if len(b) == 1 else rf"\b{b}\b" for a, b in zip(["", *words[:-1]], words, strict=True)]
+    area = all(re.search(p, text) for p in patterns) if words else False
     course = curriculum.nodes.get(node.get("curso"), {}).get("notation", "")
     stage, number = node.get("etapa", "").removeprefix("etapa:"), int(course[1:] or 0)
-    if not re.search(STAGES.get(stage, r"$^"), text):
+    if not (re.search(STAGES.get(stage, r"$^"), text) or (stage == "ESO" and ESO.search(raw))):
         return False
-    said = re.search(_ordinal(number), text)
-    # Primaria has three two-year cycles; Infantil, two of three years (0-3 and 3-6).
+    said = re.search(_ordinal(number) + NOT_COURSE, text)
+    # Primaria has three two-year cycles; Infantil, two of three years (0-3 and 3-6), and its courses go by age: the
+    # 4th is the class of 3-year-olds.
     cycle = {"PRI": (number + 1) // 2, "INF": 1 if number <= 3 else 2}.get(stage)
     if cycle:
         said = said or re.search(rf"{_ordinal(cycle)}\s*ciclo\b", text)
+    if stage == "INF":
+        said = said or re.search(rf"\b{number - 1}\s*anos?\b", text)
     return area and bool(said)
 
 
