@@ -146,6 +146,11 @@ const ADVICE = {
     what: "Son instrucciones para quien prepara el recurso; el alumnado no debería verlas.",
     todo: "Bórralas antes de publicar. Las «Recomendaciones para el profesorado» no se borran: si las ve el alumnado, pásalas a modo docente.",
   },
+  "TPL-001 REVIEW recomendaciones": {
+    title: "El alumnado ve las recomendaciones para el profesorado",
+    what: "Son orientaciones para el profesorado: se quedan en el recurso, pero el alumnado no debería verlas.",
+    todo: "No las borres: pásalas a modo docente.",
+  },
   "TERM-001 REVIEW": {
     title: "Se llama instrumento a una herramienta",
     what: "Los instrumentos de evaluación son los productos del alumnado. La rúbrica, la lista de cotejo, la escala de valoración y la diana son herramientas del profesorado.",
@@ -202,6 +207,7 @@ const FINE_GENERAL = {
   "SA-005": "Consta cómo se recoge la información",
   "SA-006": "Las producciones del alumnado son variadas",
   "SA-007": "No se puntúan ni ponderan las producciones",
+  "SA-009": "Ninguna actividad del recurso sirve para valorar el criterio",
 };
 
 // What a passing check means, in one line, for the list of things that are fine.
@@ -811,7 +817,12 @@ function suggestions(results, details) {
 
 function finding(result, details) {
   const kind = result.status.toLowerCase();
-  const variant = result.rule === "DEC-001" && result.message.includes("competencias clave") ? " competencias" : "";
+  const variant =
+    result.rule === "DEC-001" && result.message.includes("competencias clave")
+      ? " competencias"
+      : result.rule === "TPL-001" && !result.message.includes("sin borrar")
+        ? " recomendaciones"
+        : "";
   const texts = state.general ? { ...ADVICE, ...ADVICE_GENERAL } : ADVICE;
   const advice = texts[`${result.rule} ${result.status} ${result.target}`] ?? texts[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
@@ -834,9 +845,13 @@ function finding(result, details) {
   );
 }
 
-// TPL-001 and CUR-006 already say where in the message; the other rules list the activities they found.
+// TPL-001 and CUR-006 already say where in the message; SA-009's evidence is the guide, so it names the pages
+// from its message. The other rules list the activities they found.
 function evidenceLine(result) {
   if (["TPL-001", "CUR-006"].includes(result.rule)) return null;
+  if (result.rule === "SA-009") {
+    return el("p", { class: "muted" }, "Páginas: ", result.message.slice(result.message.indexOf(": ") + 2, -1));
+  }
   return el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "));
 }
 
@@ -845,6 +860,9 @@ function whatFor(result, advice, info) {
   // The title already says what is left: the message only adds where.
   if (result.rule === "CUR-006") {
     return `${result.message.replace("La portada no coincide con la fundamentación curricular, que marca", "La fundamentación curricular marca")} ${advice.what}`;
+  }
+  if (result.rule === "TPL-001" && !result.message.includes("sin borrar")) {
+    return `Están en ${result.message.match(/ de (.*) las ve el alumnado/)[1]}. ${advice.what}`;
   }
   if (result.rule === "TPL-001") {
     return `${result.message.replace("Quedan indicaciones de la plantilla sin borrar en", "Están en")} ${advice.what}`;
