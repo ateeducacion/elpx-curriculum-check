@@ -492,6 +492,8 @@ def full_oa(*criteria, justification=JUSTIFICATION, activities=("complete",), le
         *(Idevice("p3", "Volcanes", "b3", f"a{n}", kind, None, True) for n, kind in enumerate(activities)),
         *(Idevice("p3", "Volcanes", "b3", f"t{n}", "text", None, True, html) for n, html in enumerate(texts)),
     ]
+    if learned:
+        idevices.append(Idevice("p4", "¿Qué he aprendido?", "b4", "l", "text", None, True, "<p>Tres ideas.</p>"))
     return Package("0" * 64, idevices, {"pp_title": "Volcanes"}, pages)
 
 
@@ -1236,19 +1238,91 @@ def test_instruments_outside_the_resource_need_no_review():
     assert plain["SA-009"]["status"] == "NOT_APPLICABLE"
 
 
-def test_metacognition_need_not_be_called_que_he_aprendido():
+def oa_004(package):
+    return next(r for r in check(package, two_subjects(), resource_type="oa")["results"] if r["rule"] == "OA-004")
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<p>Metacognición: piensa en cómo has trabajado en este bloque.</p>",
+        "<p>Para un momento y piensa en lo que has aprendido. ¿Qué te ha costado más?</p>",
+        # Spaces and tags between the words do not hide the question (#59 review).
+        "<p>¿Qué he&nbsp;aprendido?</p>",
+        "<p><strong>¿Qué he</strong> aprendido?</p>",
+        "<p>¿Qué he\naprendido?</p>",
+        # Any person of the verb, as a question or with a reflective verb (#59 review).
+        "<p>¿Qué hemos aprendido?</p>",
+        "<p>¿Qué has aprendido hoy?</p>",
+        "<p>Piensen en lo que han aprendido.</p>",
+        "<p>Reflexiona sobre lo que has aprendido.</p>",
+        "<p>No hay coevaluación, pero sí autoevaluación.</p>",
+    ],
+)
+def test_metacognition_need_not_be_called_que_he_aprendido(html):
     """A reflection under another name still counts: the template's page title is an example (teacher review)."""
-    for texts in (
-        ("<p>Metacognición: piensa en cómo has trabajado en este bloque.</p>",),
-        ("<p>Para un momento y piensa en lo que has aprendido. ¿Qué te ha costado más?</p>",),
-    ):
-        report = check(full_oa("X01CE1.1", learned=False, texts=texts), two_subjects(), resource_type="oa")
-        assert statuses(report, "OA-004") == ["PASS"], texts
+    result = oa_004(full_oa("X01CE1.1", learned=False, texts=(html,)))
+    assert result["status"] == "PASS"
+    # The iDevice that reflects is the evidence, as in OA-002 and OA-005 (#59 review).
+    assert [e["idevice_id"] for e in result["evidence"]] == ["t0"]
 
 
-def test_an_oa_without_any_reflection_only_gets_a_suggestion():
-    report = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
-    assert statuses(report, "OA-004") == ["SUGGESTION"]
+@pytest.mark.parametrize(
+    "html",
+    [
+        # Checking or recalling what was learned is a test or a reminder, not a reflection (#59 review).
+        "<p>Comprueba lo que has aprendido.</p>",
+        "<p>Recuerda lo que has aprendido en la unidad anterior.</p>",
+        "<p>Repasa los contenidos que has aprendido.</p>",
+        # A self or peer assessment that is said to be missing (#59 review).
+        "<p>Esta propuesta no incluye autoevaluación ni coevaluación.</p>",
+        "<p>Sin autoevaluación.</p>",
+        # The template's guidance is not the resource's content.
+        "<p>Incluye una autoevaluación (borrar antes de publicar).</p>",
+    ],
+)
+def test_words_that_are_no_reflection_only_get_a_suggestion(html):
+    package = full_oa("X01CE1.1", learned=False, texts=(html,))
+    assert oa_004(package)["status"] == "SUGGESTION"
+    sa_008 = sa(check(sa_package(f"<p>Contexto: volcanes.</p>{html}"), two_subjects(), resource_type="sa"))
+    assert sa_008["SA-008"]["status"] == "SUGGESTION"
+
+
+def test_a_reflection_counts_only_where_learners_see_it():
+    """A hidden or teacher-only page, or the guide describing its approach, is no moment of reflection (#59 review)."""
+    package = full_oa("X01CE1.1", learned=False)
+    hidden = with_page(
+        package,
+        Page("p8", "¿Qué he aprendido?", "", 8, False),
+        Idevice("p8", "¿Qué he aprendido?", "b8", "h", "text", None, False, "<p>Tres ideas.</p>"),
+    )
+    teacher = with_page(
+        package,
+        Page("p8", "Actividades", "", 8, True),
+        Idevice("p8", "Actividades", "b8", "d", "text", None, False, "<p>Autoevaluación.</p>", teacher_only=True),
+    )
+    empty = with_page(package, Page("p8", "¿Qué he aprendido?", "", 8, True))
+    method = "<p>Enfoque metodológico: se fomenta la metacognición.</p>"
+    guide = with_page(
+        package,
+        Page("p8", "Enfoque metodológico", "p1", 8, True),
+        Idevice("p8", "Enfoque metodológico", "b8", "m", "text", None, True, method),
+        Idevice("p1", "Guía didáctica", "b1", "n", "text", None, True, method),
+    )
+    for variant in (hidden, teacher, empty, guide):
+        assert oa_004(variant)["status"] == "SUGGESTION"
+
+
+def test_a_block_named_for_reflection_counts():
+    block = Idevice("p3", "Volcanes", "b9", "r", "text", None, True, "<p>Tres ideas.</p>", "Metacognición")
+    result = oa_004(with_page(full_oa("X01CE1.1", learned=False), Page("p9", "Otra", "", 9, True), block))
+    assert (result["status"], [e["idevice_id"] for e in result["evidence"]]) == ("PASS", ["r"])
+
+
+def test_a_page_without_the_package_page_list_still_counts():
+    """Some packages list no pages: the iDevice's own page name is used."""
+    package = full_oa("X01CE1.1")
+    assert oa_004(Package(package.sha256, package.idevices, package.properties, []))["status"] == "PASS"
 
 
 def with_page(package, page, *idevices):
