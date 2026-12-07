@@ -433,8 +433,9 @@ REFLECTION = re.compile(
     r"|\breflexion\w*\s+(?:sobre|acerca de)\s+(?:lo aprendido\b|(?:(?:tu|su|mi|vuestro|nuestro|el)\s+)?"
     r"(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b)"
 )
-# A page or block named after it: «¡Reflexionamos!», «Reflexiones», «Momento de reflexión»; not «Reflexión de la luz».
-REFLECTION_NAME = re.compile(r"(?:momento de )?reflexion\w*(?: final)?")
+# A page or block named after it: «¡Reflexionamos!», «Reflexiones», «Momento de reflexión», «Mi reflexión final»;
+# not «Reflexión de la luz» nor «La reflexión de la luz».
+REFLECTION_NAME = re.compile(r"(?:(?:mis?|tus?|nuestras?|vuestras?) )?(?:momento de )?reflexion\w*(?: final)?")
 # «¿Qué hemos aprendido?»: a question to learners, told from «los contenidos que has aprendido» by its accent or «¿».
 LEARNED_QUESTION = re.compile(rf"(?:¿\s*qu[eé]|\bqué)\s+{LEARNED}")
 # «Sin autoevaluación», «no incluye autoevaluación ni coevaluación»: said to be missing, not there.
