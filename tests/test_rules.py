@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -635,7 +636,7 @@ def sa(report):
 def test_a_complete_sa_passes_every_sa_rule():
     report = check(sa_package(), two_subjects(), resource_type="sa")
     assert {rule: r["status"] for rule, r in sa(report).items()} == {
-        **{f"SA-00{n}": "PASS" for n in range(1, 10)},
+        **{f"SA-{n:03d}": "PASS" for n in range(1, 10)},
         "TERM-001": "PASS",
     }
     assert report["assessment"] == [
@@ -894,9 +895,30 @@ def test_a_clean_resource_passes_tpl001():
 
 
 def test_template_indications_left_in_ask_for_review_with_their_pages():
+    teacher = {"teacher_only": True}
     leftovers = (
-        Idevice("p7", "Portada", "b7", "c", "text", None, False, "<p>Instrucciones (borrar antes de publicar)</p>"),
-        Idevice("p8", "Enfoque metodológico", "b8", "e", "text", None, False, "<p>Escribir aquí el enfoque.</p>"),
+        Idevice(
+            "p7",
+            "Portada",
+            "b7",
+            "c",
+            "text",
+            None,
+            False,
+            "<p>Instrucciones (borrar antes de publicar)</p>",
+            **teacher,
+        ),
+        Idevice(
+            "p8",
+            "Enfoque metodológico",
+            "b8",
+            "e",
+            "text",
+            None,
+            False,
+            "<p>Escribir aquí el enfoque metodológico del REA.</p>",
+            **teacher,
+        ),
         Idevice(
             "p9", "Actividades", "b9", "t", "text", None, True, "<p>Texto.</p>", block_name="Título de la actividad"
         ),
@@ -908,23 +930,114 @@ def test_template_indications_left_in_ask_for_review_with_their_pages():
     assert "«Portada», «Enfoque metodológico» y «Actividades»" in result["message"]
 
 
+# The official template's cover: a Fabric.js SVG whose lines are <tspan>s.
+COVER = (
+    '<svg><text><tspan x="0">Título</tspan><tspan x="0">del OA</tspan></text>'
+    '<text><tspan x="0">Subtítulo que concreta</tspan><tspan x="0">o matiza la propuesta</tspan></text>'
+    '<text><tspan x="0">{area}</tspan><tspan x="0">{level}</tspan><tspan x="0">N.º sesiones</tspan></text></svg>'
+)
+
+
+def tpl_status(html, block_name="Texto", **flags):
+    flags = flags or {"learner_visible": True}
+    idevice = Idevice(
+        "p9",
+        "Actividades",
+        "b9",
+        "x",
+        "text",
+        None,
+        flags.pop("learner_visible", False),
+        html,
+        block_name=block_name,
+        **flags,
+    )
+    return tpl(check(template_leftovers(idevice), two_subjects()))["status"]
+
+
+def test_each_template_placeholder_left_in_asks_for_review():
+    """Every placeholder of the official template, as it comes in the .elpx (#56 review)."""
+    for html in (
+        COVER.format(area="Área, materia o ámbito", level="Matemáticas"),
+        COVER.format(area="Matemáticas", level="Nivel/Ciclo/Curso y Etapa "),
+        COVER.format(area="Biología", level="3.er ciclo EP"),
+        "<p><strong>Ejemplo de redacción (pulsa la papelera cuando lo hayas leído)</strong></p><p>«En este REA…»</p>",
+        "<p>Escribir aquí la información para el alumnado.</p>",
+        "<p>Ejemplo (borrar)</p>",
+        "<h2>Título de la caja de información</h2><p>Texto.</p>",
+        "<h2> Título de la actividad 2 </h2>",
+    ):
+        assert tpl_status(html) == "REVIEW", html
+    for block_name in ("Título de la caja de información", "Título de la actividad ", "Título de la actividad 1"):
+        assert tpl_status("<p>Texto.</p>", block_name) == "REVIEW", block_name
+
+
+def test_prose_that_mentions_the_placeholders_is_not_a_leftover():
+    """Only a whole paragraph, cover line or block title is a placeholder; the cover filled in passes (#56 review)."""
+    filled = (
+        '<svg><text><tspan x="0">Volcanes de Canarias</tspan></text>'
+        '<text><tspan x="0">Área, materia o ámbito: Biología</tspan><tspan x="0">3.er ciclo EP</tspan></text></svg>'
+    )
+    for html in (
+        "<p>Trabaja un criterio de cada área, materia o ámbito del currículo.</p>",
+        "<h2>Ejemplo de redacción de una noticia</h2><p>Lee el texto.</p>",
+        "<p>Escribir aquí tu respuesta.</p>",
+        "<p>Pon el título de la actividad en tu cuaderno.</p>",
+        filled,
+    ):
+        assert tpl_status(html) == "PASS", html
+    assert tpl_status("<p>Texto.</p>", "Título de la actividad: el volcán") == "PASS"
+
+
+def test_hidden_template_boxes_are_not_published_so_they_pass():
+    """Neither visible nor in teacher mode: the box never reaches the published resource (#56 review)."""
+    note = "<p>Instrucciones (borrar antes de publicar)</p>"
+    assert tpl_status(note, learner_visible=False) == "PASS"
+    assert tpl_status(note, teacher_only=True) == "REVIEW"
+
+
+def test_the_same_page_name_on_two_pages_names_both():
+    """Pages are told apart by id, not by name (#56 review)."""
+    leftovers = [
+        Idevice(
+            page, "Actividades", "b", page, "text", None, True, "<p>Escribir aquí la información para el alumnado.</p>"
+        )
+        for page in ("p8", "p9")
+    ]
+    assert "«Actividades» y «Actividades»" in tpl(check(template_leftovers(*leftovers), two_subjects()))["message"]
+
+
 def test_teacher_recommendations_stay_in_teacher_mode_but_not_for_learners():
     advice = {"block_name": "Recomendaciones para el profesorado"}
-    hidden = Idevice("p8", "Actividades", "b8", "h", "text", None, False, "<p>Sugerencias.</p>", **advice)
+    hidden = Idevice(
+        "p8", "Actividades", "b8", "h", "text", None, False, "<p>Sugerencias.</p>", teacher_only=True, **advice
+    )
     assert tpl(check(template_leftovers(hidden), two_subjects()))["status"] == "PASS"
     shown = Idevice("p8", "Actividades", "b8", "v", "text", None, True, "<p>Sugerencias.</p>", **advice)
     result = tpl(check(template_leftovers(shown), two_subjects()))
     assert (result["status"], "pásalas a modo docente" in result["message"]) == ("REVIEW", True)
+    assert "sin borrar" not in result["message"]
 
 
 def test_a_mentoring_note_inside_teacher_recommendations_is_an_indication():
     note = "<p>Indicación para la mentoría (borrar antes de publicar)</p>"
-    box = Idevice(
-        "p8", "Actividades", "b8", "m", "text", None, False, note, block_name="Recomendaciones para el profesorado"
-    )
+    advice = {"block_name": "Recomendaciones para el profesorado"}
+    box = Idevice("p8", "Actividades", "b8", "m", "text", None, False, note, teacher_only=True, **advice)
     result = tpl(check(template_leftovers(box), two_subjects()))
     assert result["status"] == "REVIEW"
     assert "modo docente" not in result["message"]
+
+
+def test_shown_teacher_recommendations_with_a_note_inside_report_both():
+    """The note must go and the recommendations must move to teacher mode: both are said (#56 review)."""
+    note = "<p>Indicación para la mentoría (borrar antes de publicar)</p><p>Sugerencias.</p>"
+    box = Idevice(
+        "p8", "Actividades", "b8", "m", "text", None, True, note, block_name="Recomendaciones para el profesorado"
+    )
+    result = tpl(check(template_leftovers(box), two_subjects()))
+    assert "sin borrar" in result["message"]
+    assert "pásalas a modo docente" in result["message"]
+    assert [e["idevice_id"] for e in result["evidence"]] == ["m"]
 
 
 # CUR-006: the cover says the same area and course as the declaration (#54).
@@ -1006,6 +1119,104 @@ def test_the_cover_of_an_infantil_or_a_dotted_ep_proposal(curriculum):
     assert cover_rule(check(wrong_cycle, curriculum))["status"] == "REVIEW"
 
 
+def cover_status(cover, *criteria, curriculum):
+    return cover_rule(check(with_cover(cover, *criteria), curriculum))["status"]
+
+
+@pytest.mark.parametrize(
+    ("cover", "criterion", "status"),
+    [
+        # A cycle's ordinal is not the course: 3rd cycle of Primaria is 5th and 6th, not 3rd (#57 review).
+        ("<p>3.er ciclo EP · Conocimiento del Medio</p>", "PC9N03CE1.1", "REVIEW"),
+        ("<p>Tercer ciclo EP · Conocimiento del Medio</p>", "PC9N03CE1.1", "REVIEW"),
+        ("<p>2.º ciclo de EI · Descubrimiento y exploración del entorno</p>", "IDE302CE1.1", "REVIEW"),
+        ("<p>3.º de Primaria · Conocimiento del Medio</p>", "PC9N03CE1.1", "PASS"),
+        # «3 o 4 sesiones», «3.er trimestre»: numbers that are not the course.
+        ("<p>1.º ESO · Biología y Geología · 3 o 4 sesiones</p>", "SBIG03CE1.1", "REVIEW"),
+        ("<p>1.º ESO · Biología y Geología · De 3 a 5 sesiones</p>", "SBIG03CE1.1", "REVIEW"),
+        ("<p>1.º ESO · Biología y Geología · 3.er trimestre</p>", "SBIG03CE1.1", "REVIEW"),
+        ("<p>3.º ESO · Biología y Geología · 3 o 4 sesiones</p>", "SBIG03CE1.1", "PASS"),
+        # The degree sign some covers use for «º».
+        ("<p>6° de Primaria · Conocimiento del Medio</p>", "PC9N06CE1.1", "PASS"),
+        ("<p>5° de Primaria · Conocimiento del Medio</p>", "PC9N06CE1.1", "REVIEW"),
+        # A foreign language is named by the language alone, and must be that one.
+        ("<p>Inglés · 1.º ESO</p>", "SLNT01CE1.1", "PASS"),
+        ("<p>Lengua extranjera (Francés) · 1.º ESO</p>", "SLNT01CE1.1", "REVIEW"),
+        ("<p>Francés · 1.º ESO</p>", "SSGN01CE1.1", "PASS"),
+        # «Matemáticas A» and «Matemáticas B» are different subjects.
+        ("<p>Matemáticas A · 4.º ESO</p>", "SMMA04CE1.1", "PASS"),
+        ("<p>Matemáticas B · 4.º ESO</p>", "SMMA04CE1.1", "REVIEW"),
+        # The Roman numeral of a Bachillerato subject is its course, checked apart.
+        ("<p>Matemáticas · 1.º Bachillerato</p>", "BMTI01CE1.1", "PASS"),
+        ("<p>Matemáticas · 2.º Bachillerato</p>", "BMTI01CE1.1", "REVIEW"),
+        # Infantil by age: the 4th course is the class of 3-year-olds.
+        ("<p>Educación Infantil 3 años · Descubrimiento y exploración del entorno</p>", "IDE304CE1.1", "PASS"),
+        ("<p>Educación Infantil 4 años · Descubrimiento y exploración del entorno</p>", "IDE304CE1.1", "REVIEW"),
+        # Dotted and short stage names.
+        ("<p>1.º E.S.O. · Biología y Geología</p>", "SBIG01CE1.1", "PASS"),
+        ("<p>1.º Bach. · Matemáticas</p>", "BMTI01CE1.1", "PASS"),
+        ("<p>1.º BACH · Matemáticas</p>", "BMTI01CE1.1", "PASS"),
+        # «por eso» is not the stage.
+        ("<p>1.º · Biología y Geología, por eso</p>", "SBIG01CE1.1", "REVIEW"),
+        ("<p>1.º · Biología y Geología · Eso es</p>", "SBIG01CE1.1", "REVIEW"),
+        # The template's labels kept with their values filled in.
+        (
+            "<p>Área, materia o ámbito: Conocimiento del Medio</p><p>Nivel/Ciclo/Curso y Etapa: 3.º de Primaria</p>",
+            "PC9N03CE1.1",
+            "PASS",
+        ),
+        (
+            "<p>Área, materia o ámbito: Matemáticas</p><p>Nivel/Ciclo/Curso y Etapa: 3.º de Primaria</p>",
+            "PC9N03CE1.1",
+            "REVIEW",
+        ),
+        (
+            "<p>Área, materia o ámbito</p><p>3.º de Primaria · Conocimiento del Medio</p>",
+            "PC9N03CE1.1",
+            "NOT_APPLICABLE",
+        ),
+    ],
+)
+def test_what_the_cover_says(curriculum, cover, criterion, status):
+    assert cover_status(cover, criterion, curriculum=curriculum) == status
+
+
+def test_a_hidden_idevice_on_the_cover_does_not_give_the_course(curriculum):
+    package = with_cover("<p>Biología y Geología · ESO</p>", "SBIG01CE1.1")
+    note = Idevice("p9", "Portada", "b8", "n", "text", None, False, "<p>1.º ESO</p>")
+    hidden = Package(package.sha256, [note, *package.idevices], package.properties, package.pages)
+    assert cover_rule(check(hidden, curriculum))["status"] == "REVIEW"
+    shown = Package(
+        package.sha256, [replace(note, learner_visible=True), *package.idevices], package.properties, package.pages
+    )
+    assert cover_rule(check(shown, curriculum))["status"] == "PASS"
+
+
+def test_the_cover_page_is_found_by_word(curriculum):
+    package = with_cover("<p>3.º de Primaria · Conocimiento del Medio</p>", "PC9N03CE1.1")
+    for name, status in (("1. Portada ", "PASS"), ("Contraportada", "NOT_APPLICABLE")):
+        renamed = [replace(i, page_name=name) if i.page_name == "Portada" else i for i in package.idevices]
+        result = cover_rule(check(Package(package.sha256, renamed, package.properties, package.pages), curriculum))
+        assert result["status"] == status, name
+
+
+def test_a_subject_missing_from_the_curriculum_is_unknown():
+    result = cover_rule(check(with_cover("<p>1.º ESO · Matemáticas</p>", "X01CE1.1"), two_subjects()))
+    assert result["status"] == "UNKNOWN"
+    assert "asig:X01" in result["message"]
+
+
+def test_a_declaration_of_another_dataset_is_unknown(curriculum):
+    package = with_cover("<p>1.º ESO · Biología y Geología</p>", "SBIG01CE1.1")
+    lomloe = [
+        replace(i, json_properties=i.json_properties.replace('"ES-CN"', '"ES-AN"')) if i.type == "lomloe" else i
+        for i in package.idevices
+    ]
+    result = cover_rule(check(Package(package.sha256, lomloe, package.properties, package.pages), curriculum))
+    assert result["status"] == "UNKNOWN"
+    assert "ES-AN" in result["message"]
+
+
 # SA-009: an iDevice used as an assessment instrument (#39, proposed by the reviewer).
 
 
@@ -1038,3 +1249,103 @@ def test_metacognition_need_not_be_called_que_he_aprendido():
 def test_an_oa_without_any_reflection_only_gets_a_suggestion():
     report = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
     assert statuses(report, "OA-004") == ["SUGGESTION"]
+
+
+def with_page(package, page, *idevices):
+    """The package with one more page and its iDevices."""
+    return Package(package.sha256, [*package.idevices, *idevices], package.properties, [*package.pages, page])
+
+
+def sa_009(package, **options):
+    return sa(check(package, two_subjects(), resource_type="sa", **options))["SA-009"]
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        # Only the instrument's own words name the page, not the technique or the criterion (#58 review).
+        "<p>Técnica: análisis de producciones de Actividades · Instrumento: informe escrito</p>",
+        "<p>Criterio de evaluación X01CE1.1 · Instrumento: informe escrito</p>",
+        # A subpage of the guide is not where learners do the instrument, even with an activity.
+        "<p>Instrumento: informe escrito de la Evaluación</p>",
+        # A page without activities: the instrument is done elsewhere.
+        "<p>Instrumento: informe escrito del Producto final</p>",
+    ],
+)
+def test_a_page_is_an_instrument_only_when_the_instrument_names_a_page_with_activities(guide):
+    package = sa_package(guide, activities=("form",))
+    package = with_page(
+        package,
+        Page("p6", "Evaluación", "p1", 6, True),
+        Idevice("p6", "Evaluación", "b6", "e", "form", None, True),
+    )
+    package = with_page(
+        package,
+        Page("p7", "Producto final", "", 7, True),
+        Idevice("p7", "Producto final", "b7", "f", "text", None, True, "<p>Haz un informe.</p>"),
+    )
+    assert sa_009(package)["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        # Each instrument of the label is classified apart: the oral presentation does not hide the quiz.
+        "<p>Instrumentos: exposición oral y cuestionario de Actividades</p>",
+        # Every label of a paragraph counts, not just the first one.
+        "<p>Instrumento: exposición oral · Instrumento: cuestionario de Actividades</p>",
+        # An empty item of the list is no instrument.
+        "<p>Instrumentos: exposición oral, , cuestionario de Actividades</p>",
+    ],
+)
+def test_every_instrument_of_a_paragraph_is_checked(guide):
+    result = sa_009(sa_package(guide, activities=("form",)))
+    assert result["status"] == "REVIEW"
+    assert result["message"].endswith(": «Actividades».")
+
+
+def test_two_labels_in_a_paragraph_give_two_rows():
+    guide = "<p>Instrumento: exposición oral · Instrumento: cuestionario de Actividades</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert [(r["instrument"], r["where"]) for r in rows if r["criterion"] == "X01CE1.1"] == [
+        ("exposición oral", "fuera del recurso"),
+        ("cuestionario de Actividades", "iDevice de la página «Actividades»"),
+    ]
+
+
+def test_an_instrument_with_parts_inside_and_outside_says_both():
+    guide = "<p>Instrumentos: exposición oral y cuestionario de Actividades</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso, iDevice de la página «Actividades»"
+
+
+def test_without_instruments_sa_009_does_not_apply():
+    assert sa_009(sa_package("<p>Contexto: volcanes.</p>"))["status"] == "NOT_APPLICABLE"
+
+
+def test_sa_009_applies_to_an_oa_that_includes_assessment():
+    package = sa_package("<p>Instrumento: cuestionario de Actividades</p>", activities=("form",))
+    evaluated = sa(check(package, two_subjects(), resource_type="oa", includes_evaluation=True))
+    assert evaluated["SA-009"]["status"] == "REVIEW"
+    assert "SA-009" in oa_003_message(check(package, two_subjects(), resource_type="oa", includes_evaluation=True))
+
+
+def oa_003_message(report):
+    return next(r["message"] for r in report["results"] if r["rule"] == "OA-003")
+
+
+def test_pages_whose_parents_loop_are_not_in_the_guide():
+    """An untrusted package can make two pages each other's parent: the walk up stops."""
+    package = sa_package("<p>Instrumento: cuestionario de Bucle</p>")
+    package = with_page(
+        package, Page("p8", "Bucle", "p9", 8, True), Idevice("p8", "Bucle", "b8", "q", "form", None, True)
+    )
+    package = with_page(package, Page("p9", "Otra", "p8", 9, True))
+    assert sa_009(package)["status"] == "REVIEW"
+
+
+def test_sa_009_with_the_general_vocabulary_speaks_of_activities():
+    guide = "<p>Instrumento: cuestionario de Actividades</p>"
+    result = sa_009(sa_package(guide, activities=("form",)), glossary="general")
+    assert result["message"] == "Una actividad del recurso sirve para valorar el criterio: «Actividades»."
+    assert "instrumento" not in sa_009(sa_package(), glossary="general")["message"].lower()
