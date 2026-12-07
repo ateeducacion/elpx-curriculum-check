@@ -6,6 +6,7 @@ import os
 import tempfile
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 
 # ponytail: resolves from the source tree (editable install); package the manifest if this is ever distributed
@@ -45,6 +46,23 @@ def fetch(source, cache_dir):
         out.write(data)
     os.replace(tmp, path)
     return path
+
+
+def extract(source, cache_dir, name):
+    """The pinned ZIP, extracted once to cache_dir/<name>-<sha256 prefix>; downloads go to cache_dir/sources.
+
+    It is extracted to a temporary directory and renamed at the end: an interrupted run never leaves a partial tree
+    that a later one would take for whole.
+    """
+    cache_dir = Path(cache_dir)
+    target = cache_dir / f"{name}-{source['sha256'][:16]}"
+    if target.is_dir():
+        return target
+    archive_path = fetch(source, cache_dir / "sources")
+    with tempfile.TemporaryDirectory(dir=cache_dir) as tmp, zipfile.ZipFile(archive_path) as archive:
+        archive.extractall(Path(tmp) / name)
+        os.replace(Path(tmp) / name, target)
+    return target
 
 
 def _sha256(data):

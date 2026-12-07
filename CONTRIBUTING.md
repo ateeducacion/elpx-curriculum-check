@@ -66,7 +66,7 @@ Para cada caso comprueba un contrato:
 - El Markdown y el prompt se construyen sin errores.
 - El caso termina en menos de 20 s.
 
-Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guarda con `--replay SEMILLA:N --save caso.elpx`. Después se escribe un test de regresión mínimo con ese fallo (sin subir el archivo), se arregla y se añade su mutante.
+Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guarda con `--replay SEMILLA:N --save caso.elpx` (`--save` solo vale con `--replay`). El límite de tiempo usa `SIGALRM`, así que el fuzz solo funciona en sistemas POSIX (Linux, macOS). Después se escribe un test de regresión mínimo con ese fallo (sin subir el archivo), se arregla y se añade su mutante.
 
 Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica Pyodide):
 
