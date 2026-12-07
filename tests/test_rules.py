@@ -1454,6 +1454,60 @@ def test_assessment_sections_as_guides_title_them(title, parent):
     assert assessment_signal(with_text_page(title, parent))
 
 
+def oa_with_evaluation(package):
+    """Whether an OA counts as including assessment: OA-003 then gives way to the SA assessment rules."""
+    return statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["NOT_APPLICABLE"]
+
+
+@pytest.mark.parametrize(
+    ("title", "parent"),
+    [
+        # Assessment sections of real guides, which main counted and #60 had stopped counting.
+        ("Evaluación de los aprendizajes", ""),
+        ("Evaluación de aprendizajes", ""),
+        ("Evaluación del aprendizaje", ""),
+        ("Evaluación de la situación de aprendizaje", ""),
+        ("Evaluación del alumnado", ""),
+        ("Orientaciones y evaluación", "p1"),
+        ("Evaluación y orientaciones", "p1"),
+        ("Evaluación", "p1"),
+        # The triad «de evaluación» is an assessment section too.
+        ("Instrumentos de evaluación", ""),
+        ("Técnicas e instrumentos de evaluación", ""),
+    ],
+)
+def test_an_oa_with_an_assessment_section_includes_assessment(title, parent):
+    assert oa_with_evaluation(with_text_page(title, parent))
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Evaluación de daños",
+        "Evaluación de riesgos",
+        "Evaluación de daños y aprendizajes",
+        "Instrumentos herreños",
+        "Instrumentos",
+        "Técnicas",
+        "Orientaciones",
+        "Orientaciones y recursos",
+    ],
+)
+def test_an_oa_with_pages_that_only_mention_evaluation_does_not_include_assessment(title):
+    assert not oa_with_evaluation(with_text_page(title))
+
+
+def test_an_assessment_section_without_text_of_its_own_does_not_include_assessment():
+    for title in ("Evaluación de los aprendizajes", "Instrumentos de evaluación"):
+        assert not oa_with_evaluation(with_page(oa_package("X01CE1.1"), Page("p8", title, "", 8, True)))
+
+
+def test_a_triad_section_is_quoted_once_in_the_type_signal():
+    signals = check(with_text_page("Instrumentos de evaluación"), two_subjects())["resourceType"]["signals"]
+    reason = next(s["reason"] for s in signals if "apartados de evaluación" in s["reason"])
+    assert reason.count("Instrumentos de evaluación") == 1
+
+
 def test_a_story_page_does_not_make_the_template_evaluation_page_own_assessment():
     """Only an «Evaluación» section with text of its own counts, not any page with the word (#60 review)."""
     package = with_text_page("Evaluación de daños")
