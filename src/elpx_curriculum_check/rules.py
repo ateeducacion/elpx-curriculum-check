@@ -6,8 +6,8 @@ import re
 import unicodedata
 from html.parser import HTMLParser
 
-REPORT_VERSION = "0.5.0"
-RULESET_VERSION = "0.6.0"
+REPORT_VERSION = "0.6.0"
+RULESET_VERSION = "0.7.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-00{n}" for n in range(1, 9))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -70,9 +70,11 @@ def activity_kind(idevice):
     return "informativo" if idevice.type in INFORMATIVO else "sin_interpretar"
 
 
-def check(package, curriculum, scope=(), resource_type="auto", includes_evaluation=False):
+def check(package, curriculum, scope=(), resource_type="auto", includes_evaluation=False, glossary=None):
     """scope: subject-course codes (SBIG01 or asig:SBIG01) the resource is meant for.
     resource_type: "oa", "sa" or "auto" (detected from the package); the declared type wins over the detected one.
+    glossary: assessment vocabulary, "canarias" or "general"; by default Canarias unless the declarations use
+    another curriculum dataset.
     """
     scope = [code if code.startswith("asig:") else f"asig:{code}" for code in scope]
     # Rules each lomloe iDevice answers; without a scope, CUR-002 is answered once for the resource.
@@ -99,6 +101,10 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     effective, assessment = effective_type(kind), []
     texts = _texts(package)
     criteria = _criteria(declarations, curriculum)[0]
+    datasets = {d["dataset"] for d in declarations} - {None}
+    if glossary not in GLOSSARIES:
+        glossary = "general" if datasets and DATASET not in datasets else "canarias"
+    words = SA_MESSAGES[glossary]
     if effective == "oa":
         results = [r for r in results if r["rule"] != "EVD-003"]
         results += _check_oa(package, curriculum, declarations, kind, activities)
@@ -107,14 +113,17 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         not_required = "No se exige en un Objeto de Aprendizaje."
         results += [_result(rule, "NOT_APPLICABLE", None, not_required) for rule in SA_RULES if rule not in applied]
         if evaluated:
-            found, assessment = _check_sa(package, texts, criteria, activities)
+            found, assessment = _check_sa(package, texts, criteria, activities, words)
             results += [r for r in found if r["rule"] in applied]
     elif effective == "sa":
         not_required = "No se exige en una Situación de Aprendizaje."
         results += [_result(rule, "NOT_APPLICABLE", None, not_required) for rule in OA_RULES]
-        found, assessment = _check_sa(package, texts, criteria, activities)
+        found, assessment = _check_sa(package, texts, criteria, activities, words)
         results += found
-    results.append(_check_terms(texts))
+    if glossary == "canarias":
+        results.append(_check_terms(texts))
+    else:
+        results.append(_result("TERM-001", "NOT_APPLICABLE", None, "Solo se aplica con la terminología de Canarias."))
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
@@ -122,6 +131,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         "curriculum": {"version": curriculum.version, "sha256": curriculum.sha256},
         "scope": scope,
         "resourceType": kind,
+        "glossary": glossary,
         "declarations": declarations,
         "assessment": assessment,
         "results": results,
@@ -417,7 +427,42 @@ def _assessment_rows(declared, criteria):
     return rows
 
 
-def _check_sa(package, texts, criteria, activities):
+GLOSSARIES = ("canarias", "general")
+# SA messages by vocabulary. Canarias names the triad (instrument, technique, tool); the general vocabulary names
+# each element by its function, because elsewhere a rubric is often called an instrument.
+SA_MESSAGES = {
+    "canarias": {
+        "declared": "Constan los instrumentos de evaluación.",
+        "undeclared": "No consta qué instrumentos se usan.",
+        "only_tool": " Hay una herramienta de evaluación, pero no consta el producto que valora.",
+        "tool": "Hay herramienta de evaluación.",
+        "no_tool": "No se encuentra ninguna herramienta de evaluación.",
+        "technique": "Se indican las técnicas de evaluación.",
+        "no_technique": "No se indican las técnicas de evaluación.",
+        "varied": "Los instrumentos son variados.",
+        "one": "Solo consta un instrumento.",
+        "none": "No constan instrumentos.",
+        "unweighted": "No se puntúan ni ponderan los instrumentos.",
+        "weighted": "Se puntúa o pondera un instrumento.",
+    },
+    "general": {
+        "declared": "Consta lo que produce el alumnado para aportar evidencias.",
+        "undeclared": "No consta qué produce el alumnado para aportar evidencias.",
+        "only_tool": " Hay una rúbrica o lista de cotejo, pero no consta qué producción del alumnado valora.",
+        "tool": "Consta con qué valora el profesorado el logro.",
+        "no_tool": "No consta con qué valora el profesorado el logro (rúbrica, lista de cotejo, escala, diana).",
+        "technique": "Consta cómo recoge la información el profesorado.",
+        "no_technique": "No consta cómo recoge la información el profesorado.",
+        "varied": "Las producciones del alumnado son variadas.",
+        "one": "Solo consta un tipo de producción del alumnado.",
+        "none": "No constan producciones del alumnado.",
+        "unweighted": "No se puntúan ni ponderan las producciones del alumnado.",
+        "weighted": "Se puntúa o pondera una producción del alumnado.",
+    },
+}
+
+
+def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"]):
     """SA-001 to SA-008: orientations for a learning situation. Never a FAIL."""
     pages = [p.name for p in package.pages if p.learner_visible and not re.search(r"\bguia\b", _fold(p.name))]
     declared = [
@@ -455,31 +500,28 @@ def _check_sa(package, texts, criteria, activities):
         found(
             "SA-003",
             declared,
-            "Constan los instrumentos de evaluación.",
-            "No consta qué instrumentos se usan."
-            + (" Hay una herramienta de evaluación, pero no consta el producto que valora." if has_tool else ""),
+            words["declared"],
+            words["undeclared"] + (words["only_tool"] if has_tool else ""),
             "herramienta" if has_tool else None,
             where(i for _, _, i in declared),
         ),
-        found(
-            "SA-004", has_tool, "Hay herramienta de evaluación.", "No se encuentra ninguna herramienta de evaluación."
-        ),
+        found("SA-004", has_tool, words["tool"], words["no_tool"]),
         found(
             "SA-005",
             TECHNIQUES.search(folded) or any(row["technique"] for _, row, _ in declared),
-            "Se indican las técnicas de evaluación.",
-            "No se indican las técnicas de evaluación.",
+            words["technique"],
+            words["no_technique"],
         ),
         (
-            found("SA-006", len(instruments) > 1, "Los instrumentos son variados.", "Solo consta un instrumento.")
+            found("SA-006", len(instruments) > 1, words["varied"], words["one"])
             if instruments
-            else _result("SA-006", "NOT_APPLICABLE", None, "No constan instrumentos.")
+            else _result("SA-006", "NOT_APPLICABLE", None, words["none"])
         ),
         found(
             "SA-007",
             not weighted,
-            "No se puntúan ni ponderan los instrumentos.",
-            "Se puntúa o pondera un instrumento.",
+            words["unweighted"],
+            words["weighted"],
             evidence=() if not weighted else where(weighted),
         ),
         # Advisable, not required: a suggestion that never counts as something to review.

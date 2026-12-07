@@ -46,11 +46,11 @@ def mutate(package, mutation):
 
 
 def not_passing(report):
-    """Alignment findings; the resource type (TIP-001) is not part of a mutation."""
+    """Alignment findings; the resource type (TIP-001) and the vocabulary (TERM-001) are not part of a mutation."""
     return {
         (r["rule"], r["target"], r["status"])
         for r in report["results"]
-        if r["status"] != "PASS" and r["rule"] != "TIP-001"
+        if r["status"] != "PASS" and r["rule"] not in ("TIP-001", "TERM-001")
     }
 
 

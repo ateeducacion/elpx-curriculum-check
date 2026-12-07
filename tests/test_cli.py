@@ -39,3 +39,12 @@ def test_cli_declares_the_resource_type(corpus, curriculum_path, capsys):
     assert (kind["declared"], kind["includesEvaluation"]) == ("oa", True)
     main([package, "--curriculum", curriculum])
     assert json.loads(capsys.readouterr().out)["resourceType"]["declared"] is None
+
+
+def test_cli_chooses_the_assessment_vocabulary(corpus, curriculum_path, capsys):
+    root, _ = corpus
+    package, curriculum = str(root / "valid/lomloe-es-cn.elpx"), str(curriculum_path)
+    main([package, "--curriculum", curriculum, "--glossary", "general"])
+    assert json.loads(capsys.readouterr().out)["glossary"] == "general"
+    main([package, "--curriculum", curriculum])
+    assert json.loads(capsys.readouterr().out)["glossary"] == "canarias"

@@ -128,6 +128,18 @@
             <input type="radio" name="kind" value="auto" checked />
             <span><strong>Que lo detecte el revisor</strong></span>
           </label>
+          <label class="kind-glossary">
+            <span>Terminología de evaluación</span>
+            <select id="glossary" aria-describedby="glossary-help">
+              <option value="">Según el currículo del archivo</option>
+              <option value="canarias">Canarias</option>
+              <option value="general">Otro marco (terminología general)</option>
+            </select>
+          </label>
+          <p class="hint" id="glossary-help">
+            En Canarias, la rúbrica y la lista de cotejo son herramientas, no instrumentos. Con otro marco, cada elemento
+            se nombra por su función. Por defecto, Canarias si el archivo usa su currículo.
+          </p>
         </fieldset>
 
         <details class="scope" id="scope">
