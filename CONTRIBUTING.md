@@ -43,6 +43,7 @@ _mutant(
 - **Al añadir una regla o un filtro,** añade el mutante de la propiedad que protege. Cada módulo de `src` necesita al menos uno, salvo los exentos de `EXEMPT`.
 - **El texto sustituido aparece una sola vez en su archivo.** Si alguien reformatea esa línea, el mutante se rompe (`tests/test_mutation.py` lo detecta) y hay que volver a revisarlo.
 - **Para probar solo unos pocos,** pasa parte de sus nombres: `uv run python scripts/mutation.py cover`.
+- **Antes de aplicar ningún mutante,** cada conjunto de tests que corre un mutante tiene que pasar sin mutar. Un filtro que no casa con ningún nombre falla. Un mutante mata si los tests fallan, se cuelgan o no llegan a ejecutarse (un error de importación).
 
 No tiene que ver con las mutaciones de `evaluation/mutations.json`. Aquellas cambian el **recurso** para medir las reglas; estas cambian el **código** para medir los tests.
 
