@@ -136,6 +136,11 @@ const ADVICE = {
     what: "Son instrucciones para quien prepara el recurso; el alumnado no debería verlas.",
     todo: "Bórralas antes de publicar. Las «Recomendaciones para el profesorado» no se borran: si las ve el alumnado, pásalas a modo docente.",
   },
+  "TPL-001 REVIEW recomendaciones": {
+    title: "El alumnado ve las recomendaciones para el profesorado",
+    what: "Son orientaciones para el profesorado: se quedan en el recurso, pero el alumnado no debería verlas.",
+    todo: "No las borres: pásalas a modo docente.",
+  },
   "TERM-001 REVIEW": {
     title: "Se llama instrumento a una herramienta",
     what: "Los instrumentos de evaluación son los productos del alumnado. La rúbrica, la lista de cotejo, la escala de valoración y la diana son herramientas del profesorado.",
@@ -794,7 +799,12 @@ function suggestions(results, details) {
 
 function finding(result, details) {
   const kind = result.status.toLowerCase();
-  const variant = result.rule === "DEC-001" && result.message.includes("competencias clave") ? " competencias" : "";
+  const variant =
+    result.rule === "DEC-001" && result.message.includes("competencias clave")
+      ? " competencias"
+      : result.rule === "TPL-001" && !result.message.includes("sin borrar")
+        ? " recomendaciones"
+        : "";
   const texts = state.general ? { ...ADVICE, ...ADVICE_GENERAL } : ADVICE;
   const advice = texts[`${result.rule} ${result.status} ${result.target}`] ?? texts[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
@@ -826,6 +836,9 @@ function evidenceLine(result) {
 function whatFor(result, advice, info) {
   if (result.rule === "TERM-001") return `${result.message.split("»:")[0]}». ${advice.what}`;
   // The title already says what is left: the message only adds where.
+  if (result.rule === "TPL-001" && !result.message.includes("sin borrar")) {
+    return `Están en ${result.message.match(/ de (.*) las ve el alumnado/)[1]}. ${advice.what}`;
+  }
   if (result.rule === "TPL-001") {
     return `${result.message.replace("Quedan indicaciones de la plantilla sin borrar en", "Están en")} ${advice.what}`;
   }
