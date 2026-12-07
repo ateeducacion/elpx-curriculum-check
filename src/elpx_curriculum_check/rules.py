@@ -96,7 +96,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     results.append(_check_type(kind))
     # OA and SA rules only appear once the type is known. In an OA, OA-002 replaces EVD-003, and the SA rules about
     # assessment apply only if it includes assessment.
-    effective, assessment = _effective_type(kind), []
+    effective, assessment = effective_type(kind), []
     texts = _texts(package)
     criteria = _criteria(declarations, curriculum)[0]
     if effective == "oa":
@@ -234,7 +234,7 @@ def _criteria(declarations, curriculum):
     return criteria, subjects
 
 
-def _effective_type(kind):
+def effective_type(kind):
     if kind["declared"]:
         return kind["declared"]
     return kind["detected"] if kind["confidence"] in ("high", "medium") else None
