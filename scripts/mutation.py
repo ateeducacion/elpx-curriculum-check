@@ -81,8 +81,8 @@ MUTANTS = [
     _mutant(
         "an unwritten checklist is not a leftover of the template",
         "rules.py",
-        "            or _unwritten_checklist(idevice)\n",
-        "",
+        " or _unwritten_checklist(idevice):",
+        ":",
         RULES,
     ),
     _mutant(
