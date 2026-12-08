@@ -972,6 +972,39 @@ def test_each_template_placeholder_left_in_asks_for_review():
         assert tpl_status("<p>Texto.</p>", block_name) == "REVIEW", block_name
 
 
+def test_the_reminder_to_delete_the_message_is_a_leftover():
+    """«Créditos y descarga» of the official template, visible to learners (#56 review)."""
+    for html in (
+        "<p>Revisa la información en los diferentes campos atendiendo al contenido que se haya incorporado. "
+        "(Recuerda eliminar este mensaje al finalizar el diseño del REA).</p>",
+        "<p>Borra este mensaje antes de publicar.</p>",
+    ):
+        assert tpl_status(html) == "REVIEW", html
+    for html in ("<p>Elimina el mensaje de error y vuelve a intentarlo.</p>", "<p>Este mensaje es para ti.</p>"):
+        assert tpl_status(html) == "PASS", html
+
+
+def test_a_placeholder_left_in_the_teacher_recommendations_says_the_box_stays():
+    """The placeholder goes, the recommendation stays (#56 review)."""
+    box = Idevice(
+        "p9",
+        "Actividades",
+        "b9",
+        "r",
+        "text",
+        None,
+        False,
+        "<p>Escribir aquí la información para el profesorado.</p>",
+        block_name="Recomendaciones para el profesorado",
+        teacher_only=True,
+    )
+    result = tpl(check(template_leftovers(box), two_subjects()))
+    assert result["status"] == "REVIEW"
+    assert "«Recomendaciones para el profesorado» de «Actividades»" in result["message"]
+    assert "la caja se queda" in result["message"]
+    assert "sin borrar" not in result["message"]
+
+
 def test_prose_that_mentions_the_placeholders_is_not_a_leftover():
     """Only a whole paragraph, cover line or block title is a placeholder; the cover filled in passes (#56 review)."""
     filled = (
@@ -1334,3 +1367,23 @@ def test_sa_009_with_the_general_vocabulary_speaks_of_activities():
     result = sa_009(sa_package(guide, activities=("form",)), glossary="general")
     assert result["message"] == "Una actividad del recurso sirve para valorar el criterio: «Actividades»."
     assert "instrumento" not in sa_009(sa_package(), glossary="general")["message"].lower()
+
+
+@pytest.mark.parametrize(
+    ("cover", "criterion", "status"),
+    [
+        # The official acronym of the area, the notation of its Materia node, with or without the stage letter
+        # (#57 review).
+        ("<p>PC9N · 3.er ciclo EP</p>", "PC9N06CE5.2", "PASS"),
+        ("<p>C9N · 6.º de Primaria</p>", "PC9N06CE5.2", "PASS"),
+        ("<p>EAR · 3.er ciclo EP</p>", "PEAR06CE1.1", "PASS"),
+        # A whole word, the declared area's and in capitals.
+        ("<p>PMAT · 3.er ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+        ("<p>PC9N06CE5.2 · 3.er ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+        ("<p>pc9n · 3.er ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+        # The acronym names the area, not the course.
+        ("<p>PC9N · 2.º ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+    ],
+)
+def test_the_cover_may_name_the_area_by_its_official_acronym(curriculum, cover, criterion, status):
+    assert cover_status(cover, criterion, curriculum=curriculum) == status
