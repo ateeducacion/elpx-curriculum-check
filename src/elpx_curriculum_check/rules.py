@@ -159,7 +159,7 @@ TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
 TEMPLATE_NOTE = re.compile(
     r"borrar antes de publicar|si la propuesta del rea lo requiere|\(borrar\)"
     r"|eliminar o duplicar tantas veces como sea necesario|ejemplo de redaccion \(pulsa la papelera"
-    r"|subtitulo que concreta o matiza la propuesta"
+    r"|subtitulo que concreta o matiza la propuesta|\b(?:elimina|borra)r? este mensaje\b"
 )
 # TPL-001. Placeholders left unchanged: they count only as a whole paragraph, cover line or block title.
 TEMPLATE_PLACEHOLDER = re.compile(
@@ -831,29 +831,33 @@ def _location(idevice):
 def _check_template(package):
     """TPL-001: the template's indications are for whoever prepares the resource and must go before publishing. Its
     «Recomendaciones para el profesorado» stay, in teacher mode. A hidden iDevice is never published: it passes."""
-    indications, shown = [], []
+    indications, advice, shown = [], [], []
     for idevice in package.idevices:
         if not (idevice.learner_visible or idevice.teacher_only):
             continue
         title, units = " ".join(_fold(idevice.block_name).split()), _units(idevice.html_view)
-        if (
-            TEMPLATE_NOTE.search(" ".join(units))
-            or any(TEMPLATE_PLACEHOLDER.fullmatch(u) for u in (title, *units))
-            or _unwritten_checklist(idevice)
-        ):
+        if TEMPLATE_NOTE.search(" ".join(units)):
             indications.append(idevice)
+        elif any(TEMPLATE_PLACEHOLDER.fullmatch(u) for u in (title, *units)) or _unwritten_checklist(idevice):
+            # In the teacher recommendations only the placeholder goes: the box stays.
+            (advice if TEMPLATE_ADVICE.search(title) else indications).append(idevice)
         if TEMPLATE_ADVICE.search(title) and idevice.learner_visible:
             shown.append(idevice)
-    if not indications and not shown:
+    if not indications and not advice and not shown:
         return _result("TPL-001", "PASS", None, "No quedan indicaciones de la plantilla.")
     parts = []
     if indications:
         parts.append(f"Quedan indicaciones de la plantilla sin borrar en {_pages(indications)}.")
+    if advice:
+        parts.append(
+            f"En las «Recomendaciones para el profesorado» de {_pages(advice)} queda el texto de la plantilla: "
+            "sustitúyelo por la recomendación; la caja se queda."
+        )
     if shown:
         parts.append(
             f"Las «Recomendaciones para el profesorado» de {_pages(shown)} las ve el alumnado: pásalas a modo docente."
         )
-    evidence = [_location(i) | {"type": i.type} for i in dict.fromkeys((*indications, *shown))]
+    evidence = [_location(i) | {"type": i.type} for i in dict.fromkeys((*indications, *advice, *shown))]
     return _result("TPL-001", "REVIEW", None, " ".join(parts), evidence)
 
 
@@ -938,13 +942,17 @@ def _area_words(name):
 
 
 def _on_cover(text, raw, curriculum, subject):
-    # ponytail: the area's first two significant words, «Conocimiento del Medio» for its long name; an abbreviation
-    # on the cover (CMNSC) is not recognised.
+    # ponytail: the area's first two significant words, «Conocimiento del Medio» for its long name, or its official
+    # acronym; an initialism of the long name (CMNSC) is not recognised.
     node = curriculum.nodes[subject]
-    words = _area_words(curriculum.nodes.get(node.get("materia"), {}).get("prefLabel", ""))
+    materia = curriculum.nodes.get(node.get("materia"), {})
+    words = _area_words(materia.get("prefLabel", ""))
     # A one-letter designator goes right after its word: «Matemáticas A», not any «a» on the cover.
     patterns = [rf"\b{a} {b}\b" if len(b) == 1 else rf"\b{b}\b" for a, b in zip(["", *words[:-1]], words, strict=True)]
     area = all(re.search(p, text) for p in patterns) if words else False
+    # The acronym is the Materia's notation («PC9N»), also without the stage letter («C9N»): a whole word in capitals.
+    acronym = materia.get("notation", "")
+    area = area or bool(acronym and re.search(rf"(?<![\w.]){acronym[:1]}?{re.escape(acronym[1:])}(?![\w.])", raw))
     course = curriculum.nodes.get(node.get("curso"), {}).get("notation", "")
     stage, number = node.get("etapa", "").removeprefix("etapa:"), int(course[1:] or 0)
     if not (re.search(STAGES.get(stage, r"$^"), text) or (stage == "ESO" and ESO.search(raw))):
