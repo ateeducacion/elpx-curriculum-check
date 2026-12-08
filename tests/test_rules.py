@@ -1248,3 +1248,23 @@ def test_a_declaration_of_another_dataset_is_unknown(curriculum):
     result = cover_rule(check(Package(package.sha256, lomloe, package.properties, package.pages), curriculum))
     assert result["status"] == "UNKNOWN"
     assert "ES-AN" in result["message"]
+
+
+@pytest.mark.parametrize(
+    ("cover", "criterion", "status"),
+    [
+        # The official acronym of the area, the notation of its Materia node, with or without the stage letter
+        # (#57 review).
+        ("<p>PC9N · 3.er ciclo EP</p>", "PC9N06CE5.2", "PASS"),
+        ("<p>C9N · 6.º de Primaria</p>", "PC9N06CE5.2", "PASS"),
+        ("<p>EAR · 3.er ciclo EP</p>", "PEAR06CE1.1", "PASS"),
+        # A whole word, the declared area's and in capitals.
+        ("<p>PMAT · 3.er ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+        ("<p>PC9N06CE5.2 · 3.er ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+        ("<p>pc9n · 3.er ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+        # The acronym names the area, not the course.
+        ("<p>PC9N · 2.º ciclo EP</p>", "PC9N06CE5.2", "REVIEW"),
+    ],
+)
+def test_the_cover_may_name_the_area_by_its_official_acronym(curriculum, cover, criterion, status):
+    assert cover_status(cover, criterion, curriculum=curriculum) == status

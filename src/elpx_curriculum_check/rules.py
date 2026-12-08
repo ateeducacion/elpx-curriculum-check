@@ -718,13 +718,17 @@ def _area_words(name):
 
 
 def _on_cover(text, raw, curriculum, subject):
-    # ponytail: the area's first two significant words, «Conocimiento del Medio» for its long name; an abbreviation
-    # on the cover (CMNSC) is not recognised.
+    # ponytail: the area's first two significant words, «Conocimiento del Medio» for its long name, or its official
+    # acronym; an initialism of the long name (CMNSC) is not recognised.
     node = curriculum.nodes[subject]
-    words = _area_words(curriculum.nodes.get(node.get("materia"), {}).get("prefLabel", ""))
+    materia = curriculum.nodes.get(node.get("materia"), {})
+    words = _area_words(materia.get("prefLabel", ""))
     # A one-letter designator goes right after its word: «Matemáticas A», not any «a» on the cover.
     patterns = [rf"\b{a} {b}\b" if len(b) == 1 else rf"\b{b}\b" for a, b in zip(["", *words[:-1]], words, strict=True)]
     area = all(re.search(p, text) for p in patterns) if words else False
+    # The acronym is the Materia's notation («PC9N»), also without the stage letter («C9N»): a whole word in capitals.
+    acronym = materia.get("notation", "")
+    area = area or bool(acronym and re.search(rf"(?<![\w.]){acronym[:1]}?{re.escape(acronym[1:])}(?![\w.])", raw))
     course = curriculum.nodes.get(node.get("curso"), {}).get("notation", "")
     stage, number = node.get("etapa", "").removeprefix("etapa:"), int(course[1:] or 0)
     if not (re.search(STAGES.get(stage, r"$^"), text) or (stage == "ESO" and ESO.search(raw))):
