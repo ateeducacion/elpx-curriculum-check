@@ -318,6 +318,9 @@ JUSTIFICATION_PARTS = {
     # ponytail: a list of names and nouns that end as a gerund; grow it with the false positives the corpus shows.
     "a través de qué": re.compile(
         r"\ba traves del?\b|\bmediante\b"
+        # «a partir de la observación», not of a moment, an age or a course: «de ahora», «de los 8 años», «de 6.º».
+        r"|\ba partir del? (?!(?:(?:los|las|el|la) )?(?:\d|primer|segund|tercer|cuart|quint|sext|ahora|hoy|manana"
+        r"|entonces|aqui|est[eao]s?\b|es[ae]s?\b|curso|ciclo|nivel|trimestre|edad))"
         r"|\b(?!(?:fernando|armando|orlando|rolando|comando)\b)\w{3,}(?:ando|iendo)\b"
     ),
     "con qué finalidad": re.compile(

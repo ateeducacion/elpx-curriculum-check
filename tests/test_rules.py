@@ -1323,6 +1323,9 @@ def test_an_oa_without_any_reflection_only_gets_a_suggestion():
         "dado digital para identificar sucesos seguros, posibles e imposibles.</p>",
         # A future without «se» (#60 review).
         "<p>El alumnado identificará los volcanes mediante mapas para valorar el paisaje.</p>",
+        # «a partir de» an activity or a resource is a means (#60 second review).
+        "<p>Se aprenderá a reconocer volcanes a partir de la observación del entorno para valorar el paisaje.</p>",
+        "<p>Se aprenderá a reconocer volcanes a partir del análisis de mapas para valorar el paisaje.</p>",
     ],
 )
 def test_the_justification_parts_as_real_resources_write_them(justification):
@@ -1342,6 +1345,10 @@ def test_the_justification_parts_as_real_resources_write_them(justification):
         # Names and nouns ending as a gerund, or «a partir de» a course, are no means (#60 review).
         "<p>Se aprenderá con Fernando, Armando y Orlando para valorar el paisaje.</p>",
         "<p>Se aprenderá un comando a partir de 6.º curso para valorar el paisaje.</p>",
+        "<p>Se aprenderá un comando a partir de ahora para valorar el paisaje.</p>",
+        "<p>Se aprenderá un comando a partir de los 8 años para valorar el paisaje.</p>",
+        "<p>Se aprenderá un comando a partir del tercer curso para valorar el paisaje.</p>",
+        "<p>Se aprenderá un comando a partir de este trimestre para valorar el paisaje.</p>",
     ],
 )
 def test_words_that_only_look_like_a_justification_part_ask_for_review(justification):
