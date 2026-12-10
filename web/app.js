@@ -144,7 +144,7 @@ const ADVICE = {
   "TPL-001 REVIEW": {
     title: "Quedan indicaciones de la plantilla sin borrar",
     what: "Son instrucciones para quien prepara el recurso; el alumnado no debería verlas.",
-    todo: "Bórralas antes de publicar. Las «Recomendaciones para el profesorado» no se borran: si las ve el alumnado, pásalas a modo docente.",
+    todo: "Bórralas antes de publicar, y escribe las afirmaciones de la «Lista de comprobación» de «¿Qué he aprendido?» si la vas a usar. Las «Recomendaciones para el profesorado» no se borran: si las ve el alumnado, pásalas a modo docente.",
   },
   "TPL-001 REVIEW recomendaciones": {
     title: "El alumnado ve las recomendaciones para el profesorado",

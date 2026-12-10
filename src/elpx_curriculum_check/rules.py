@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.13.2"
+RULESET_VERSION = "0.14.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -218,7 +218,7 @@ def _type_signals(package, curriculum, declarations):
         signals.append({"supports": "oa", "reason": f"declara {count}"})
     if len(subjects) >= 2:
         signals.append({"supports": "sa", "reason": f"declara criterios de {len(subjects)} materias"})
-    if any(activity_kind(i) == "herramienta" for i in package.idevices):
+    if any(activity_kind(i) == "herramienta" and not _unwritten_checklist(i) for i in package.idevices):
         signals.append({"supports": "sa", "reason": "tiene una rúbrica o lista de cotejo solo para el profesorado"})
     return signals
 
@@ -265,10 +265,11 @@ def _sa_keys(name, in_guide=False):
 
 
 def template_guidance(idevice):
-    """Guidance boxes of the official template, which authors should delete: never content of the resource."""
+    """What the official template brings for its author to delete or to write, never content of the resource: its
+    guidance boxes and its checklist with the statements unwritten."""
     return bool(
         TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
-    )
+    ) or _unwritten_checklist(idevice)
 
 
 def _sections(package):
@@ -351,6 +352,32 @@ def _check_oa(package, curriculum, declarations, kind, activities):
     ]
 
 
+def _reflecting(package, idevices):
+    """iDevices with something of their own where learners reflect: by their text, their block's name, or the name of
+    their page or a page above it. A page counts by what learners find in it, not by its name alone: the template
+    brings «¿Qué he aprendido?» with its checklist unwritten."""
+    by_id = {p.page_id: p for p in package.pages}
+
+    def names(idevice):
+        yield from (idevice.page_name, idevice.block_name)
+        page, seen = by_id.get(idevice.page_id), {idevice.page_id}
+        while page and page.parent_id in by_id and page.parent_id not in seen:
+            page = by_id[page.parent_id]
+            seen.add(page.page_id)
+            yield page.name
+
+    return [
+        i
+        for i in idevices
+        if _has_content(i) and (any(_reflects(n, name=True) for n in names(i)) or _reflects(_plain(i.html_view)))
+    ]
+
+
+def _has_content(idevice):
+    """Text or an activity of its own: an empty box (<p>&nbsp;</p>) is not."""
+    return bool(_plain(idevice.html_view).strip()) or activity_kind(idevice) in ("actividad", "autoevaluacion")
+
+
 def _check_oa_scope(criteria, subjects):
     if not criteria:
         return _result("OA-001", "NOT_APPLICABLE", None, "No hay criterios declarados.")
@@ -387,13 +414,8 @@ def _check_oa_metacognition(package, visible, activities):
     # «¿Qué he aprendido?» is the template's example, not a required name: any visible reflection counts, but not
     # the guide describing its approach («se fomenta la metacognición»).
     guide = _guide_pages(package)
-    reflecting = [
-        _location(i) | {"type": i.type}
-        for i in visible
-        if i.page_id not in guide
-        and not re.search(r"\bguia\b", _fold(i.page_name))
-        and (_reflects(i.page_name, name=True) or _reflects(i.block_name, name=True) or _reflects(_plain(i.html_view)))
-    ]
+    outside = [i for i in visible if i.page_id not in guide and not re.search(r"\bguia\b", _fold(i.page_name))]
+    reflecting = [_location(i) | {"type": i.type} for i in _reflecting(package, outside)]
     if activities["autoevaluacion"] or reflecting:
         evidence = list({e["idevice_id"]: e for e in (*activities["autoevaluacion"], *reflecting)}.values())
         message = "Hay un momento de metacognición o una autoevaluación visible."
@@ -610,7 +632,9 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
     ]
     folded = _fold(" ".join(text for _, text in texts))
     # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment.
-    tool_idevices = [i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only]
+    tool_idevices = [
+        i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i)
+    ]
     teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
 
     def found(rule, ok, yes, no, target=None, evidence=()):
@@ -667,7 +691,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         (
             _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
             if _reflects(" ".join(text for _, text in texts))
-            or any(_reflects(p.name, name=True) for p in package.pages if p.learner_visible)
+            or _reflecting(package, [i for i in package.idevices if i.learner_visible and not template_guidance(i)])
             or activities["autoevaluacion"]
             else _result(
                 "SA-008",
@@ -721,6 +745,60 @@ def _plain(markup):
     return html.unescape(re.sub(r"<[^>]+>", " ", markup or ""))
 
 
+# Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15".
+ENCODED_BLOB = re.compile(r"(%[0-9A-Fa-f]{2}){2}")
+MAX_GAME_CHARS = 60_000
+# The template's «Lista de comprobación» as it comes: statements to write, «Sé ... (aprendizaje 1 del bloque).», and
+# one it brings written, «Sé explicar cómo lo he conseguido.». On folded text, spaces collapsed.
+UNWRITTEN_STATEMENT = re.compile(r"se (?:\.{3}|…) \(aprendizaje \d+ del bloque\)\.?")
+TEMPLATE_STATEMENT = re.compile(rf"{UNWRITTEN_STATEMENT.pattern}|se explicar como lo he conseguido\.?")
+
+
+def _game_text(encoded):
+    """What eXeLearning's decrypt() gives: JavaScript's unescape(), then each UTF-16 code unit XOR 146."""
+    if len(encoded) > MAX_GAME_CHARS:
+        return ""
+    units = re.sub(r"%u([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})", lambda m: chr(int(m[1] or m[2], 16)), encoded)
+    text = "".join(chr(ord(unit) ^ 146) for unit in units)
+    # Code units, not characters: the two halves of «🙂» are joined here, and a loose half is replaced.
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+
+
+def game_data(encoded):
+    """Data of a game or checklist, which eXeLearning saves encoded in the HTML. None when it is not one. Padlock games
+    («candado») have no typeGame: their keys say what they are."""
+    try:
+        obj = json.loads(_game_text(encoded))
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(obj, dict):
+        return None
+    return obj if "typeGame" in obj or any(str(key).startswith("candado") for key in obj) else None
+
+
+def unwritten_statement(text):
+    """A statement of the template's checklist left to write: an HTML fragment or plain text."""
+    return bool(UNWRITTEN_STATEMENT.fullmatch(_bare(text)))
+
+
+def _bare(text):
+    return " ".join(_fold(_plain(text)).split())
+
+
+def _unwritten_checklist(idevice):
+    """The template's checklist as it comes: a self-assessment once one of its statements is the author's."""
+    if idevice.type != "checklist":
+        return False
+    statements = [
+        level["item"]
+        for token in _plain(idevice.html_view).split()
+        if ENCODED_BLOB.match(token)
+        for level in ((game_data(token) or {}).get("levels") or [])
+        if isinstance(level, dict) and isinstance(level.get("item"), str) and level["item"].strip()
+    ]
+    return bool(statements) and all(TEMPLATE_STATEMENT.fullmatch(_bare(s)) for s in statements)
+
+
 def _check_type(kind):
     """TIP-001: the resource type is declared, or detected with medium or high confidence."""
     if kind["declared"]:
@@ -762,7 +840,7 @@ def _check_template(package):
         title, units = " ".join(_fold(idevice.block_name).split()), _units(idevice.html_view)
         if TEMPLATE_NOTE.search(" ".join(units)):
             indications.append(idevice)
-        elif any(TEMPLATE_PLACEHOLDER.fullmatch(u) for u in (title, *units)):
+        elif any(TEMPLATE_PLACEHOLDER.fullmatch(u) for u in (title, *units)) or _unwritten_checklist(idevice):
             # In the teacher recommendations only the placeholder goes: the box stays.
             (advice if TEMPLATE_ADVICE.search(title) else indications).append(idevice)
         if TEMPLATE_ADVICE.search(title) and idevice.learner_visible:
@@ -920,6 +998,8 @@ def _activities(package):
     }
     for idevice in package.idevices:
         kind = activity_kind(idevice)
+        if _unwritten_checklist(idevice):
+            continue
         if idevice.learner_visible or (idevice.teacher_only and kind == "herramienta"):
             groups[kind].append(_location(idevice) | {"type": idevice.type})
     return groups

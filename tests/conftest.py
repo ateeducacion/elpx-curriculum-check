@@ -1,4 +1,5 @@
 import json
+import string
 from pathlib import Path
 
 import pytest
@@ -18,3 +19,19 @@ def corpus():
 @pytest.fixture(scope="session")
 def curriculum_path():
     return fetch(load_manifest()["curriculum"], CACHE / "sources")
+
+
+# What JavaScript's escape() leaves as it is.
+UNESCAPED = string.ascii_letters + string.digits + "@*_+-./"
+
+
+@pytest.fixture(scope="session")
+def encode_game():
+    """eXeLearning's encrypt(): JSON, each UTF-16 code unit XOR 146, then JavaScript's escape()."""
+
+    def encode(payload):
+        units = json.dumps(payload, ensure_ascii=False).encode("utf-16-le")
+        codes = [int.from_bytes(units[n : n + 2], "little") ^ 146 for n in range(0, len(units), 2)]
+        return "".join(chr(c) if chr(c) in UNESCAPED else f"%{c:02X}" if c < 256 else f"%u{c:04X}" for c in codes)
+
+    return encode
