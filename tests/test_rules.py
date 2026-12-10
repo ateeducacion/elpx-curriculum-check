@@ -5,7 +5,15 @@ import pytest
 
 from elpx_curriculum_check.curriculum import Curriculum, load_curriculum
 from elpx_curriculum_check.elpx import Idevice, Package, Page, read_package
-from elpx_curriculum_check.rules import OA_RULES, RULES, SA_RULES, check, template_guidance
+from elpx_curriculum_check.rules import (
+    OA_RULES,
+    RULES,
+    SA_RULES,
+    advice_text,
+    check,
+    is_teacher_advice,
+    template_guidance,
+)
 
 # FAIL results (rule, target) that each lomloe case of the corpus must produce, and nothing else.
 EXPECTED_FAILS = {
@@ -437,16 +445,47 @@ def test_the_template_evaluation_page_counts_only_with_its_own_content():
     assert "sa" in [s["supports"] for s in kind["signals"]]
 
 
+def test_advice_text_is_empty_outside_teacher_recommendations():
+    box = Idevice("p", "Page", "b", "i", "text", None, True, "<p>Técnica: observación sistemática.</p>")
+    assert advice_text(box) == []
+
+
 def test_template_guidance_is_not_own_content():
-    """«Ejemplo de redacción» boxes and «Recomendaciones para el profesorado» blocks are template guidance (#44)."""
+    """«Ejemplo de redacción» boxes and the template's text in «Recomendaciones para el profesorado» are guidance."""
     example = "<p>Ejemplo de redacción: en este REA se evaluará con una rúbrica.</p>"
     assert check(template_evaluation(example), two_subjects())["resourceType"]["detected"] == "oa"
     package = template_evaluation("<p>Instrumento: exposición oral.</p>")
     *rest, box = package.idevices
     advice = Idevice(
-        box.page_id, box.page_name, "b", "e", "text", None, True, box.html_view, "Recomendaciones para el profesorado"
+        box.page_id,
+        box.page_name,
+        "b",
+        "e",
+        "text",
+        None,
+        True,
+        "<p>Escribir aquí la información para el profesorado.</p>",
+        "Recomendaciones para el profesorado",
     )
     package = Package(package.sha256, [*rest, advice], package.properties, package.pages)
+    assert check(package, two_subjects())["resourceType"]["detected"] == "oa"
+
+
+def test_teacher_recommendations_do_not_make_an_evaluation_section_of_their_own():
+    package = oa_package("X01CE1.1", extra_pages=("Evaluación",))
+    advice = Idevice(
+        "p5",
+        "Evaluación",
+        "b",
+        "e",
+        "text",
+        None,
+        False,
+        "<p>Técnica: observación sistemática.</p>",
+        "Recomendaciones para el profesorado",
+        teacher_only=True,
+    )
+    package = Package(package.sha256, [*package.idevices, advice], package.properties, package.pages)
     assert check(package, two_subjects())["resourceType"]["detected"] == "oa"
 
 
@@ -576,7 +615,7 @@ def test_the_template_example_does_not_pass_the_justification():
     assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-005") == ["REVIEW"]
 
 
-def test_a_negated_grade_or_the_template_advice_is_not_a_grade():
+def test_a_negated_grade_or_the_teacher_recommendations_are_not_a_grade():
     for text in ("<p>No es una prueba ni recoge calificación.</p>", "<p>Actividad sin calificación.</p>"):
         report = check(full_oa("X01CE1.1", texts=(text,)), two_subjects(), resource_type="oa")
         assert statuses(report, "OA-003") == ["PASS"], text
@@ -588,9 +627,10 @@ def test_a_negated_grade_or_the_template_advice_is_not_a_grade():
         "r",
         "text",
         None,
-        True,
+        False,
         "<p>Calificación sobre 10.</p>",
         "Recomendaciones para el profesorado",
+        teacher_only=True,
     )
     package = Package(package.sha256, [*package.idevices, advice], package.properties, package.pages)
     assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["PASS"]
@@ -737,7 +777,7 @@ def test_sa_rules_never_fail():
 
 
 def test_sa_rules_do_not_read_template_guidance():
-    """«Recomendaciones para el profesorado» blocks and «Ejemplo de redacción» boxes are not declarations (#44)."""
+    """Template text in «Recomendaciones para el profesorado» and «Ejemplo de redacción» boxes is not a declaration."""
     advice = Idevice(
         "p5",
         "Actividades",
@@ -746,7 +786,7 @@ def test_sa_rules_do_not_read_template_guidance():
         "text",
         None,
         True,
-        "<p>Instrumento: cuaderno.</p><p>Técnica: observación sistemática.</p>",
+        "<p>Escribir aquí la información para el profesorado.</p>",
         "Recomendaciones para el profesorado",
     )
     example = Idevice(
@@ -763,6 +803,313 @@ def test_sa_rules_do_not_read_template_guidance():
     package = Package(package.sha256, [*package.idevices, advice, example], package.properties, package.pages)
     results = sa(check(package, two_subjects(), resource_type="sa"))
     assert [results[r]["status"] for r in ("SA-003", "SA-004", "SA-005")] == ["REVIEW"] * 3
+
+
+CUSTOM_ADVICE = "<p>Técnica: observación sistemática. Herramienta: rúbrica.</p>"
+TEMPLATE_ADVICE_BOX = (
+    "<p>Instrucciones o recomendaciones con carácter general (borrar antes de publicar)</p>"
+    "<p>Se recomienda ...</p>"
+    "<p>Colocarla justo antes del iDevice al que se refiere o borrarla si no hace falta.</p>"
+)
+BARE_SA = "<p>Contextualización: una isla. Reto: ¿habrá erupción? Producto final: un mapa.</p>"
+ADVICE_NAME = "Recomendaciones para el profesorado"
+
+
+def with_recommendations(
+    package,
+    html,
+    *,
+    visible=False,
+    hidden=False,
+    kind="text",
+    block_name=ADVICE_NAME,
+    page_id="p5",
+    page_name="Actividades",
+):
+    """Add a teacher-recommendations iDevice: in teacher mode unless `visible` or `hidden`."""
+    advice = Idevice(
+        page_id,
+        page_name,
+        "b9",
+        "r",
+        kind,
+        None,
+        visible,
+        html,
+        block_name,
+        teacher_only=not visible and not hidden,
+    )
+    return Package(package.sha256, [*package.idevices, advice], package.properties, package.pages)
+
+
+def test_teacher_recommendations_do_not_satisfy_sa_rules():
+    """They complement the guide's assessment, they do not replace it (review of #71)."""
+    package = with_recommendations(sa_package(BARE_SA), CUSTOM_ADVICE)
+    report = check(package, two_subjects(), resource_type="sa")
+    results = sa(report)
+    assert [results[r]["status"] for r in ("SA-003", "SA-004", "SA-005")] == ["REVIEW"] * 3
+    assert all(
+        row["instrument"] is None and row["technique"] is None and row["tool"] is None for row in report["assessment"]
+    )
+    assert "recomendaciones" in results["SA-004"]["message"].lower()
+    assert "recomendaciones" in results["SA-005"]["message"].lower()
+
+
+def test_the_same_assessment_declared_in_the_guide_does_satisfy_sa_rules():
+    results = sa(check(sa_package(GUIDE), two_subjects(), resource_type="sa"))
+    assert (results["SA-003"]["status"], results["SA-004"]["status"], results["SA-005"]["status"]) == (
+        "PASS",
+        "PASS",
+        "PASS",
+    )
+
+
+def test_teacher_recommendations_do_not_duplicate_the_guide_assessment():
+    guide = BARE_SA + "<p>Instrumento: cuaderno.</p>"
+    advice = "<p>Instrumento: maqueta. Técnica: observación sistemática. Herramienta: rúbrica.</p>"
+    report = check(with_recommendations(sa_package(guide), advice), two_subjects(), resource_type="sa")
+    results = sa(report)
+    assert (results["SA-003"]["status"], results["SA-004"]["status"], results["SA-005"]["status"]) == (
+        "PASS",
+        "REVIEW",
+        "REVIEW",
+    )
+    assert results["SA-006"]["status"] == "REVIEW"
+    assert {row["instrument"] for row in report["assessment"]} == {"cuaderno"}
+
+
+def test_the_template_text_inside_teacher_recommendations_is_still_guidance():
+    package = with_recommendations(sa_package(BARE_SA), "<p>Escribir aquí la información para el profesorado.</p>")
+    results = sa(check(package, two_subjects(), resource_type="sa"))
+    assert (results["SA-004"]["status"], results["SA-005"]["status"]) == ("REVIEW", "REVIEW")
+    assert results["TERM-001"]["status"] == "PASS"
+
+
+def test_the_template_example_text_inside_teacher_recommendations_is_guidance():
+    advice = Idevice(
+        "p5",
+        "Actividades",
+        "b9",
+        "r",
+        "text",
+        None,
+        False,
+        TEMPLATE_ADVICE_BOX,
+        ADVICE_NAME,
+        teacher_only=True,
+    )
+    assert advice_text(advice) == []
+    assert template_guidance(advice)
+    mixed = replace(advice, html_view=TEMPLATE_ADVICE_BOX + CUSTOM_ADVICE)
+    assert advice_text(mixed) == ["Técnica: observación sistemática. Herramienta: rúbrica."]
+
+
+def test_teacher_recommendations_mixing_template_and_own_text_keep_only_the_own_text():
+    html = (
+        "<p>Escribir aquí la información para el profesorado.</p>"
+        "<p>Técnica: observación sistemática. Herramienta: rúbrica.</p>"
+    )
+    package = with_recommendations(sa_package(BARE_SA), html)
+    report = check(package, two_subjects(), resource_type="sa")
+    results = sa(report)
+    assert (results["SA-004"]["status"], results["SA-005"]["status"]) == ("REVIEW", "REVIEW")
+    assert (tpl(report)["status"], "la caja se queda" in tpl(report)["message"]) == ("REVIEW", True)
+
+
+def test_teacher_recommendations_do_not_satisfy_the_assessment_rules_of_an_oa_with_evaluation():
+    package = full_oa("X01CE1.1")
+    package = with_recommendations(package, "<p>Instrumento: cuaderno.</p>")
+    report = check(package, two_subjects(), resource_type="oa", includes_evaluation=True)
+    assert statuses(report, "SA-003") == ["REVIEW"]
+    assert all(row["instrument"] is None for row in report["assessment"])
+
+
+def test_visible_teacher_recommendations_with_own_text_still_ask_to_move_them():
+    package = with_recommendations(sa_package(BARE_SA), CUSTOM_ADVICE, visible=True)
+    result = tpl(check(package, two_subjects(), resource_type="sa"))
+    assert result["status"] == "REVIEW"
+    assert "pásalas a modo docente" in result["message"]
+
+
+def test_teacher_recommendations_with_own_text_are_read_for_terminology():
+    package = with_recommendations(sa_package(BARE_SA), "<p>Instrumento: rúbrica del criterio.</p>")
+    results = sa(check(package, two_subjects(), resource_type="sa"))
+    assert results["TERM-001"]["status"] == "REVIEW"
+    assert "«Instrumento: rúbrica" in results["TERM-001"]["message"]
+    general = check(package, two_subjects(), resource_type="sa", glossary="general")
+    assert statuses(general, "TERM-001") == ["NOT_APPLICABLE"]
+
+
+def test_the_template_text_inside_a_mixed_advice_block_is_not_read_for_terminology():
+    html = "<p>Instrumento: rúbrica (borrar antes de publicar)</p><p>Recomendación propia.</p>"
+    package = with_recommendations(sa_package(BARE_SA), html)
+    assert sa(check(package, two_subjects(), resource_type="sa"))["TERM-001"]["status"] == "PASS"
+
+
+def test_hidden_teacher_recommendations_are_not_analyzed():
+    package = with_recommendations(sa_package(BARE_SA), "<p>Instrumento: rúbrica.</p>", hidden=True)
+    report = check(package, two_subjects(), resource_type="sa")
+    assert statuses(report, "TERM-001") == ["PASS"]
+    assert tpl(report)["status"] == "PASS"
+
+
+@pytest.mark.parametrize("kind", ["rubric", "checklist"])
+def test_a_tool_inside_teacher_recommendations_is_not_a_tool_for_sa004(kind):
+    package = with_recommendations(sa_package("<p>Instrumento: cuaderno.</p>"), "", kind=kind)
+    assert sa(check(package, two_subjects(), resource_type="sa"))["SA-004"]["status"] == "REVIEW"
+
+
+@pytest.mark.parametrize("kind", ["rubric", "checklist"])
+def test_a_tool_inside_teacher_recommendations_is_not_a_typology_signal(kind):
+    package = with_recommendations(oa_package("X01CE1.1"), "", kind=kind)
+    kind = check(package, two_subjects())["resourceType"]
+    assert not any("rúbrica o lista de cotejo" in signal["reason"] for signal in kind["signals"])
+
+
+def test_teacher_recommendations_are_not_what_learners_see():
+    package = full_oa("X01CE1.1")
+    package = with_recommendations(package, "<p>Calificación sobre 10.</p>")
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["PASS"]
+
+
+def test_visible_teacher_recommendations_are_what_learners_see():
+    package = full_oa("X01CE1.1")
+    package = with_recommendations(package, "<p>Calificación sobre 10.</p>", visible=True)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["REVIEW"]
+
+
+def test_a_mixed_advice_block_does_not_show_the_template_grade_to_oa003():
+    package = full_oa("X01CE1.1")
+    html = "<p>Calificación (borrar antes de publicar)</p><p>Recomendación propia.</p>"
+    package = with_recommendations(package, html, visible=True)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-003") == ["PASS"]
+
+
+def test_a_mixed_advice_block_does_not_make_the_template_metacognition_visible():
+    package = full_oa("X01CE1.1", learned=False, activities=())
+    template = (
+        "<p>Se recomienda dedicar unos minutos al final del recurso a crear una actividad de metacognición, "
+        "mediante el iDevice «Lista de comprobación».</p>"
+    )
+    package = with_recommendations(package, template + "<p>Recomendación propia.</p>", visible=True)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-004") == ["SUGGESTION"]
+
+
+def test_a_rubric_inside_visible_teacher_recommendations_is_not_a_metacognition_moment():
+    package = full_oa("X01CE1.1", learned=False, activities=())
+    package = with_recommendations(package, "", kind="rubric", visible=True)
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-004") == ["SUGGESTION"]
+
+
+def test_a_mixed_advice_block_does_not_pass_the_justification():
+    package = full_oa("X01CE1.1", justification="<p>Texto propio.</p>")
+    template = (
+        "<p>Ejemplo de redacción: se aprenderá a reconocer volcanes a través de mapas con la finalidad de "
+        "comprender el relieve.</p>"
+    )
+    package = with_recommendations(
+        package, template + "<p>Recomendación propia.</p>", page_id="p0", page_name="Justificación"
+    )
+    assert statuses(check(package, two_subjects(), resource_type="oa"), "OA-005") == ["REVIEW"]
+
+
+@pytest.mark.parametrize("wrap", ["p", "div", "section", "blockquote", "li", "td"])
+def test_advice_units_are_read_in_any_block_structure(wrap):
+    html = (
+        f"<{wrap}>Escribir aquí la información para el profesorado.</{wrap}>"
+        f"<{wrap}>Técnica: observación sistemática.</{wrap}>"
+    )
+    advice = Idevice("p5", "Actividades", "b9", "r", "text", None, False, html, ADVICE_NAME, teacher_only=True)
+    assert advice_text(advice) == ["Técnica: observación sistemática."]
+
+
+def test_advice_units_are_read_in_tables_and_after_line_breaks():
+    table = (
+        "<table><tr><td>Escribir aquí la información para el profesorado.</td></tr>"
+        "<tr><td>Técnica: observación sistemática.</td></tr></table>"
+    )
+    table_box = Idevice("p5", "Actividades", "b9", "r", "text", None, False, table, ADVICE_NAME, teacher_only=True)
+    assert advice_text(table_box) == ["Técnica: observación sistemática."]
+    breaks = "<p>Escribir aquí la información para el profesorado.<br>Técnica: observación sistemática.</p>"
+    break_box = Idevice("p5", "Actividades", "b9", "r", "text", None, False, breaks, ADVICE_NAME, teacher_only=True)
+    assert advice_text(break_box) == ["Técnica: observación sistemática."]
+
+
+def test_advice_classification_ignores_formatting_entities_and_spaces():
+    html = (
+        "<p>Escribir <strong>aquí</strong>&nbsp; la   información\n para el profesorado.</p>"
+        "<p>Técnica: <em>observación</em> sistemática.</p>"
+    )
+    advice = Idevice("p5", "Actividades", "b9", "r", "text", None, False, html, ADVICE_NAME, teacher_only=True)
+    assert advice_text(advice) == ["Técnica: observación sistemática."]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Se recomienda dedicar unos minutos a observar sistemáticamente el trabajo del alumnado y utilizar una "
+        "rúbrica adaptada a cada grupo.",
+        "Para trabajar la expresión corporal, se propone hacerlo con el cuerpo mediante una actividad de "
+        "representación.",
+        "No es una prueba ni recoge calificación, pero permite identificar dificultades individuales y adaptar las "
+        "siguientes actividades.",
+    ],
+)
+def test_author_recommendations_that_start_like_the_template_are_kept(text):
+    advice = Idevice("p5", "Actividades", "b9", "r", "text", None, False, f"<p>{text}</p>", ADVICE_NAME, True)
+    assert advice_text(advice) == [text]
+
+
+def test_the_template_example_units_are_matched_as_whole_units():
+    for text in (
+        "Se recomienda…",
+        "Esta caja visible solo en modo docente (“Visible en la exportación”, “Visible solo en modo docente” y "
+        "“Permite minimizar/mostrar contenido”).",
+        "Colocarla justo antes del iDevice al que se refiere o borrarla si no hace falta .",
+        "No es una prueba ni recoge calificación.",
+    ):
+        advice = Idevice("p5", "Actividades", "b9", "r", "text", None, False, f"<p>{text}</p>", ADVICE_NAME, True)
+        assert advice_text(advice) == [], text
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<p>Se recomienda ... Usa una rúbrica adaptada a cada grupo.</p>",
+        "<p>Se recomienda dedicar unos minutos al final del recurso a crear una actividad de metacognición con una "
+        "rúbrica.</p>",
+    ],
+)
+def test_partially_modified_template_units_keep_the_author_text(html):
+    """When a unit cannot be split reliably, the author's text is kept rather than dropped silently."""
+    advice = Idevice("p5", "Actividades", "b9", "r", "text", None, False, html, ADVICE_NAME, True)
+    [unit] = advice_text(advice)
+    assert "rúbrica" in unit
+
+
+def test_recommendation_block_names_with_extra_spaces_are_recognized():
+    name = "  Recomendaciones\n para   el profesorado "
+    advice = Idevice("p5", "Actividades", "b9", "r", "text", None, True, "<p>Sugerencia propia.</p>", name)
+    assert is_teacher_advice(advice)
+    package = with_recommendations(sa_package(BARE_SA), "<p>Sugerencia propia.</p>", visible=True, block_name=name)
+    result = tpl(check(package, two_subjects(), resource_type="sa"))
+    assert (result["status"], "pásalas a modo docente" in result["message"]) == ("REVIEW", True)
+
+
+def test_a_weighting_described_in_teacher_recommendations_still_asks_for_review():
+    guide = BARE_SA + "<p>Instrumento: cuaderno.</p>"
+    package = with_recommendations(sa_package(guide), "<p>Ponderación: cuaderno 30 %.</p>")
+    assert sa(check(package, two_subjects(), resource_type="sa"))["SA-007"]["status"] == "REVIEW"
+
+
+def test_an_idevice_named_as_instrument_in_teacher_recommendations_still_asks_for_review():
+    package = with_recommendations(
+        sa_package("<p>Instrumento: cuaderno.</p>", activities=("complete",)),
+        "<p>Instrumento: Actividades del bloque.</p>",
+    )
+    result = sa(check(package, two_subjects(), resource_type="sa"))["SA-009"]
+    assert result["status"] == "REVIEW"
+    assert "«Actividades»" in result["message"]
 
 
 # Only the teacher's assessment of the learners decides; self and peer assessment only inform (#47 review).
@@ -1088,6 +1435,24 @@ def with_cover(cover, *criteria):
 
 def cover_rule(report):
     return next(r for r in report["results"] if r["rule"] == "CUR-006")
+
+
+def test_a_mixed_advice_block_does_not_fill_the_cover_with_template_fields(curriculum):
+    package = with_cover("<p>Biología</p>", "PC9N06CE5.2")
+    advice = Idevice(
+        "p9",
+        "Portada",
+        "b8",
+        "r",
+        "text",
+        None,
+        True,
+        "<p>Área, materia o ámbito</p><p>Texto propio.</p>",
+        ADVICE_NAME,
+    )
+    package = Package(package.sha256, [*package.idevices, advice], package.properties, package.pages)
+    result = cover_rule(check(package, curriculum))
+    assert "conserva los textos de la plantilla" not in result["message"]
 
 
 def test_the_cover_names_the_area_and_the_cycle(curriculum):

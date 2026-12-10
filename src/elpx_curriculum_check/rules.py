@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 from .elpx import load_json
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.14.0"
+RULESET_VERSION = "0.15.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -101,6 +101,10 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     # assessment apply only if it includes assessment.
     effective, assessment = effective_type(kind), []
     texts = _texts(package)
+    # Recommendations are teacher context: they never declare the SA's assessment, though they are read for
+    # terminology and for warnings about a wrong practice.
+    sa_texts = [pair for pair in texts if not is_teacher_advice(pair[0])]
+    advice_texts = [pair for pair in texts if is_teacher_advice(pair[0])]
     criteria = _criteria(declarations, curriculum)[0]
     datasets = {d["dataset"] for d in declarations} - {None}
     if glossary not in GLOSSARIES:
@@ -114,12 +118,12 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         not_required = "No se exige en un Objeto de Aprendizaje."
         results += [_result(rule, "NOT_APPLICABLE", None, not_required) for rule in SA_RULES if rule not in applied]
         if evaluated:
-            found, assessment = _check_sa(package, texts, criteria, activities, words)
+            found, assessment = _check_sa(package, sa_texts, criteria, activities, words, advice_texts)
             results += [r for r in found if r["rule"] in applied]
     elif effective == "sa":
         not_required = "No se exige en una Situación de Aprendizaje."
         results += [_result(rule, "NOT_APPLICABLE", None, not_required) for rule in OA_RULES]
-        found, assessment = _check_sa(package, texts, criteria, activities, words)
+        found, assessment = _check_sa(package, sa_texts, criteria, activities, words, advice_texts)
         results += found
     if glossary == "canarias":
         results.append(_check_terms(texts))
@@ -155,6 +159,25 @@ TEMPLATE_HINT = re.compile(
     r"|eliminar o duplicar tantas veces como sea necesario|\bescribir aqui\b"
 )
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
+# The template's example text and instructions inside «Recomendaciones para el profesorado», beyond the hints above.
+# Whole units after normalization, never partial matches: a sentence of the author that starts like one is kept.
+TEMPLATE_ADVICE_UNITS = frozenset(
+    {
+        "completar con propuestas o sugerencias para sacar el maximo partido al contenido de la caja que se "
+        "presenta a continuacion",
+        "se recomienda...",
+        "si se lleva al aula, el alumnado podra...",
+        "aqui tambien se incluyen las alternativas que necesiten la organizacion del docente, no en las cajas del "
+        "alumnado",
+        "hacerlo con el cuerpo, con papelitos, sin ordenador...",
+        'esta caja visible solo en modo docente ("visible en la exportacion", "visible solo en modo docente" y '
+        '"permite minimizar/mostrar contenido")',
+        "colocarla justo antes del idevice al que se refiere o borrarla si no hace falta",
+        "se recomienda dedicar unos minutos al final del recurso a crear una actividad de metacognicion, mediante "
+        'el idevice "lista de comprobacion"',
+        "no es una prueba ni recoge calificacion",
+    }
+)
 # TPL-001. Phrases only the template's indications use: they count anywhere in the text.
 TEMPLATE_NOTE = re.compile(
     r"borrar antes de publicar|si la propuesta del rea lo requiere|\(borrar\)"
@@ -219,7 +242,11 @@ def _type_signals(package, curriculum, declarations):
         signals.append({"supports": "oa", "reason": f"declara {count}"})
     if len(subjects) >= 2:
         signals.append({"supports": "sa", "reason": f"declara criterios de {len(subjects)} materias"})
-    if any(activity_kind(i) == "herramienta" and not _unwritten_checklist(i) for i in package.idevices):
+    if any(
+        activity_kind(i) == "herramienta" and not _unwritten_checklist(i)
+        for i in package.idevices
+        if not is_teacher_advice(i)
+    ):
         signals.append({"supports": "sa", "reason": "tiene una rúbrica o lista de cotejo solo para el profesorado"})
     return signals
 
@@ -228,7 +255,7 @@ def _own_evaluation(package):
     """An «Evaluación» section, page or block, with text of its own, beyond the template's guidance boxes."""
     for idevice in package.idevices:
         named = "evaluacion" in _sa_keys(idevice.page_name) | _sa_keys(idevice.block_name)
-        if named and _plain(idevice.html_view).strip() and not template_guidance(idevice):
+        if named and not is_teacher_advice(idevice) and own_text(idevice).strip():
             return True
     return False
 
@@ -265,12 +292,74 @@ def _sa_keys(name, in_guide=False):
     return keys
 
 
+def is_teacher_advice(idevice):
+    """Whether the block is the template's «Recomendaciones para el profesorado»."""
+    return bool(TEMPLATE_ADVICE.search(" ".join(_fold(idevice.block_name).split())))
+
+
+def _advice_key(unit):
+    """A text unit normalized for comparing it with the template's known units."""
+    text = " ".join(_fold(unit).split()).replace("…", "...")
+    text = re.sub(r"\s+\.\.\.", "...", text)
+    text = text.translate(
+        str.maketrans(
+            {
+                "\u00ab": '"',
+                "\u00bb": '"',
+                "\u201c": '"',
+                "\u201d": '"',
+                "\u2018": "'",
+                "\u2019": "'",
+            }
+        )
+    )
+    text = text.replace("\u2013", "-").replace("\u2014", "-")
+    if text.endswith(".") and not text.endswith("..."):
+        text = text[:-1].rstrip()
+    return text
+
+
+def template_text(unit):
+    """Whether a text unit is the template's own: an indication, a note to delete or a placeholder unchanged."""
+    folded = " ".join(_fold(unit).split())
+    return not folded or bool(
+        TEMPLATE_HINT.search(folded) or TEMPLATE_PLACEHOLDER.fullmatch(folded) or TEMPLATE_NOTE.search(folded)
+    )
+
+
+def advice_template_text(unit):
+    """Like template_text, also for the example text the template brings inside its teacher recommendations."""
+    return template_text(unit) or _advice_key(unit) in TEMPLATE_ADVICE_UNITS
+
+
+def advice_text(idevice):
+    """The author's own units of a teacher-recommendations block, without the template's text."""
+    if not is_teacher_advice(idevice):
+        return []
+    return [unit for unit in _plain_units(idevice.html_view) if not advice_template_text(unit)]
+
+
+def own_text(idevice):
+    """Plain text of the iDevice that is the author's: in teacher recommendations, only its own units."""
+    if is_teacher_advice(idevice):
+        return " ".join(advice_text(idevice))
+    return "" if template_guidance(idevice) else _plain(idevice.html_view)
+
+
+def own_units(idevice):
+    """Text units of the iDevice that are the author's."""
+    if is_teacher_advice(idevice):
+        return advice_text(idevice)
+    return [] if template_guidance(idevice) else _plain_units(idevice.html_view)
+
+
 def template_guidance(idevice):
     """What the official template brings for its author to delete or to write, never content of the resource: its
-    guidance boxes and its checklist with the statements unwritten."""
-    return bool(
-        TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
-    ) or _unwritten_checklist(idevice)
+    guidance boxes, its «Recomendaciones para el profesorado» while they keep the template's text, and its checklist
+    with the statements unwritten."""
+    if is_teacher_advice(idevice):
+        return not advice_text(idevice)
+    return bool(TEMPLATE_HINT.search(_fold(_plain(idevice.html_view)))) or _unwritten_checklist(idevice)
 
 
 def _sections(package):
@@ -370,13 +459,15 @@ def _reflecting(package, idevices):
     return [
         i
         for i in idevices
-        if _has_content(i) and (any(_reflects(n, name=True) for n in names(i)) or _reflects(_plain(i.html_view)))
+        if _has_content(i) and (any(_reflects(n, name=True) for n in names(i)) or _reflects(own_text(i)))
     ]
 
 
 def _has_content(idevice):
     """Text or an activity of its own: an empty box (<p>&nbsp;</p>) is not."""
-    return bool(_plain(idevice.html_view).strip()) or activity_kind(idevice) in ("actividad", "autoevaluacion")
+    if own_text(idevice).strip():
+        return True
+    return not is_teacher_advice(idevice) and activity_kind(idevice) in ("actividad", "autoevaluacion")
 
 
 def _check_oa_scope(criteria, subjects):
@@ -402,9 +493,7 @@ def _check_oa_grades(visible, includes_evaluation):
     if includes_evaluation:
         message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-007 y SA-009."
         return _result("OA-003", "NOT_APPLICABLE", None, message)
-    graded = [
-        _location(i) | {"type": i.type} for i in visible if GRADES.search(NO_GRADE.sub("", _fold(_plain(i.html_view))))
-    ]
+    graded = [_location(i) | {"type": i.type} for i in visible if GRADES.search(NO_GRADE.sub("", _fold(own_text(i))))]
     if graded:
         message = "Hay notas o puntuaciones, pero no un apartado de evaluación."
         return _result("OA-003", "REVIEW", None, message, graded)
@@ -429,7 +518,7 @@ def _check_oa_metacognition(package, visible, activities):
 def _check_oa_justification(idevices):
     if not idevices:
         return _result("OA-005", "REVIEW", None, "No se encuentra una página de justificación.")
-    raw = " ".join(_plain(i.html_view) for i in idevices)
+    raw = " ".join(own_text(i) for i in idevices)
     text = f"{_fold(raw)}\n{unicodedata.normalize('NFC', raw).casefold()}"
     missing = [part for part, pattern in JUSTIFICATION_PARTS.items() if not pattern.search(text)]
     evidence = [_location(i) | {"type": i.type} for i in idevices]
@@ -509,10 +598,14 @@ INSTRUMENT_LABEL, TECHNIQUE_LABEL, TOOL_LABEL = _label("instrumentos?"), _label(
 
 
 def _texts(package):
-    """(iDevice, paragraph) pairs that learners or teachers see, without the template's guidance boxes."""
+    """(iDevice, paragraph) pairs that learners or teachers see, without the template's guidance boxes. A teacher
+    recommendation contributes only its own units, split as advice_text does."""
     pairs = []
     for idevice in package.idevices:
         if not (idevice.learner_visible or idevice.teacher_only) or template_guidance(idevice):
+            continue
+        if is_teacher_advice(idevice):
+            pairs += [(idevice, unit) for unit in advice_text(idevice)]
             continue
         for part in re.split(r"</(?:p|li|tr|h\d|div|td)>|<br\s*/?>", idevice.html_view or ""):
             text = " ".join(_plain(part).split())
@@ -622,8 +715,12 @@ SA_MESSAGES = {
 }
 
 
-def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"]):
-    """SA-001 to SA-009: orientations for a learning situation. Never a FAIL."""
+def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"], advice_texts=()):
+    """SA-001 to SA-009: orientations for a learning situation. Never a FAIL.
+
+    ``texts`` is the SA's own content; ``advice_texts`` are the author's teacher recommendations. The latter never
+    declare the assessment: they are read only for terminology and for warnings about a wrong practice.
+    """
     # Pages where learners do activities, outside the guide and its subpages («Evaluación», «Recursos»).
     guide = _guide_pages(package)
     with_activities = {a["page_id"] for a in activities["actividad"]}
@@ -631,10 +728,19 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
     declared = [
         d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
     ]
+    advised = [
+        d
+        for d in _declared_instruments(advice_texts, criteria, pages)
+        if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
+    ]
     folded = _fold(" ".join(text for _, text in texts))
-    # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment.
+    advice_folded = _fold(" ".join(text for _, text in advice_texts))
+    # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer
+    # assessment. A tool inside a teacher-recommendations block is context, not the SA's evaluation.
     tool_idevices = [
-        i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i)
+        i
+        for i in package.idevices
+        if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i) and not is_teacher_advice(i)
     ]
     teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
 
@@ -645,13 +751,20 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         return [_location(i) | {"type": i.type} for i in dict.fromkeys(idevices)]
 
     instruments = {part for _, row, _, _ in declared for part in _instrument_parts(row["instrument"])}
+    advice_instruments = {part for _, row, _, _ in advised for part in _instrument_parts(row["instrument"])}
     has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
-    # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name.
+    advice_tool = bool(TOOLS.search(advice_folded))
+    advice_technique = bool(TECHNIQUES.search(advice_folded)) or any(row["technique"] for _, row, _, _ in advised)
+    pending = " Aparece en las recomendaciones para el profesorado: llévalo a la evaluación de la guía didáctica."
+    # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name. It is
+    # a warning about a wrong practice, so a recommendation that describes one still counts.
     weighted = [
         i
-        for i, text in texts
+        for i, text in (*texts, *advice_texts)
         if WEIGHT.search(_fold(text))
-        and (re.search(r"\binstrumento", _fold(text)) or any(p in _fold(text) for p in instruments))
+        and (
+            re.search(r"\binstrumento", _fold(text)) or any(p in _fold(text) for p in instruments | advice_instruments)
+        )
     ]
     results = [
         found(
@@ -665,16 +778,23 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
             "SA-003",
             declared,
             words["declared"],
-            words["undeclared"] + (words["only_tool"] if has_tool else ""),
+            words["undeclared"]
+            + (words["only_tool"] if has_tool else "")
+            + (
+                " Las recomendaciones para el profesorado nombran instrumentos: llévalos a la evaluación de la "
+                "guía didáctica."
+                if advised and not declared
+                else ""
+            ),
             "herramienta" if has_tool else None,
             where(i for _, _, i, _ in declared),
         ),
-        found("SA-004", has_tool, words["tool"], words["no_tool"]),
+        found("SA-004", has_tool, words["tool"], words["no_tool"] + (pending if advice_tool else "")),
         found(
             "SA-005",
             TECHNIQUES.search(folded) or any(row["technique"] for _, row, _, _ in declared),
             words["technique"],
-            words["no_technique"],
+            words["no_technique"] + (pending if advice_technique else ""),
         ),
         (
             found("SA-006", len(instruments) > 1, words["varied"], words["one"])
@@ -692,7 +812,14 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         (
             _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
             if _reflects(" ".join(text for _, text in texts))
-            or _reflecting(package, [i for i in package.idevices if i.learner_visible and not template_guidance(i)])
+            or _reflecting(
+                package,
+                [
+                    i
+                    for i in package.idevices
+                    if i.learner_visible and not template_guidance(i) and not is_teacher_advice(i)
+                ],
+            )
             or activities["autoevaluacion"]
             else _result(
                 "SA-008",
@@ -703,8 +830,10 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         ),
     ]
     # Activities are usually formative: one used as an instrument decides the grade, so the teacher confirms it.
-    in_idevices = [(named, idevice) for _, _, idevice, named in declared if named]
-    if not declared:
+    # A recommendation that names one is a warning too, though it declares nothing in the report.
+    all_declared = [*declared, *advised]
+    in_idevices = [(named, idevice) for _, _, idevice, named in all_declared if named]
+    if not all_declared:
         results.append(_result("SA-009", "NOT_APPLICABLE", None, words["none"]))
     elif in_idevices:
         named = dict.fromkeys(f"«{p}»" for pages_named, _ in in_idevices for p in pages_named)
@@ -864,9 +993,14 @@ def _check_template(package):
     return _result("TPL-001", "REVIEW", None, " ".join(parts), evidence)
 
 
+def _plain_units(markup):
+    """Plain text of each paragraph, heading, cell or SVG line, spaces collapsed."""
+    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_plain(part).split()))]
+
+
 def _units(markup):
     """Folded text of each paragraph, heading, cell or SVG line of an HTML fragment, spaces collapsed."""
-    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_fold(_plain(part)).split()))]
+    return [" ".join(_fold(unit).split()) for unit in _plain_units(markup)]
 
 
 # Words that do not tell one area from another: «Lengua Castellana y Literatura» → Lengua, Castellana. Matched on the
@@ -914,7 +1048,7 @@ def _check_cover(package, curriculum, declarations):
     if not subjects:
         message = f"No hay currículo fijado para el dataset {', '.join(other)}."
         return _result("CUR-006", "UNKNOWN", None, message)
-    units = [u for i in cover for u in _units(i.html_view)]
+    units = [" ".join(_fold(u).split()) for i in cover for u in own_units(i)]
     if any(COVER_FIELDS.fullmatch(u) for u in units):
         return _result("CUR-006", "NOT_APPLICABLE", None, "La portada conserva los textos de la plantilla (TPL-001).")
     if not units:
@@ -922,7 +1056,7 @@ def _check_cover(package, curriculum, declarations):
     unknown = [s for s in subjects if s not in curriculum.nodes]
     if unknown:
         return _result("CUR-006", "UNKNOWN", None, f"No están en el currículo: {', '.join(unknown)}.")
-    raw = " ".join(_plain(i.html_view or "") for i in cover)
+    raw = " ".join(own_text(i) for i in cover)
     text = COVER_FIELDS.sub(" ", " ".join(units))
     missing = [s for s in subjects if not _on_cover(text, raw, curriculum, s)]
     evidence = [_location(i) | {"type": i.type} for i in cover]
@@ -998,6 +1132,8 @@ def _activities(package):
         "sin_interpretar": [],
     }
     for idevice in package.idevices:
+        if is_teacher_advice(idevice):
+            continue
         kind = activity_kind(idevice)
         if _unwritten_checklist(idevice):
             continue

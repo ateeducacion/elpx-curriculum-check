@@ -11,13 +11,22 @@ import re
 from html.parser import HTMLParser
 
 from .elpx import load_json
-from .rules import ENCODED_BLOB, effective_type, game_data, template_guidance, unwritten_statement
+from .rules import (
+    ENCODED_BLOB,
+    advice_text,
+    effective_type,
+    game_data,
+    is_teacher_advice,
+    template_guidance,
+    unwritten_statement,
+)
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
 END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
 TEACHER_START = "<<<INICIO DE LA GUÍA DOCENTE>>>"
 TEACHER_END = "<<<FIN DE LA GUÍA DOCENTE>>>"
 MARKERS = (START, END, TEACHER_START, TEACHER_END)
+ADVICE_LABEL = "Recomendación para el profesorado: "
 MAX_CHARS = 60_000
 PREFIX = {"criterio": "crit", "saber": "sb"}
 
@@ -142,6 +151,11 @@ RULES_SA = """\
 secuencia tiene contextualización, reto o pregunta guía y producto final.
 10. El contenido en modo docente (la guía) no lo ve el alumnado: úsalo para entender cómo se evalúa, no como \
 actividad del alumnado."""
+RULES_ADVICE = """\
+Sobre las «Recomendaciones para el profesorado»: van en la guía docente, empiezan por «Recomendación para el \
+profesorado:» y son contexto complementario. No son evidencia de una actividad del alumnado ni sustituyen la \
+evaluación declarada en la guía didáctica. Si lo que produce el alumnado, una técnica o el soporte con el que se \
+valora solo aparece en ellas, señálalo como pendiente de llevar a la evaluación de la guía, no como declarado."""
 RULES_ASSESSMENT = """\
 11. Distingue el instrumento (lo que produce el alumnado: una exposición, una maqueta, un cuaderno), la técnica \
 (cómo recoge la información el profesorado: análisis de producciones, observación sistemática, encuesta, \
@@ -230,6 +244,11 @@ def build(package, report, curriculum, max_chars=MAX_CHARS):
     rules = [RULES_COMMON, {"oa": RULES_OA, "sa": RULES_SA}.get(resource, "")]
     general = report.get("glossary") == "general"
     rules += [RULES_ASSESSMENT_GENERAL if general else RULES_ASSESSMENT] if assessed else []
+    # The extra instruction only when the prompt actually carries teacher recommendations.
+    has_advice = any(
+        (i.learner_visible or i.teacher_only) and is_teacher_advice(i) and advice_text(i) for i in package.idevices
+    )
+    rules += [RULES_ADVICE] if has_advice else []
     rules = "\n".join(r for r in rules if r)
     selections = [s for d in report.get("declarations", []) for s in d["selections"] if s.get("code")]
     header = f"## Currículo (LOMLOE de Canarias, versión {curriculum.version})"
@@ -357,10 +376,11 @@ def _content(package, max_chars, include):
     for idevice in package.idevices:
         if not include(idevice) or idevice.type == "lomloe" or template_guidance(idevice):
             continue
+        advice = is_teacher_advice(idevice)
         if idevice.page_name not in pages:
             pages[idevice.page_name] = []
             order.append(idevice.page_name)
-        for line in _lines(idevice):
+        for line in [f"{ADVICE_LABEL}{unit}" for unit in advice_text(idevice)] if advice else _lines(idevice):
             if line not in pages[idevice.page_name]:
                 pages[idevice.page_name].append(line)
     text = "\n\n".join(f"## Página: {name}\n" + "\n".join(pages[name]) for name in order if pages[name])

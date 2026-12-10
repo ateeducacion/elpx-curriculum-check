@@ -453,7 +453,7 @@ def test_a_criterion_without_a_block_explanation_adds_nothing():
 
 
 def test_template_guidance_does_not_reach_the_prompt(curriculum):
-    """The template's «Ejemplo de redacción» boxes and «Recomendaciones para el profesorado» blocks (#44 review)."""
+    """The template's «Ejemplo de redacción» boxes and unwritten teacher recommendations (#44 review)."""
     selection = {"type": "criterio", "codigoCriterio": "SBIG01CE1.1"}
     props = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
     idevices = [
@@ -467,16 +467,117 @@ def test_template_guidance_does_not_reach_the_prompt(curriculum):
             "i3",
             "text",
             None,
-            True,
-            "<p>Usa la diana.</p>",
+            False,
+            "<p>Escribir aquí la información para el profesorado.</p>",
             "Recomendaciones para el profesorado",
+            teacher_only=True,
         ),
     ]
     package = Package("0" * 64, idevices)
     text = build(package, check(package, curriculum, resource_type="sa"), curriculum)
     assert "Explica qué es un volcán" in text
     assert "Ejemplo de redacción" not in text
-    assert "Usa la diana" not in text
+    assert "Escribir aquí la información" not in text
+
+
+def advice_prompt(curriculum, html, *, visible=False, hidden=False, glossary=None):
+    """A prompt for a package whose teacher-recommendations block has the given HTML."""
+    selection = {"type": "criterio", "codigoCriterio": "SBIG01CE1.1"}
+    props = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
+    idevices = [
+        Idevice("p0", "Fundamentación", "b0", "i0", "lomloe", props, True),
+        Idevice("p1", "Volcanes", "b1", "i1", "text", None, True, "<p>Explica qué es un volcán.</p>"),
+        Idevice(
+            "p1",
+            "Volcanes",
+            "b2",
+            "i2",
+            "text",
+            None,
+            visible,
+            html,
+            "Recomendaciones para el profesorado",
+            teacher_only=not visible and not hidden,
+        ),
+    ]
+    package = Package("0" * 64, idevices)
+    return build(package, check(package, curriculum, resource_type="sa", glossary=glossary), curriculum)
+
+
+def teacher_section(text):
+    return text.split(TEACHER_START, 1)[1].split(TEACHER_END, 1)[0]
+
+
+def learner_section(text):
+    return text.split(START, 1)[1].split(END, 1)[0]
+
+
+def test_teacher_recommendations_with_own_text_reach_the_teacher_guide(curriculum):
+    text = advice_prompt(curriculum, "<p>Técnica: observación sistemática. Herramienta: rúbrica.</p>")
+    assert TEACHER_START in text
+    assert "Recomendación para el profesorado: Técnica: observación sistemática. Herramienta: rúbrica." in (
+        teacher_section(text)
+    )
+
+
+def test_the_template_text_inside_teacher_recommendations_does_not_reach_the_prompt(curriculum):
+    text = advice_prompt(curriculum, "<p>Escribir aquí la información para el profesorado.</p>")
+    assert TEACHER_START not in text
+    assert "Escribir aquí la información" not in text
+
+
+def test_the_template_example_text_inside_teacher_recommendations_does_not_reach_the_prompt(curriculum):
+    html = (
+        "<p>Instrucciones o recomendaciones con carácter general (borrar antes de publicar)</p>"
+        "<p>Se recomienda ...</p>"
+        "<p>Colocarla justo antes del iDevice al que se refiere o borrarla si no hace falta.</p>"
+    )
+    text = advice_prompt(curriculum, html)
+    assert TEACHER_START not in text
+    assert "Se recomienda" not in text
+
+
+def test_mixed_teacher_recommendations_reach_the_prompt_without_the_template_text(curriculum):
+    html = (
+        "<p>Escribir aquí la información para el profesorado.</p>"
+        "<p>Técnica: observación sistemática. Herramienta: rúbrica.</p>"
+    )
+    text = advice_prompt(curriculum, html)
+    guide = teacher_section(text)
+    assert "Recomendación para el profesorado: Técnica: observación sistemática. Herramienta: rúbrica." in guide
+    assert "Escribir aquí la información" not in text
+
+
+def test_hidden_teacher_recommendations_do_not_reach_the_prompt(curriculum):
+    text = advice_prompt(curriculum, "<p>Instrumento: rúbrica.</p>", hidden=True)
+    assert TEACHER_START not in text
+    assert "Instrumento: rúbrica" not in text
+
+
+def test_visible_teacher_recommendations_reach_the_learners_content_with_their_label(curriculum):
+    text = advice_prompt(curriculum, "<p>Técnica: observación sistemática.</p>", visible=True)
+    assert "Recomendación para el profesorado: Técnica: observación sistemática." in learner_section(text)
+    assert TEACHER_START not in text
+
+
+@pytest.mark.parametrize("tag", ["p", "div", "section", "blockquote", "li", "td"])
+def test_rules_and_prompt_read_the_same_advice_units(curriculum, tag):
+    html = (
+        f"<{tag}>Escribir aquí la información para el profesorado.</{tag}>"
+        f"<{tag}>Técnica: observación sistemática.</{tag}>"
+    )
+    text = advice_prompt(curriculum, html)
+    guide = teacher_section(text)
+    assert "Recomendación para el profesorado: Técnica: observación sistemática." in guide
+    assert "Escribir aquí" not in text
+
+
+@pytest.mark.parametrize("glossary", [None, "general"])
+def test_the_prompt_says_teacher_recommendations_do_not_replace_the_guide_assessment(curriculum, glossary):
+    text = advice_prompt(curriculum, "<p>Técnica: observación sistemática.</p>", glossary=glossary)
+    assert "Recomendación para el profesorado:" in text
+    assert "ni sustituyen" in text
+    assert "No son evidencia de una actividad del alumnado" in text
 
 
 def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
