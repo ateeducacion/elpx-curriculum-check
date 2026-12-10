@@ -75,9 +75,16 @@ MUTANTS = [
         "tests/test_prompt.py",
     ),
     _mutant(
+        "a recommendations block with extra spaces is not recognized",
+        "rules.py",
+        'return bool(TEMPLATE_ADVICE.search(" ".join(_fold(idevice.block_name).split())))',
+        "return bool(TEMPLATE_ADVICE.search(_fold(idevice.block_name)))",
+        RULES,
+    ),
+    _mutant(
         "the template's example text inside teacher recommendations is the author's",
         "rules.py",
-        "    return template_text(unit) or bool(ADVICE_HINT.search(folded))",
+        "    return template_text(unit) or _advice_key(unit) in TEMPLATE_ADVICE_UNITS",
         "    return template_text(unit)",
         RULES,
         "tests/test_prompt.py",
@@ -85,15 +92,15 @@ MUTANTS = [
     _mutant(
         "the template's «Evaluación» box is an assessment of the resource's own",
         "rules.py",
-        "            and not template_guidance(idevice)\n            and not is_teacher_advice(idevice)",
-        "            and not is_teacher_advice(idevice)",
+        "if named and not is_teacher_advice(idevice) and own_text(idevice).strip():",
+        "if named and not is_teacher_advice(idevice) and _plain(idevice.html_view).strip():",
         RULES,
     ),
     _mutant(
         "teacher recommendations make an evaluation section of their own",
         "rules.py",
-        "            and not template_guidance(idevice)\n            and not is_teacher_advice(idevice)",
-        "            and not template_guidance(idevice)",
+        "if named and not is_teacher_advice(idevice) and own_text(idevice).strip():",
+        "if named and own_text(idevice).strip():",
         RULES,
     ),
     _mutant(
@@ -134,8 +141,8 @@ MUTANTS = [
     _mutant(
         "an empty box (<p>&nbsp;</p>) is content",
         "rules.py",
-        "return bool(_plain(idevice.html_view).strip()) or",
-        "return bool(idevice.html_view) or",
+        "    if own_text(idevice).strip():",
+        "    if idevice.html_view:",
         RULES,
     ),
     _mutant(
@@ -184,8 +191,8 @@ MUTANTS = [
     _mutant(
         "the unwritten checklist in teacher mode is the teacher's tool",
         "rules.py",
-        "i.teacher_only and not _unwritten_checklist(i)\n",
-        "i.teacher_only\n",
+        "if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i) and not is_teacher_advice(i)",
+        "if i.type in TOOL_OR_SELF and i.teacher_only and not is_teacher_advice(i)",
         RULES,
     ),
     _mutant(
@@ -301,8 +308,15 @@ MUTANTS = [
     _mutant(
         "«sin calificación» is a grade shown to learners",
         "rules.py",
+        'GRADES.search(NO_GRADE.sub("", _fold(own_text(i))))',
+        "GRADES.search(_fold(own_text(i)))",
+        RULES,
+    ),
+    _mutant(
+        "the template's grade inside a mixed recommendation is a grade",
+        "rules.py",
+        'GRADES.search(NO_GRADE.sub("", _fold(own_text(i))))',
         'GRADES.search(NO_GRADE.sub("", _fold(_plain(i.html_view))))',
-        "GRADES.search(_fold(_plain(i.html_view)))",
         RULES,
     ),
     _mutant(
@@ -335,6 +349,13 @@ MUTANTS = [
         RULES,
     ),
     _mutant(
+        "the template's text inside a mixed recommendation justifies the OA",
+        "rules.py",
+        'raw = " ".join(own_text(i) for i in idevices)',
+        'raw = " ".join(_plain(i.html_view) for i in idevices)',
+        RULES,
+    ),
+    _mutant(
         "a block named «Mi reflexión final» is no moment of reflection",
         "rules.py",
         "(?:(?:mis?|tus?|nuestras?|vuestras?) )?",
@@ -344,8 +365,15 @@ MUTANTS = [
     _mutant(
         "a hidden reflection page is metacognition",
         "rules.py",
-        "_reflecting(package, [i for i in package.idevices if i.learner_visible and",
-        "_reflecting(package, [i for i in package.idevices if True and",
+        "                    if i.learner_visible and not template_guidance(i) and not is_teacher_advice(i)",
+        "                    if not template_guidance(i) and not is_teacher_advice(i)",
+        RULES,
+    ),
+    _mutant(
+        "the template's metacognition inside a mixed recommendation is a reflection",
+        "rules.py",
+        "any(_reflects(n, name=True) for n in names(i)) or _reflects(own_text(i))",
+        "any(_reflects(n, name=True) for n in names(i)) or _reflects(_plain(i.html_view))",
         RULES,
     ),
     _mutant(
@@ -373,22 +401,61 @@ MUTANTS = [
     _mutant(
         "self-assessment is an instrument",
         "rules.py",
-        'if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))',
-        "if d",
+        "        d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search("
+        '_fold(d[1]["instrument"]))',
+        "        d for d in _declared_instruments(texts, criteria, pages)",
         RULES,
     ),
     _mutant(
         "a rubric learners see is the teacher's tool",
         "rules.py",
-        "i.type in TOOL_OR_SELF and i.teacher_only",
-        "i.type in TOOL_OR_SELF",
+        "if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i) and not is_teacher_advice(i)",
+        "if i.type in TOOL_OR_SELF and not _unwritten_checklist(i) and not is_teacher_advice(i)",
+        RULES,
+    ),
+    _mutant(
+        "a tool inside teacher recommendations is the teacher's tool",
+        "rules.py",
+        "if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i) and not is_teacher_advice(i)",
+        "if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i)",
+        RULES,
+    ),
+    _mutant(
+        "an activity inside teacher recommendations is an activity of the resource",
+        "rules.py",
+        "    for idevice in package.idevices:\n        if is_teacher_advice(idevice):\n"
+        "            continue\n        kind = activity_kind(idevice)",
+        "    for idevice in package.idevices:\n        if False:\n"
+        "            continue\n        kind = activity_kind(idevice)",
+        RULES,
+    ),
+    _mutant(
+        "teacher recommendations satisfy the SA's own rules",
+        "rules.py",
+        "    sa_texts = [pair for pair in texts if not is_teacher_advice(pair[0])]",
+        "    sa_texts = texts",
+        RULES,
+    ),
+    _mutant(
+        "a weighting described in teacher recommendations is not a warning",
+        "rules.py",
+        "        for i, text in (*texts, *advice_texts)",
+        "        for i, text in texts",
+        RULES,
+    ),
+    _mutant(
+        "an iDevice named in teacher recommendations is not a warning",
+        "rules.py",
+        "    all_declared = [*declared, *advised]",
+        "    all_declared = declared",
         RULES,
     ),
     _mutant(
         "a percentage without an instrument is a weighting",
         "rules.py",
-        'and (re.search(r"\\binstrumento", _fold(text)) or any(p in _fold(text) for p in instruments))',
-        "and True",
+        '            re.search(r"\\binstrumento", _fold(text)) or any('
+        "p in _fold(text) for p in instruments | advice_instruments)",
+        '            re.search(r"\\binstrumento", _fold(text)) or True',
         RULES,
         "tests/test_evaluation.py",
     ),
@@ -419,6 +486,13 @@ MUTANTS = [
         "rules.py",
         "return area and bool(said)",
         "return bool(said)",
+        RULES,
+    ),
+    _mutant(
+        "the template's fields inside a mixed recommendation fill the cover",
+        "rules.py",
+        'units = [" ".join(_fold(u).split()) for i in cover for u in own_units(i)]',
+        "units = [u for i in cover for u in _units(i.html_view)]",
         RULES,
     ),
     _mutant(
@@ -697,6 +771,13 @@ MUTANTS = [
     ),
     # prompt.py
     _mutant(
+        "teacher recommendations lose their label in the prompt",
+        "prompt.py",
+        'ADVICE_LABEL = "Recomendación para el profesorado: "',
+        'ADVICE_LABEL = ""',
+        "tests/test_prompt.py",
+    ),
+    _mutant(
         "the template's guidance boxes go into the prompt",
         "prompt.py",
         'if not include(idevice) or idevice.type == "lomloe" or template_guidance(idevice):',
@@ -706,15 +787,17 @@ MUTANTS = [
     _mutant(
         "teacher recommendations with the template's text go into the prompt",
         "prompt.py",
-        "            if advice and advice_template_text(line):",
-        "            if False:",
+        '        for line in [f"{ADVICE_LABEL}{unit}" for unit in advice_text(idevice)] if advice else '
+        "_lines(idevice):",
+        "        for line in _lines(idevice):",
         "tests/test_prompt.py",
     ),
     _mutant(
         "teacher recommendations with the author's text do not go into the prompt",
         "prompt.py",
-        "            if advice and advice_template_text(line):",
-        "            if advice:",
+        '        for line in [f"{ADVICE_LABEL}{unit}" for unit in advice_text(idevice)] if advice else '
+        "_lines(idevice):",
+        "        for line in [] if advice else _lines(idevice):",
         "tests/test_prompt.py",
     ),
     _mutant(
