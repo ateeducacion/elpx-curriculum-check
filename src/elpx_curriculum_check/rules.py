@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.13.1"
+RULESET_VERSION = "0.13.2"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -1019,7 +1019,10 @@ def _check_selection(kind, target, selection, curriculum, scope):
         results.append(_result("CUR-004", "PASS", target, "Elemento vigente."))
     if kind == "criterio":
         same_text = _norm(selection.get("descripcionCriterio")) == _norm(node.get("definition"))
-        copied = set(selection.get("competenciasClave") or [])
+        # A copy of unexpected shape (not a list of strings) is no copy of the descriptors: it never matches.
+        declared = selection.get("competenciasClave") or []
+        valid = isinstance(declared, list) and all(isinstance(c, str) for c in declared)
+        copied = set(declared) if valid else None
         same_descriptors = copied == set(node.get("descriptores") or [])
         if same_text and same_descriptors:
             results.append(_result("DEC-001", "PASS", target, "Texto y descriptores coinciden con los oficiales."))
@@ -1061,7 +1064,7 @@ def _check_course(target, curriculum):
 
 
 def _check_summary(html, selections):
-    shown = _SummaryCodes.parse(html or "")
+    shown = _SummaryCodes.parse(html if isinstance(html, str) else "")
     declared = {(s["type"], s["code"], s.get("partial", False)) for s in selections}
     if shown == declared:
         return _result("DEC-002", "PASS", "lomloeSummaryHtml", "El resumen coincide con las selecciones.")
@@ -1077,7 +1080,7 @@ def _check_summary(html, selections):
 
 
 def _norm(text):
-    return " ".join(unicodedata.normalize("NFC", text or "").split())
+    return " ".join(unicodedata.normalize("NFC", text if isinstance(text, str) else "").split())
 
 
 class _SummaryCodes(HTMLParser):

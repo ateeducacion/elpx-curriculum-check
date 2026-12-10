@@ -310,6 +310,27 @@ MUTANTS = [
         "if False:",
         RULES,
     ),
+    _mutant(
+        "a dict of descriptors passes for the copied descriptors",
+        "rules.py",
+        "copied = set(declared) if valid else None",
+        "copied = set(declared)",
+        RULES,
+    ),
+    _mutant(
+        "a criterion text that is not a string reaches the normalization",
+        "rules.py",
+        'unicodedata.normalize("NFC", text if isinstance(text, str) else "")',
+        'unicodedata.normalize("NFC", text or "")',
+        RULES,
+    ),
+    _mutant(
+        "a summary that is not a string reaches the HTML parser",
+        "rules.py",
+        'html if isinstance(html, str) else ""',
+        'html or ""',
+        RULES,
+    ),
     # elpx.py: the reader of untrusted packages
     _mutant(
         "an entry may climb out of the package with «..»",
@@ -344,6 +365,48 @@ MUTANTS = [
         "elpx.py",
         "if not nested and len(inner) == 1:",
         "if len(inner) == 1:",
+        ELPX,
+    ),
+    _mutant(
+        "a corrupt ZIP directory escapes as ValueError, not ZIP_INVALID",
+        "elpx.py",
+        "    ValueError,\n    OSError,",
+        "    OSError,",
+        ELPX,
+    ),
+    _mutant(
+        "a corrupt bzip2 stream escapes as OSError, not ZIP_INVALID",
+        "elpx.py",
+        "    OSError,\n    OverflowError,",
+        "    OverflowError,",
+        ELPX,
+    ),
+    _mutant(
+        "a zip64 offset past 2**63 escapes as OverflowError, not ZIP_INVALID",
+        "elpx.py",
+        "    OverflowError,\n    ZstdError,",
+        "    ZstdError,",
+        ELPX,
+    ),
+    # Its test needs Zstandard in zipfile; before Python 3.14 ZstdError is zlib.error and the mutant is equivalent.
+    *(
+        [
+            _mutant(
+                "a corrupt Zstandard stream escapes as ZstdError, not ZIP_INVALID",
+                "elpx.py",
+                "    ZstdError,\n)",
+                ")",
+                ELPX,
+            )
+        ]
+        if sys.version_info >= (3, 14)
+        else []
+    ),
+    _mutant(
+        "content.xml in an encoding the parser cannot read escapes, not XML_MALFORMED",
+        "elpx.py",
+        "(ElementTree.ParseError, LookupError, ValueError)",
+        "ElementTree.ParseError",
         ELPX,
     ),
     _mutant(
