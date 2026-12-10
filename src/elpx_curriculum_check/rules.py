@@ -7,17 +7,17 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.7.0"
+RULESET_VERSION = "0.8.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-00{n}" for n in range(1, 9))
 # SA rules about assessment, which also apply to an OA that includes it.
 SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007")
 RULES = (
     *("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001"),
-    *(*OA_RULES, *SA_RULES, "TERM-001"),
+    *(*OA_RULES, *SA_RULES, "TERM-001", "TPL-001"),
 )
 # Rules about the whole resource, answered once and never per lomloe iDevice.
-RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES, *SA_RULES, "TERM-001")
+RESOURCE_RULES = ("CUR-005", "TIP-001", *OA_RULES, *SA_RULES, "TERM-001", "TPL-001")
 # A learning object works one or two criteria; three only as an exception. An orientation, not a norm.
 OA_MAX_CRITERIA = 2
 # Rules about the scope the user declares (--scope): checked once per resource, never inferred from the declarations.
@@ -124,6 +124,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
         results.append(_check_terms(texts))
     else:
         results.append(_result("TERM-001", "NOT_APPLICABLE", None, "Solo se aplica con la terminología de Canarias."))
+    results.append(_check_template(package))
     return {
         "reportVersion": REPORT_VERSION,
         "rulesetVersion": RULESET_VERSION,
@@ -152,6 +153,20 @@ TEMPLATE_HINT = re.compile(
     r"|eliminar o duplicar tantas veces como sea necesario|\bescribir aqui\b"
 )
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
+# TPL-001. Phrases only the template's indications use: they count anywhere in the text.
+TEMPLATE_NOTE = re.compile(
+    r"borrar antes de publicar|si la propuesta del rea lo requiere|\(borrar\)"
+    r"|eliminar o duplicar tantas veces como sea necesario|ejemplo de redaccion \(pulsa la papelera"
+    r"|subtitulo que concreta o matiza la propuesta|\b(?:elimina|borra)r? este mensaje\b"
+)
+# TPL-001. Placeholders left unchanged: they count only as a whole paragraph, cover line or block title.
+TEMPLATE_PLACEHOLDER = re.compile(
+    r"titulo de la (?:caja de informacion|actividad)(?: \d+)?|area, materia o ambito|nivel/ciclo/curso y etapa"
+    r"|escribir aqui (?:la justificacion del rea|la informacion para el (?:alumnado|profesorado)"
+    r"|el enfoque metodologico del rea)\.?"
+)
+# Elements whose text is one unit on the page: paragraphs, headings, cells and the cover's SVG lines.
+UNIT_TAG = re.compile(r"</?(?:p|h[1-6]|li|div|td|th|br|text|tspan|section|blockquote|figcaption)\b[^>]*>", re.I)
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
 
@@ -586,6 +601,49 @@ def _location(idevice):
         "block_id": idevice.block_id,
         "idevice_id": idevice.idevice_id,
     }
+
+
+def _check_template(package):
+    """TPL-001: the template's indications are for whoever prepares the resource and must go before publishing. Its
+    «Recomendaciones para el profesorado» stay, in teacher mode. A hidden iDevice is never published: it passes."""
+    indications, advice, shown = [], [], []
+    for idevice in package.idevices:
+        if not (idevice.learner_visible or idevice.teacher_only):
+            continue
+        title, units = " ".join(_fold(idevice.block_name).split()), _units(idevice.html_view)
+        if TEMPLATE_NOTE.search(" ".join(units)):
+            indications.append(idevice)
+        elif any(TEMPLATE_PLACEHOLDER.fullmatch(u) for u in (title, *units)):
+            # In the teacher recommendations only the placeholder goes: the box stays.
+            (advice if TEMPLATE_ADVICE.search(title) else indications).append(idevice)
+        if TEMPLATE_ADVICE.search(title) and idevice.learner_visible:
+            shown.append(idevice)
+    if not indications and not advice and not shown:
+        return _result("TPL-001", "PASS", None, "No quedan indicaciones de la plantilla.")
+    parts = []
+    if indications:
+        parts.append(f"Quedan indicaciones de la plantilla sin borrar en {_pages(indications)}.")
+    if advice:
+        parts.append(
+            f"En las «Recomendaciones para el profesorado» de {_pages(advice)} queda el texto de la plantilla: "
+            "sustitúyelo por la recomendación; la caja se queda."
+        )
+    if shown:
+        parts.append(
+            f"Las «Recomendaciones para el profesorado» de {_pages(shown)} las ve el alumnado: pásalas a modo docente."
+        )
+    evidence = [_location(i) | {"type": i.type} for i in dict.fromkeys((*indications, *advice, *shown))]
+    return _result("TPL-001", "REVIEW", None, " ".join(parts), evidence)
+
+
+def _units(markup):
+    """Folded text of each paragraph, heading, cell or SVG line of an HTML fragment, spaces collapsed."""
+    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_fold(_plain(part)).split()))]
+
+
+def _pages(idevices):
+    names = [f"«{name}»" for name in {i.page_id: i.page_name for i in idevices}.values()]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} y {names[-1]}"
 
 
 def _result(rule, status, target, message, evidence=()):

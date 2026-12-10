@@ -131,6 +131,16 @@ const ADVICE = {
     what: "No se encuentra ningún momento en el que el alumnado reflexione sobre su aprendizaje o valore su trabajo o el de sus compañeros. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
     todo: "Puedes añadir una autoevaluación, una coevaluación o una página «¿Qué he aprendido?», sin calificación.",
   },
+  "TPL-001 REVIEW": {
+    title: "Quedan indicaciones de la plantilla sin borrar",
+    what: "Son instrucciones para quien prepara el recurso; el alumnado no debería verlas.",
+    todo: "Bórralas antes de publicar. Las «Recomendaciones para el profesorado» no se borran: si las ve el alumnado, pásalas a modo docente.",
+  },
+  "TPL-001 REVIEW recomendaciones": {
+    title: "El alumnado ve las recomendaciones para el profesorado",
+    what: "Son orientaciones para el profesorado: se quedan en el recurso, pero el alumnado no debería verlas.",
+    todo: "No las borres: pásalas a modo docente.",
+  },
   "TERM-001 REVIEW": {
     title: "Se llama instrumento a una herramienta",
     what: "Los instrumentos de evaluación son los productos del alumnado. La rúbrica, la lista de cotejo, la escala de valoración y la diana son herramientas del profesorado.",
@@ -209,6 +219,7 @@ const FINE = {
   "SA-007": "No se puntúan ni ponderan los instrumentos",
   "SA-008": "Hay autoevaluación o metacognición",
   "TERM-001": "La terminología de evaluación es la del marco de Canarias",
+  "TPL-001": "No quedan indicaciones de la plantilla",
 };
 
 const ERRORS = {
@@ -788,7 +799,12 @@ function suggestions(results, details) {
 
 function finding(result, details) {
   const kind = result.status.toLowerCase();
-  const variant = result.rule === "DEC-001" && result.message.includes("competencias clave") ? " competencias" : "";
+  const variant =
+    result.rule === "DEC-001" && result.message.includes("competencias clave")
+      ? " competencias"
+      : result.rule === "TPL-001" && !result.message.includes("sin borrar")
+        ? " recomendaciones"
+        : "";
   const texts = state.general ? { ...ADVICE, ...ADVICE_GENERAL } : ADVICE;
   const advice = texts[`${result.rule} ${result.status} ${result.target}`] ?? texts[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
@@ -805,14 +821,27 @@ function finding(result, details) {
       el("p", { class: "muted" }, advice ? whatFor(result, advice, state.details[code]) : result.message),
       advice ? el("p", {}, el("strong", {}, "Qué hacer: "), advice.todo) : null,
       result.evidence.length
-        ? el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "))
+        ? evidenceLine(result)
         : null,
     ),
   );
 }
 
+// TPL-001 already names its pages in the message; the other rules list the activities they found.
+function evidenceLine(result) {
+  if (result.rule === "TPL-001") return null;
+  return el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "));
+}
+
 function whatFor(result, advice, info) {
   if (result.rule === "TERM-001") return `${result.message.split("»:")[0]}». ${advice.what}`;
+  // The title already says what is left: the message only adds where.
+  if (result.rule === "TPL-001" && !result.message.includes("sin borrar")) {
+    return `Están en ${result.message.match(/ de (.*) las ve el alumnado/)[1]}. ${advice.what}`;
+  }
+  if (result.rule === "TPL-001") {
+    return `${result.message.replace("Quedan indicaciones de la plantilla sin borrar en", "Están en")} ${advice.what}`;
+  }
   if (result.rule === "CUR-002" && info?.subject) {
     return `Es de ${info.subject}, no de la materia y el curso que has indicado.`;
   }
