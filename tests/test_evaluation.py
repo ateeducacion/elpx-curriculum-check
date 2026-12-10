@@ -51,13 +51,14 @@ def mutate(package, mutation):
 
 def not_passing(report):
     """Alignment findings. The resource type (TIP-001) is not part of a mutation, nor is TERM-001 when the
-    vocabulary leaves it out (another curriculum dataset uses the general one)."""
+    vocabulary leaves it out (another curriculum dataset uses the general one), nor is CUR-006 without the template's
+    cover."""
     return {
         (r["rule"], r["target"], r["status"])
         for r in report["results"]
         if r["status"] != "PASS"
         and r["rule"] != "TIP-001"
-        and (r["rule"], r["status"]) != ("TERM-001", "NOT_APPLICABLE")
+        and (r["rule"], r["status"]) not in {("TERM-001", "NOT_APPLICABLE"), ("CUR-006", "NOT_APPLICABLE")}
     }
 
 
