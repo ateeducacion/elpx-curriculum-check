@@ -79,7 +79,7 @@ const ADVICE = {
   "OA-004 SUGGESTION": {
     title: "Puedes añadir un momento de metacognición",
     what: "No se encuentra ningún momento en el que el alumnado reflexione sobre lo aprendido. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
-    todo: "Puedes añadir una página «¿Qué he aprendido?» o una autoevaluación, sin calificación.",
+    todo: "Puedes añadir un momento de metacognición (por ejemplo, una página «¿Qué he aprendido?», con el nombre que quieras) o una autoevaluación, sin calificación.",
   },
   "OA-005 REVIEW": {
     title: "La justificación no sigue el modelo",

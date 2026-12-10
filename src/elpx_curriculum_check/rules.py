@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.11.0"
+RULESET_VERSION = "0.12.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -285,7 +285,7 @@ def _check_oa(package, curriculum, declarations, kind, activities):
         _check_oa_scope(*_criteria(declarations, curriculum)),
         _check_oa_activities(activities),
         _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
-        _check_oa_metacognition(found, activities),
+        _check_oa_metacognition(package, visible, activities),
         _check_oa_justification([i for i in visible if re.search(r"\bjustificacion\b", _fold(i.page_name))]),
     ]
 
@@ -322,11 +322,23 @@ def _check_oa_grades(visible, includes_evaluation):
     return _result("OA-003", "PASS", None, "No se encuentran notas ni puntuaciones dirigidas al alumnado.")
 
 
-def _check_oa_metacognition(found, activities):
-    if "que he aprendido" in found or activities["autoevaluacion"]:
-        return _result("OA-004", "PASS", None, "Hay una página «¿Qué he aprendido?» o una autoevaluación visible.")
+def _check_oa_metacognition(package, visible, activities):
+    # «¿Qué he aprendido?» is the template's example, not a required name: any visible reflection counts, but not
+    # the guide describing its approach («se fomenta la metacognición»).
+    guide = _guide_pages(package)
+    reflecting = [
+        _location(i) | {"type": i.type}
+        for i in visible
+        if i.page_id not in guide
+        and not re.search(r"\bguia\b", _fold(i.page_name))
+        and any(_reflects(t) for t in (i.page_name, i.block_name, _plain(i.html_view)))
+    ]
+    if activities["autoevaluacion"] or reflecting:
+        evidence = list({e["idevice_id"]: e for e in (*activities["autoevaluacion"], *reflecting)}.values())
+        message = "Hay un momento de metacognición o una autoevaluación visible."
+        return _result("OA-004", "PASS", None, message, evidence)
     # Advisable, not required: a suggestion that never counts as something to review.
-    message = "Puedes añadir una página «¿Qué he aprendido?» o una autoevaluación visible."
+    message = "Puedes añadir un momento de metacognición, como una página «¿Qué he aprendido?», o una autoevaluación."
     return _result("OA-004", "SUGGESTION", None, message)
 
 
@@ -357,7 +369,20 @@ TECHNIQUES = re.compile(
 CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto\s*:")
 CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
 PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
-REFLECTION = re.compile(r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b")
+# A moment of reflection, on folded text. «lo que has aprendido» needs a reflective verb before it: «Comprueba lo que
+# has aprendido» heads a test and «Recuerda lo que has aprendido» a reminder.
+LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
+REFLECTION = re.compile(
+    r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b"
+    rf"|\b(?:reflexion|piens|pensa)\w*(?:\s+\w+){{0,3}}?\s+lo que {LEARNED}"
+)
+# «¿Qué hemos aprendido?»: a question to learners, told from «los contenidos que has aprendido» by its accent or «¿».
+LEARNED_QUESTION = re.compile(rf"(?:¿\s*qu[eé]|\bqué)\s+{LEARNED}")
+# «Sin autoevaluación», «no incluye autoevaluación ni coevaluación»: said to be missing, not there.
+NO_REFLECTION = re.compile(
+    r"\b(?:sin|ni|no (?:se )?(?:incluy|hay|contien|tien|llev|propon|realiz|contempl)\w*)(?:\s+\w+)?\s+"
+    r"(?:autoevaluacion|coevaluacion|metacognicion)\b"
+)
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 # Where an instrument is done, from its own words: productions outside the resource.
 OUTSIDE = re.compile(
@@ -371,6 +396,15 @@ TOOL_AS_INSTRUMENT = re.compile(
     r"(rubrica|lista de cotejo|escala de valoracion|diana)\b"
 )
 ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
+
+
+def _reflects(text):
+    """Whether a plain text has a moment of reflection, whatever spaces or tags split its words."""
+    text = " ".join((text or "").split())
+    return bool(
+        REFLECTION.search(NO_REFLECTION.sub("", _fold(text)))
+        or LEARNED_QUESTION.search(unicodedata.normalize("NFC", text).casefold())
+    )
 
 
 def _label(name):
@@ -498,16 +532,9 @@ SA_MESSAGES = {
 def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"]):
     """SA-001 to SA-009: orientations for a learning situation. Never a FAIL."""
     # Pages where learners do activities, outside the guide and its subpages («Evaluación», «Recursos»).
-    by_id = {p.page_id: p for p in package.pages}
-
-    def in_guide(page, seen=()):
-        if re.search(r"\bguia\b", _fold(page.name)):
-            return True
-        parent = by_id.get(page.parent_id)
-        return parent is not None and parent.page_id not in seen and in_guide(parent, (*seen, page.page_id))
-
+    guide = _guide_pages(package)
     with_activities = {a["page_id"] for a in activities["actividad"]}
-    pages = [p.name for p in package.pages if p.page_id in with_activities and not in_guide(p)]
+    pages = [p.name for p in package.pages if p.page_id in with_activities and p.page_id not in guide]
     declared = [
         d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
     ]
@@ -570,7 +597,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         # Advisable, not required: a suggestion that never counts as something to review.
         (
             _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
-            if REFLECTION.search(folded) or REFLECTION.search(names) or activities["autoevaluacion"]
+            if _reflects(" ".join(text for _, text in texts)) or _reflects(names) or activities["autoevaluacion"]
             else _result(
                 "SA-008",
                 "SUGGESTION",
@@ -590,6 +617,19 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
     else:
         results.append(_result("SA-009", "PASS", None, words["no_idevice"]))
     return results, _assessment_rows(declared, criteria)
+
+
+def _guide_pages(package):
+    """Ids of the guide's page and its subpages («Evaluación», «Recursos»): about the resource, not for learners."""
+    by_id = {p.page_id: p for p in package.pages}
+
+    def in_guide(page, seen=()):
+        if re.search(r"\bguia\b", _fold(page.name)):
+            return True
+        parent = by_id.get(page.parent_id)
+        return parent is not None and parent.page_id not in seen and in_guide(parent, (*seen, page.page_id))
+
+    return {p.page_id for p in package.pages if in_guide(p)}
 
 
 def _check_terms(texts):
