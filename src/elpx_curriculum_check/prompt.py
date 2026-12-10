@@ -151,8 +151,9 @@ entrevista) y la herramienta (con qué valora el logro: rúbrica, lista de cotej
 deduzcas de las actividades. Si no constan, escribe «no consta».
 13. Las Instrucciones de evaluación de Canarias no permiten puntuar ni ponderar los instrumentos: señala \
 cualquier porcentaje o puntuación asignada a un instrumento.
-14. La autoevaluación y la coevaluación no son evidencias para calificar: informan al alumnado, pero la \
-calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), individual o grupal."""
+14. La autoevaluación y la coevaluación no son evidencias para calificar, salvo que el propio criterio de \
+evaluación lo contemple: aportan información al alumnado y al profesorado, y la calificación del criterio se basa \
+en la evaluación del profesorado (heteroevaluación), individual o grupal."""
 
 DISCOVER_ANSWER = """\
 Responde con estos apartados:
@@ -172,15 +173,17 @@ Como mucho tres mejoras concretas para que el recurso trabaje mejor los criterio
 Lo que no has podido comprobar (enlaces que no abriste, texto recortado, actividades que no se ven)."""
 
 # The general vocabulary: outside Canarias a rubric is often called an instrument, so each element is named by its
-# function, and the Canarian assessment norms are left out.
+# function, and the Canarian assessment norms are left out: no rule against scoring instruments. The rule that only
+# the teacher's assessment decides stays on purpose in every framework.
 RULES_ASSESSMENT_GENERAL = """\
 11. Distingue lo que produce el alumnado (productos o evidencias), el procedimiento con el que el profesorado \
 recoge la información (técnicas) y el soporte con el que valora el logro (rúbricas, listas de cotejo, escalas). \
 Usa la terminología del marco autonómico que se indique y, si no se indica, nombra cada elemento por su función.
 12. Toma lo que produce el alumnado de lo que declaran la guía o el texto, esté dentro o fuera del recurso; no lo \
 deduzcas de las actividades. Si no consta, escribe «no consta».
-13. La autoevaluación y la coevaluación no son evidencias para calificar: informan al alumnado, pero la \
-calificación del criterio se basa en la evaluación del profesorado (heteroevaluación), individual o grupal."""
+13. La autoevaluación y la coevaluación no son evidencias para calificar, salvo que el propio criterio de \
+evaluación lo contemple: aportan información al alumnado y al profesorado, y la calificación del criterio se basa \
+en la evaluación del profesorado (heteroevaluación), individual o grupal."""
 ANSWER_ASSESSMENT_GENERAL = """\
 ### Evaluación
 Una tabla por criterio: Criterio | Lo que produce el alumnado | Dónde se realiza (en qué página del recurso o \

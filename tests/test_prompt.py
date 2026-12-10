@@ -316,6 +316,9 @@ def test_an_sa_prompt_asks_about_assessment_and_carries_the_teacher_guide(curric
     assert "no consta" in instructions(text)
     # Only the teacher's assessment decides (#47 review).
     assert "la autoevaluación y la coevaluación no son evidencias para calificar" in instructions(text).lower()
+    assert "aportan información al alumnado y al profesorado" in instructions(text)
+    # Unless the criterion itself provides for them (#55 review).
+    assert "salvo que el propio criterio de evaluación lo contemple" in instructions(text)
     assert "La persona autora indica que esta SA trabaja solo una parte de este criterio." in text
     assert text.count(TEACHER_START) == 1
     assert text.count(TEACHER_END) == 1
@@ -390,6 +393,8 @@ def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
     assert "herramienta" not in rules
     assert "nombra cada elemento por su función" in rules
     assert "la autoevaluación y la coevaluación no son evidencias para calificar" in rules
+    assert "aportan información al alumnado y al profesorado" in rules
+    assert "salvo que el propio criterio de evaluación lo contemple" in rules
     assert "Orden de 31 de mayo de 2023" not in text
     assert "normativa autonómica de evaluación" in text
     canarian = typed(curriculum, "sa")

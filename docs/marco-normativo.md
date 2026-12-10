@@ -29,10 +29,10 @@ Los textos curriculares proceden del corpus [Currículo LOMLOE de Canarias](http
 De las Instrucciones de evaluación y calificación 2026/2027 se toma lo siguiente:
 
 8. **Los criterios de evaluación siguen siendo el referente.** Se evalúa y se califica por criterios, no por actividades ni por instrumentos. La puntuación automática de un iDevice no es la calificación de un criterio.
-9. **No se puntúan ni se ponderan los instrumentos.** Un porcentaje o una puntuación asignados a un instrumento es una señal para revisar (`SA-007`, y la regla 13 del prompt).
+9. **No se puntúan ni se ponderan los instrumentos.** Un porcentaje o una puntuación asignados a un instrumento es una señal para revisar (`SA-007`, y la regla 13 del prompt con la terminología de Canarias; el prompt general no la incluye).
 10. **Sin calificadores numéricos en Infantil, Primaria y ESO.** Las notas «sobre 10» o las puntuaciones mínimas dirigidas al alumnado en un OA son una señal para revisar (`OA-003`), no un incumplimiento demostrado.
 11. **Las rúbricas LOMLOE Canarias son la herramienta de referencia.** Mencionarlas cuenta como herramienta de evaluación (`SA-004`).
-12. **Solo la heteroevaluación sirve para calificar.** La autoevaluación y la coevaluación dan información al alumnado, pero la calificación se basa en la evaluación del profesorado, individual o grupal. Por eso una rúbrica visible para el alumnado no cuenta como herramienta (`SA-004`), la autoevaluación y la coevaluación no cuentan como instrumentos (`SA-003`, `SA-006`) y el prompt lo recuerda.
+12. **La calificación se basa en la heteroevaluación.** La autoevaluación y la coevaluación aportan información al alumnado y al profesorado, pero no se toman en cuenta para calificar, salvo que el propio criterio de evaluación lo contemple (por ejemplo, reflexionar sobre el propio aprendizaje o valorar el trabajo propio y el de los compañeros). La calificación se basa en la evaluación del profesorado, individual o grupal. Las reglas deterministas no distinguen esa excepción y se quedan en lo conservador: por eso una rúbrica visible para el alumnado no cuenta como herramienta (`SA-004`), la autoevaluación y la coevaluación no cuentan como instrumentos (`SA-003`, `SA-006`) y el prompt lo recuerda.
 13. **La metacognición es recomendable, no obligatoria.** Su ausencia es una sugerencia (estado SUGGESTION en `OA-004` y `SA-008`), no algo que revisar.
 
 ## Objeto de Aprendizaje, Situación de Aprendizaje y tríada de evaluación
