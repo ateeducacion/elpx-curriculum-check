@@ -11,7 +11,15 @@ import re
 from html.parser import HTMLParser
 
 from .elpx import load_json
-from .rules import ENCODED_BLOB, effective_type, game_data, template_guidance, unwritten_statement
+from .rules import (
+    ENCODED_BLOB,
+    advice_template_text,
+    effective_type,
+    game_data,
+    is_teacher_advice,
+    template_guidance,
+    unwritten_statement,
+)
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
 END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
@@ -357,10 +365,13 @@ def _content(package, max_chars, include):
     for idevice in package.idevices:
         if not include(idevice) or idevice.type == "lomloe" or template_guidance(idevice):
             continue
+        advice = is_teacher_advice(idevice)
         if idevice.page_name not in pages:
             pages[idevice.page_name] = []
             order.append(idevice.page_name)
         for line in _lines(idevice):
+            if advice and advice_template_text(line):
+                continue
             if line not in pages[idevice.page_name]:
                 pages[idevice.page_name].append(line)
     text = "\n\n".join(f"## Página: {name}\n" + "\n".join(pages[name]) for name in order if pages[name])

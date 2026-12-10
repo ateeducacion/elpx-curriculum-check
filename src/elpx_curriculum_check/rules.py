@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 from .elpx import load_json
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.14.0"
+RULESET_VERSION = "0.15.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -155,6 +155,14 @@ TEMPLATE_HINT = re.compile(
     r"|eliminar o duplicar tantas veces como sea necesario|\bescribir aqui\b"
 )
 TEMPLATE_ADVICE = re.compile(r"\brecomendaciones para el profesorado\b")
+# The template's example text and instructions inside «Recomendaciones para el profesorado», beyond the hints above.
+# Only read in those blocks: «No es una prueba ni recoge calificación» is also ordinary prose elsewhere.
+ADVICE_HINT = re.compile(
+    r"completar con propuestas o sugerencias|^se recomienda(?: \.\.\.| dedicar unos minutos)"
+    r"|si se lleva al aula, el alumnado podra|aqui tambien se incluyen las alternativas"
+    r"|hacerlo con el cuerpo|esta caja visible solo en modo docente|colocarla justo antes del idevice"
+    r"|no es una prueba ni recoge calificacion"
+)
 # TPL-001. Phrases only the template's indications use: they count anywhere in the text.
 TEMPLATE_NOTE = re.compile(
     r"borrar antes de publicar|si la propuesta del rea lo requiere|\(borrar\)"
@@ -228,7 +236,12 @@ def _own_evaluation(package):
     """An «Evaluación» section, page or block, with text of its own, beyond the template's guidance boxes."""
     for idevice in package.idevices:
         named = "evaluacion" in _sa_keys(idevice.page_name) | _sa_keys(idevice.block_name)
-        if named and _plain(idevice.html_view).strip() and not template_guidance(idevice):
+        if (
+            named
+            and _plain(idevice.html_view).strip()
+            and not template_guidance(idevice)
+            and not is_teacher_advice(idevice)
+        ):
             return True
     return False
 
@@ -265,12 +278,39 @@ def _sa_keys(name, in_guide=False):
     return keys
 
 
+def is_teacher_advice(idevice):
+    """Whether the block is the template's «Recomendaciones para el profesorado»."""
+    return bool(TEMPLATE_ADVICE.search(_fold(idevice.block_name)))
+
+
+def template_text(unit):
+    """Whether a text unit is the template's own: an indication, a note to delete or a placeholder unchanged."""
+    folded = " ".join(_fold(unit).split())
+    return not folded or bool(
+        TEMPLATE_HINT.search(folded) or TEMPLATE_PLACEHOLDER.fullmatch(folded) or TEMPLATE_NOTE.search(folded)
+    )
+
+
+def advice_template_text(unit):
+    """Like template_text, also for the example text the template brings inside its teacher recommendations."""
+    folded = " ".join(_fold(unit).split())
+    return template_text(unit) or bool(ADVICE_HINT.search(folded))
+
+
+def advice_text(idevice):
+    """The author's own units of a teacher-recommendations block, without the template's text."""
+    if not is_teacher_advice(idevice):
+        return []
+    return [unit for unit in _plain_units(idevice.html_view) if not advice_template_text(unit)]
+
+
 def template_guidance(idevice):
     """What the official template brings for its author to delete or to write, never content of the resource: its
-    guidance boxes and its checklist with the statements unwritten."""
-    return bool(
-        TEMPLATE_HINT.search(_fold(_plain(idevice.html_view))) or TEMPLATE_ADVICE.search(_fold(idevice.block_name))
-    ) or _unwritten_checklist(idevice)
+    guidance boxes, its «Recomendaciones para el profesorado» while they keep the template's text, and its checklist
+    with the statements unwritten."""
+    if is_teacher_advice(idevice):
+        return not advice_text(idevice)
+    return bool(TEMPLATE_HINT.search(_fold(_plain(idevice.html_view)))) or _unwritten_checklist(idevice)
 
 
 def _sections(package):
@@ -514,9 +554,10 @@ def _texts(package):
     for idevice in package.idevices:
         if not (idevice.learner_visible or idevice.teacher_only) or template_guidance(idevice):
             continue
+        advice = is_teacher_advice(idevice)
         for part in re.split(r"</(?:p|li|tr|h\d|div|td)>|<br\s*/?>", idevice.html_view or ""):
             text = " ".join(_plain(part).split())
-            if text and not TEMPLATE_HINT.search(_fold(text)):
+            if text and not TEMPLATE_HINT.search(_fold(text)) and not (advice and advice_template_text(text)):
                 pairs.append((idevice, text))
     return pairs
 
@@ -864,9 +905,14 @@ def _check_template(package):
     return _result("TPL-001", "REVIEW", None, " ".join(parts), evidence)
 
 
+def _plain_units(markup):
+    """Plain text of each paragraph, heading, cell or SVG line, spaces collapsed."""
+    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_plain(part).split()))]
+
+
 def _units(markup):
     """Folded text of each paragraph, heading, cell or SVG line of an HTML fragment, spaces collapsed."""
-    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_fold(_plain(part)).split()))]
+    return [" ".join(_fold(unit).split()) for unit in _plain_units(markup)]
 
 
 # Words that do not tell one area from another: «Lengua Castellana y Literatura» → Lengua, Castellana. Matched on the

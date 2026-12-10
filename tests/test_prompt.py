@@ -453,7 +453,7 @@ def test_a_criterion_without_a_block_explanation_adds_nothing():
 
 
 def test_template_guidance_does_not_reach_the_prompt(curriculum):
-    """The template's «Ejemplo de redacción» boxes and «Recomendaciones para el profesorado» blocks (#44 review)."""
+    """The template's «Ejemplo de redacción» boxes and unwritten teacher recommendations (#44 review)."""
     selection = {"type": "criterio", "codigoCriterio": "SBIG01CE1.1"}
     props = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
     idevices = [
@@ -467,16 +467,74 @@ def test_template_guidance_does_not_reach_the_prompt(curriculum):
             "i3",
             "text",
             None,
-            True,
-            "<p>Usa la diana.</p>",
+            False,
+            "<p>Escribir aquí la información para el profesorado.</p>",
             "Recomendaciones para el profesorado",
+            teacher_only=True,
         ),
     ]
     package = Package("0" * 64, idevices)
     text = build(package, check(package, curriculum, resource_type="sa"), curriculum)
     assert "Explica qué es un volcán" in text
     assert "Ejemplo de redacción" not in text
-    assert "Usa la diana" not in text
+    assert "Escribir aquí la información" not in text
+
+
+def advice_prompt(curriculum, html, *, visible=False):
+    """A prompt for a package whose teacher-recommendations block has the given HTML."""
+    selection = {"type": "criterio", "codigoCriterio": "SBIG01CE1.1"}
+    props = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
+    idevices = [
+        Idevice("p0", "Fundamentación", "b0", "i0", "lomloe", props, True),
+        Idevice("p1", "Volcanes", "b1", "i1", "text", None, True, "<p>Explica qué es un volcán.</p>"),
+        Idevice(
+            "p1",
+            "Volcanes",
+            "b2",
+            "i2",
+            "text",
+            None,
+            visible,
+            html,
+            "Recomendaciones para el profesorado",
+            teacher_only=not visible,
+        ),
+    ]
+    package = Package("0" * 64, idevices)
+    return build(package, check(package, curriculum, resource_type="sa"), curriculum)
+
+
+def test_teacher_recommendations_with_own_text_reach_the_teacher_guide(curriculum):
+    text = advice_prompt(curriculum, "<p>Técnica: observación sistemática. Herramienta: rúbrica.</p>")
+    assert TEACHER_START in text
+    assert "Técnica: observación sistemática. Herramienta: rúbrica." in text
+
+
+def test_the_template_text_inside_teacher_recommendations_does_not_reach_the_prompt(curriculum):
+    text = advice_prompt(curriculum, "<p>Escribir aquí la información para el profesorado.</p>")
+    assert TEACHER_START not in text
+    assert "Escribir aquí la información" not in text
+
+
+def test_the_template_example_text_inside_teacher_recommendations_does_not_reach_the_prompt(curriculum):
+    html = (
+        "<p>Instrucciones o recomendaciones con carácter general (borrar antes de publicar)</p>"
+        "<p>Se recomienda ...</p>"
+        "<p>Colocarla justo antes del iDevice al que se refiere o borrarla si no hace falta.</p>"
+    )
+    text = advice_prompt(curriculum, html)
+    assert TEACHER_START not in text
+    assert "Se recomienda" not in text
+
+
+def test_mixed_teacher_recommendations_reach_the_prompt_without_the_template_text(curriculum):
+    html = (
+        "<p>Escribir aquí la información para el profesorado.</p>"
+        "<p>Técnica: observación sistemática. Herramienta: rúbrica.</p>"
+    )
+    text = advice_prompt(curriculum, html)
+    assert "Técnica: observación sistemática. Herramienta: rúbrica." in text
+    assert "Escribir aquí la información" not in text
 
 
 def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
