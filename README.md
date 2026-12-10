@@ -71,7 +71,7 @@ Hoy se aplican (véase [arquitectura](docs/arquitectura.md#qué-está-implementa
 - una que busca actividades interactivas visibles para el alumnado (`EVD-003`), que en un OA sustituye `OA-002`;
 - dos sobre el alcance declarado (`CUR-002` y `CUR-005`);
 - una sobre la tipología OA o SA (`TIP-001`);
-- las de cada tipología: `OA-001` a `OA-005` y `SA-001` a `SA-008`;
+- las de cada tipología: `OA-001` a `OA-005` y `SA-001` a `SA-009`;
 - `TERM-001`, sobre la terminología de evaluación de Canarias;
 - `TPL-001`, que avisa de las indicaciones de la plantilla oficial sin borrar;
 - `CUR-006`, que compara el área y el curso de la portada con la fundamentación curricular.
