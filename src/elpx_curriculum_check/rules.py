@@ -7,7 +7,7 @@ import unicodedata
 from html.parser import HTMLParser
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.12.0"
+RULESET_VERSION = "0.13.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -208,7 +208,7 @@ def _type_signals(package, curriculum, declarations):
     if OA_GUIDE in found and not assessment:
         signals.append({"supports": "oa", "reason": "su guía didáctica no tiene evaluación con contenido propio"})
     if assessment:
-        quoted = ", ".join(f"«{n}»" for n in assessment[:3])
+        quoted = ", ".join(f"«{n}»" for n in list(dict.fromkeys(assessment))[:3])
         signals.append({"supports": "sa", "reason": f"tiene apartados de evaluación o de secuencia ({quoted})"})
     criteria, subjects = _criteria(declarations, curriculum)
     if len(criteria) >= 3:
@@ -224,13 +224,44 @@ def _type_signals(package, curriculum, declarations):
 
 
 def _own_evaluation(package):
-    """An «Evaluación» page or block with text of its own, beyond the template's guidance boxes."""
+    """An «Evaluación» section, page or block, with text of its own, beyond the template's guidance boxes."""
     for idevice in package.idevices:
-        where = _fold(f"{idevice.page_name} {idevice.block_name}")
-        text = _plain(idevice.html_view).strip()
-        if re.search(r"\bevaluacion\b", where) and text and not template_guidance(idevice):
+        named = "evaluacion" in _sa_keys(idevice.page_name) | _sa_keys(idevice.block_name)
+        if named and _plain(idevice.html_view).strip() and not template_guidance(idevice):
             return True
     return False
+
+
+# Instruments, tools and techniques, alone or coordinated: «Técnicas, herramientas e instrumentos de evaluación».
+TRIAD = r"(?:tecnicas|herramientas|instrumentos)"
+TRIAD_SECTION = re.compile(rf"{TRIAD}(?:(?:\s*,\s*|\s+[ye]\s+){TRIAD})*(?P<of> de evaluacion)?")
+# An explicit list of what guides title their assessment section: «Evaluación de daños» in a story is not one.
+EVALUATION_SECTION = re.compile(
+    r"(?:criterios de |orientaciones y )?evaluacion"
+    r"(?: final| de (?:los )?aprendizajes| del aprendizaje| de la situacion de aprendizaje| del alumnado"
+    r"| y orientaciones)?"
+)
+# Sessions and timing may lead a title: «Sesión 1: el reto», «Temporalización y recursos».
+SESSION_SECTION = re.compile(
+    r"(?P<sesion>sesion \d)|(?:desarrollo de (?:las )?)?(?P<sesiones>sesiones)\b|temporalizacion\b"
+)
+
+
+def _sa_keys(name, in_guide=False):
+    """SA section keys of a page or block name, which must be the whole name as the guide titles it: «Instrumentos
+    herreños» or «Evaluación de daños» in a story are not. Instruments, tools or techniques alone count only in the
+    guide, where they are its sections; elsewhere they need «de evaluación», and with it they are also «evaluacion»."""
+    bare = " ".join(re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(name)).split())
+    keys = set()
+    triad = TRIAD_SECTION.fullmatch(bare)
+    if triad and (in_guide or triad["of"]):
+        keys.update(re.findall(TRIAD, bare))
+    if EVALUATION_SECTION.fullmatch(bare) or (triad and triad["of"]):
+        keys.add("evaluacion")
+    session = SESSION_SECTION.match(bare)
+    if session:
+        keys.add("sesion" if session["sesion"] else "sesiones" if session["sesiones"] else "temporalizacion")
+    return keys
 
 
 def template_guidance(idevice):
@@ -242,13 +273,21 @@ def template_guidance(idevice):
 
 def _sections(package):
     """Template section keys found in page and block names, with the first name that matched each one."""
-    names = [p.name for p in package.pages] or [i.page_name for i in package.idevices]
-    names += [i.block_name for i in package.idevices]
+    guide = _guide_pages(package)
+
+    def in_guide(page_id, page_name):
+        return page_id in guide or bool(re.search(r"\bguia\b", _fold(page_name)))
+
+    names = [(p.name, in_guide(p.page_id, p.name)) for p in package.pages]
+    names = names or [(i.page_name, in_guide(i.page_id, i.page_name)) for i in package.idevices]
+    names += [(i.block_name, in_guide(i.page_id, i.page_name)) for i in package.idevices]
     found = {}
-    for name in names:
-        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS, *SA_SECTIONS):
+    for name, guided in names:
+        for key in (*OA_TEMPLATE, OA_GUIDE, *OA_GUIDE_SECTIONS):
             if re.search(rf"\b{key}\b", _fold(name)):
                 found.setdefault(key, " ".join(name.split()))
+        for key in sorted(_sa_keys(name, guided), key=SA_SECTIONS.index):
+            found.setdefault(key, " ".join(name.split()))
     if "evaluacion" in found and not _own_evaluation(package):
         del found["evaluacion"]
     return found
@@ -270,10 +309,23 @@ def effective_type(kind):
 GRADES = re.compile(r"\bsobre (10|diez|100)\b|\bnota minima\b|\bpuntuacion minima\b|\bcalificacion")
 # «sin calificación», «ni recoge calificación»: what is recommended in an OA, not a grade.
 NO_GRADE = re.compile(r"\b(?:sin|no|ni)\b(?:\s+\w+){0,2}\s+calificacion\w*")
+# As real justifications say each part: «se reconocerán patrones», «aplicando…», «para encontrar soluciones». They are
+# searched on the folded text followed by the lowercase one, which keeps the accent that tells a future («trabajarás»)
+# from «maneras» or «se considera».
 JUSTIFICATION_PARTS = {
-    "qué se aprenderá": re.compile(r"\baprender"),
-    "a través de qué": re.compile(r"\ba traves de\b|\bmediante\b"),
-    "con qué finalidad": re.compile(r"\bfinalidad\b|\bcon el fin de\b|\bcon el objetivo de\b|\bproposito\b"),
+    "qué se aprenderá": re.compile(r"\baprender|\b(?!(?:ser|estar)án?\b)\w+(?:ará|erá|irá)[ns]?\b"),
+    # ponytail: a list of names and nouns that end as a gerund; grow it with the false positives the corpus shows.
+    "a través de qué": re.compile(
+        r"\ba traves del?\b|\bmediante\b"
+        # «a partir de la observación», not of a moment, an age or a course: «de ahora», «de los 8 años», «de 6.º».
+        r"|\ba partir del? (?!(?:(?:los|las|el|la) )?(?:\d|primer|segund|tercer|cuart|quint|sext|ahora|hoy|manana"
+        r"|entonces|aqui|est[eao]s?\b|es[ae]s?\b|curso|ciclo|nivel|trimestre|edad))"
+        r"|\b(?!(?:fernando|armando|orlando|rolando|comando)\b)\w{3,}(?:ando|iendo)\b"
+    ),
+    "con qué finalidad": re.compile(
+        r"\bfinalidad\b|\bcon el fin de\b|\bcon el objetivo de\b|\bproposito\b"
+        r"|\bpara (?:que\b|(?!(?:primer|tercer|cualquier)\b)\w+[aei]r(?:se|lo|la|los|las|le|les)?\b)"
+    ),
 }
 
 
@@ -286,7 +338,16 @@ def _check_oa(package, curriculum, declarations, kind, activities):
         _check_oa_activities(activities),
         _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
         _check_oa_metacognition(package, visible, activities),
-        _check_oa_justification([i for i in visible if re.search(r"\bjustificacion\b", _fold(i.page_name))]),
+        # Visible or in teacher mode: the justification says what the OA is for, whoever reads it.
+        _check_oa_justification(
+            [
+                i
+                for i in package.idevices
+                if (i.learner_visible or i.teacher_only)
+                and re.search(r"\bjustificacion\b", _fold(i.page_name))
+                and not template_guidance(i)
+            ]
+        ),
     ]
 
 
@@ -331,7 +392,7 @@ def _check_oa_metacognition(package, visible, activities):
         for i in visible
         if i.page_id not in guide
         and not re.search(r"\bguia\b", _fold(i.page_name))
-        and any(_reflects(t) for t in (i.page_name, i.block_name, _plain(i.html_view)))
+        and (_reflects(i.page_name, name=True) or _reflects(i.block_name, name=True) or _reflects(_plain(i.html_view)))
     ]
     if activities["autoevaluacion"] or reflecting:
         evidence = list({e["idevice_id"]: e for e in (*activities["autoevaluacion"], *reflecting)}.values())
@@ -345,7 +406,8 @@ def _check_oa_metacognition(package, visible, activities):
 def _check_oa_justification(idevices):
     if not idevices:
         return _result("OA-005", "REVIEW", None, "No se encuentra una página de justificación.")
-    text = _fold(" ".join(_plain(i.html_view) for i in idevices))
+    raw = " ".join(_plain(i.html_view) for i in idevices)
+    text = f"{_fold(raw)}\n{unicodedata.normalize('NFC', raw).casefold()}"
     missing = [part for part, pattern in JUSTIFICATION_PARTS.items() if not pattern.search(text)]
     evidence = [_location(i) | {"type": i.type} for i in idevices]
     if missing:
@@ -375,7 +437,13 @@ LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
 REFLECTION = re.compile(
     r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b"
     rf"|\b(?:reflexion|piens|pensa)\w*(?:\s+\w+){{0,3}}?\s+lo que {LEARNED}"
+    # «Reflexiona sobre tu aprendizaje»: «reflexión» alone is often light, symmetry or a guide's approach.
+    r"|\breflexion\w*\s+(?:sobre|acerca de)\s+(?:lo aprendido\b|(?:(?:tu|su|mi|vuestro|nuestro|el)\s+)?"
+    r"(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b)"
 )
+# A page or block named after it: «¡Reflexionamos!», «Reflexiones», «Momento de reflexión», «Mi reflexión final»;
+# not «Reflexión de la luz» nor «La reflexión de la luz».
+REFLECTION_NAME = re.compile(r"(?:(?:mis?|tus?|nuestras?|vuestras?) )?(?:momento de )?reflexion\w*(?: final)?")
 # «¿Qué hemos aprendido?»: a question to learners, told from «los contenidos que has aprendido» by its accent or «¿».
 LEARNED_QUESTION = re.compile(rf"(?:¿\s*qu[eé]|\bqué)\s+{LEARNED}")
 # «Sin autoevaluación», «no incluye autoevaluación ni coevaluación»: said to be missing, not there.
@@ -398,9 +466,11 @@ TOOL_AS_INSTRUMENT = re.compile(
 ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
 
 
-def _reflects(text):
-    """Whether a plain text has a moment of reflection, whatever spaces or tags split its words."""
+def _reflects(text, name=False):
+    """Whether a plain text, or a page or block name, has a moment of reflection, whatever spaces split its words."""
     text = " ".join((text or "").split())
+    if name and REFLECTION_NAME.fullmatch(re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(text))):
+        return True
     return bool(
         REFLECTION.search(NO_REFLECTION.sub("", _fold(text)))
         or LEARNED_QUESTION.search(unicodedata.normalize("NFC", text).casefold())
@@ -539,7 +609,6 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         d for d in _declared_instruments(texts, criteria, pages) if not SELF_OR_PEER.search(_fold(d[1]["instrument"]))
     ]
     folded = _fold(" ".join(text for _, text in texts))
-    names = _fold(" ".join(p.name for p in package.pages))
     # Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment.
     tool_idevices = [i for i in package.idevices if i.type in TOOL_OR_SELF and i.teacher_only]
     teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
@@ -597,7 +666,9 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         # Advisable, not required: a suggestion that never counts as something to review.
         (
             _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
-            if _reflects(" ".join(text for _, text in texts)) or _reflects(names) or activities["autoevaluacion"]
+            if _reflects(" ".join(text for _, text in texts))
+            or any(_reflects(p.name, name=True) for p in package.pages)
+            or activities["autoevaluacion"]
             else _result(
                 "SA-008",
                 "SUGGESTION",
