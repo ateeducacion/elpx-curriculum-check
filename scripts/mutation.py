@@ -541,8 +541,8 @@ MUTANTS = [
     _mutant(
         "a hidden page does not hide its subpages",
         "elpx.py",
-        "return not parent[page_id] or visible(parent[page_id], (*seen, page_id))",
-        "return True",
+        "page_id = parent[page_id]\n",
+        "return True\n",
         ELPX,
     ),
     _mutant(
@@ -558,6 +558,56 @@ MUTANTS = [
         "page_id in visible_pages and block_shown and _shown(comp_props)",
         "page_id in visible_pages and _shown(comp_props)",
         ELPX,
+    ),
+    # elpx.py: the JSON a package carries
+    _mutant(
+        "JSON nested beyond the limit is read",
+        "elpx.py",
+        "if brackets:",
+        "if False:",
+        ELPX,
+    ),
+    _mutant(
+        "a bracket inside a JSON string counts as nesting",
+        "elpx.py",
+        'JSON_STRING.sub("", text)',
+        "text",
+        ELPX,
+    ),
+    _mutant(
+        "a string that never closes is not a string",
+        "elpx.py",
+        """JSON_STRING = re.compile(r'"(?:[^"\\\\]|\\\\.?)*+"?', re.DOTALL)""",
+        """JSON_STRING = re.compile(r'"(?:[^"\\\\]|\\\\.)*+"', re.DOTALL)""",
+        ELPX,
+    ),
+    _mutant(
+        "nested objects do not count towards the depth limit",
+        "elpx.py",
+        'NOT_A_BRACKET = re.compile(r"[^\\[\\]{}]+")',
+        'NOT_A_BRACKET = re.compile(r"[^\\[\\]]+")',
+        ELPX,
+    ),
+    _mutant(
+        "the declaration's JSON is read without the depth limit",
+        "rules.py",
+        'props = load_json(idevice.json_properties or "")',
+        'props = __import__("json").loads(idevice.json_properties or "")',
+        RULES,
+    ),
+    _mutant(
+        "a game's JSON is read without the depth limit",
+        "rules.py",
+        "obj = load_json(_game_text(encoded))",
+        'obj = __import__("json").loads(_game_text(encoded))',
+        "tests/test_prompt.py",
+    ),
+    _mutant(
+        "an iDevice's JSON reaches the prompt without the depth limit",
+        "prompt.py",
+        'data = load_json(idevice.json_properties or "null")',
+        'data = __import__("json").loads(idevice.json_properties or "null")',
+        "tests/test_prompt.py",
     ),
     # sources.py: pinned downloads
     _mutant(

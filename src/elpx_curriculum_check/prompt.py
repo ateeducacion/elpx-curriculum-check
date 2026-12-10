@@ -7,10 +7,10 @@ rules for the answer. Nothing is sent anywhere; the answer is an opinion, not a 
 The resource text is untrusted, so it is fenced and cannot contain the fence markers.
 """
 
-import json
 import re
 from html.parser import HTMLParser
 
+from .elpx import load_json
 from .rules import ENCODED_BLOB, effective_type, game_data, template_guidance, unwritten_statement
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
@@ -377,7 +377,7 @@ def _lines(idevice):
     for line in _text(idevice.html_view or ""):
         lines += _expand_encoded(line, require_space=False)
     try:
-        data = json.loads(idevice.json_properties or "null")
+        data = load_json(idevice.json_properties or "null")
     except ValueError:
         data = None
     for value in _strings(data):

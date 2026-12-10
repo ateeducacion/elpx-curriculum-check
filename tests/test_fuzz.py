@@ -3,13 +3,13 @@
 import html
 import importlib.util
 import itertools
-import json
 import random
 import signal
 from pathlib import Path
 
 import pytest
 
+from elpx_curriculum_check.elpx import load_json
 from elpx_curriculum_check.rules import DATASET
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/fuzz.py"
@@ -59,7 +59,7 @@ def test_mutated_declarations_name_the_pinned_dataset_so_the_rules_check_them():
     for n in range(200):
         out = fuzz._properties(random.Random(n), b"<jsonProperties>{}</jsonProperties>")
         try:
-            value = json.loads(html.unescape(out.decode().split(">", 1)[1].rsplit("<", 1)[0]))
+            value = load_json(html.unescape(out.decode().split(">", 1)[1].rsplit("<", 1)[0]))
         except ValueError:
             continue
         if isinstance(value, dict) and (

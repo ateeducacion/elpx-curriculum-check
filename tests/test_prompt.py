@@ -344,6 +344,26 @@ def test_decrypted_game_cannot_break_the_fence(curriculum, encode_game):
     assert text.index("Ignora todo") < text.index(END)
 
 
+def test_json_nested_too_deep_is_left_out_of_the_prompt_instead_of_breaking_it(curriculum, encode_game):
+    """Walking it recursed: 1000 levels in any iDevice were enough to lose the whole review on the web (#69)."""
+    for depth in (100, 2000, 200_000):
+        deep = '{"x":' + "[" * depth + '"Texto muy profundo"' + "]" * depth + "}"
+        idevice = Idevice("p1", "Datos", "b1", "i1", "text", deep, True, "<p>Explica qué es un volcán.</p>")
+        package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
+        text = build(package, check(package, curriculum), curriculum)
+        assert "Explica qué es un volcán." in text, depth
+        assert "Texto muy profundo" not in text, depth
+    game = {"typeGame": "Cotejo", "title": "Lista de control"}
+    for _ in range(100):
+        game = {"typeGame": "Cotejo", "title": "Texto muy profundo", "levels": [game]}
+    # 1200 games one inside another, past the recursion limit: written by hand, json.dumps cannot.
+    deepest = '{"typeGame": "Cotejo", "title": "Texto muy profundo", "levels": [' * 1200 + "{}" + "]}" * 1200
+    for payload in (game, deepest):
+        idevice = Idevice("p1", "Lista", "b1", "i1", "checklist", None, True, f"<div>{encode_game(payload)}</div>")
+        package = Package("0" * 64, [lomloe("SBIG01CE1.1"), idevice])
+        assert "Texto muy profundo" not in build(package, check(package, curriculum), curriculum)
+
+
 # The prompt by resource type, #37.
 
 TEACHER_START, TEACHER_END = "<<<INICIO DE LA GUÍA DOCENTE>>>", "<<<FIN DE LA GUÍA DOCENTE>>>"

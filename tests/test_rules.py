@@ -1838,6 +1838,16 @@ def test_a_reflection_page_counts_by_what_learners_find_in_it():
         assert statuses(check(learned_page(own), two_subjects(), resource_type=kind), rule) == ["PASS"], rule
 
 
+# JSON nested beyond any real resource made check() raise RecursionError (#69).
+
+
+def test_json_properties_nested_too_deep_fail_the_format_rule_instead_of_raising():
+    curriculum = Curriculum("test", "0" * 64, {})
+    for depth in (100, 200_000):
+        deep = '{"lomloeSelections":' + "[" * depth + "]" * depth + "}"
+        assert fails(check(lomloe_package(deep), curriculum)) == {("DEC-003", "jsonProperties")}, depth
+
+
 OWN = "Sé situar los volcanes de Canarias en un mapa."
 
 
