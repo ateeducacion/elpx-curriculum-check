@@ -10,7 +10,7 @@ from jsonschema import Draft202012Validator
 
 from elpx_curriculum_check.curriculum import load_curriculum
 from elpx_curriculum_check.elpx import Idevice, read_package
-from elpx_curriculum_check.rules import RULES, check
+from elpx_curriculum_check.rules import RULES, check, effective_type
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = json.loads((ROOT / "schemas/labels.schema.json").read_text(encoding="utf-8"))
@@ -45,7 +45,19 @@ def mutate(package, mutation):
     pages = {i.page_name: i.page_id for i in package.idevices}
     for n, text in enumerate(mutation.get("add", [])):
         page_id = pages.get(text["page"], f"added-page-{n}")
-        idevices.append(Idevice(page_id, text["page"], f"added-{n}", f"added-{n}", "text", None, True, text["html"]))
+        idevices.append(
+            Idevice(
+                page_id,
+                text["page"],
+                f"added-{n}",
+                f"added-{n}",
+                "text",
+                None,
+                not text.get("teacher", False),
+                text["html"],
+                teacher_only=text.get("teacher", False),
+            )
+        )
     return dataclasses.replace(package, idevices=idevices)
 
 
@@ -82,6 +94,14 @@ def test_the_label_files_follow_the_schema():
     assert len({label["id"] for label in labels}) == len(labels)
 
 
+def test_a_fixed_finding_is_not_also_expected():
+    """A rule may appear in both only with another state (for example NOT_APPLICABLE → REVIEW)."""
+    for label in MUTATIONS:
+        expected = {(e["rule"], e["target"], e["status"]) for e in label["expected"]}
+        fixed = {(e["rule"], e["target"], e["status"]) for e in label.get("fixed", [])}
+        assert not expected & fixed, label["id"]
+
+
 def test_the_labels_only_name_implemented_rules():
     assert {e["rule"] for label in MUTATIONS for e in label["expected"]} <= set(RULES)
 
@@ -108,7 +128,17 @@ def test_each_mutation_fires_exactly_the_expected_rules(corpus, curriculum, labe
     scope = label.get("scope", source["scope"])
     mutated = run(mutate(copy.deepcopy(package), label["mutation"]), curriculum, scope, options)
     expected = {(e["rule"], e["target"], e["status"]) for e in label["expected"]}
-    assert not_passing(mutated) - not_passing(base) == expected
+    fixed = {(e["rule"], e["target"], e["status"]) for e in label.get("fixed", [])}
+    base_findings, mutated_findings = not_passing(base), not_passing(mutated)
+    # The mutation must introduce each expected finding, not inherit it from its base.
+    assert base_findings.isdisjoint(expected), (label["id"], base_findings & expected)
+    assert mutated_findings - base_findings == expected, label["id"]
+    # Popping another finding is only allowed when the label says which one and why.
+    assert base_findings - mutated_findings == fixed, label["id"]
+    # Typology and applicability: the declared type and what it makes applicable do not change.
+    assert base["resourceType"]["declared"] == mutated["resourceType"]["declared"], label["id"]
+    assert effective_type(base["resourceType"]) == effective_type(mutated["resourceType"]), label["id"]
+    assert base["resourceType"]["includesEvaluation"] == mutated["resourceType"]["includesEvaluation"], label["id"]
 
 
 RESOURCE = {
