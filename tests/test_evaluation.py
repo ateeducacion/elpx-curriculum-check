@@ -45,7 +45,19 @@ def mutate(package, mutation):
     pages = {i.page_name: i.page_id for i in package.idevices}
     for n, text in enumerate(mutation.get("add", [])):
         page_id = pages.get(text["page"], f"added-page-{n}")
-        idevices.append(Idevice(page_id, text["page"], f"added-{n}", f"added-{n}", "text", None, True, text["html"]))
+        idevices.append(
+            Idevice(
+                page_id,
+                text["page"],
+                f"added-{n}",
+                f"added-{n}",
+                "text",
+                None,
+                not text.get("teacher", False),
+                text["html"],
+                teacher_only=text.get("teacher", False),
+            )
+        )
     return dataclasses.replace(package, idevices=idevices)
 
 
@@ -80,6 +92,14 @@ def test_the_label_files_follow_the_schema():
         labels += json.loads(path.read_text(encoding="utf-8"))
     Draft202012Validator(SCHEMA).validate(labels)
     assert len({label["id"] for label in labels}) == len(labels)
+
+
+def test_a_fixed_finding_is_not_also_expected():
+    """A rule may appear in both only with another state (for example NOT_APPLICABLE → REVIEW)."""
+    for label in MUTATIONS:
+        expected = {(e["rule"], e["target"], e["status"]) for e in label["expected"]}
+        fixed = {(e["rule"], e["target"], e["status"]) for e in label.get("fixed", [])}
+        assert not expected & fixed, label["id"]
 
 
 def test_the_labels_only_name_implemented_rules():

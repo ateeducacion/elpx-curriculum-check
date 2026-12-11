@@ -578,6 +578,13 @@ MUTANTS = [
         RULES,
     ),
     _mutant(
+        "a page said to describe an instrument is where it is done",
+        "rules.py",
+        '        if mine and DESCRIBED.search(re.sub(r"\\0\\d+\\0", " ", part)):',
+        "        if False:",
+        RULES,
+    ),
+    _mutant(
         "an instrument named with a page loses the page when it is also outside",
         "rules.py",
         '            places.append("fuera del recurso")\n            places += mine',

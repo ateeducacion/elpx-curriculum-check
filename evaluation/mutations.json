@@ -618,7 +618,8 @@
       "description": "Declarada como SA, la guía usa como instrumento el cuestionario interactivo de la página «Comprueba lo aprendido».",
       "add": [
         {
-          "page": "Comprueba lo aprendido",
+          "page": "Guía didáctica",
+          "teacher": true,
           "html": "<p>Instrumento: cuestionario de la página «Comprueba lo aprendido»</p>"
         }
       ]

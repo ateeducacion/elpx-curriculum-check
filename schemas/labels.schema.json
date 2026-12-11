@@ -316,7 +316,7 @@
           }
         },
         "add": {
-          "description": "Textos visibles para el alumnado que se añaden, cada uno en un iDevice de texto de la página indicada.",
+          "description": "Textos que se añaden, cada uno en un iDevice de texto de la página indicada, visible para el alumnado salvo que se marque como docente.",
           "type": "array",
           "items": {
             "type": "object",
@@ -333,6 +333,10 @@
               "html": {
                 "type": "string",
                 "minLength": 1
+              },
+              "teacher": {
+                "description": "El iDevice añadido va en modo docente (solo lo ve el profesorado).",
+                "type": "boolean"
               }
             }
           }

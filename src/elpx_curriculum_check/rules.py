@@ -807,11 +807,15 @@ def _declared_instruments(texts, criteria, pages):
     return declared
 
 
+DESCRIBED = re.compile(r"\b(?:descrit[ao]|mencionad[ao]|explicad[ao]|referid[ao]|citad[ao])\b")
+
+
 def _instrument_places(instrument, pages):
     """Where each instrument of a label is done: a page named in its own words, outside, or a described task.
 
     A page counts only when named as a whole word; the longest name wins. Page names are masked first, so their
-    own «y» or commas do not split them and their words do not read as outside the resource."""
+    own «y» or commas do not split them and their words do not read as outside the resource. A page said to
+    describe or mention the instrument is not where it is done."""
     folded, named = _fold(instrument), []
     for name in sorted(pages, key=len, reverse=True):
         pattern = rf"(?<!\w){re.escape(_fold(name))}(?!\w)"
@@ -821,6 +825,8 @@ def _instrument_places(instrument, pages):
     places = []
     for part in re.split(r",|\by\b", folded):
         mine = [named[int(n)] for n in re.findall(r"\0(\d+)\0", part)]
+        if mine and DESCRIBED.search(re.sub(r"\0\d+\0", " ", part)):
+            mine = []
         if OUTSIDE.search(re.sub(r"\0\d+\0", " ", part)):
             places.append("fuera del recurso")
             places += mine

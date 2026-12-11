@@ -783,6 +783,26 @@ def test_the_variety_of_instruments_is_not_required_in_an_oa_with_assessment():
     assert evaluated["SA-006"]["status"] == "NOT_APPLICABLE"
 
 
+def test_sa_006_is_not_applicable_to_a_detected_oa_with_an_assessment_section():
+    package = oa_package("X01CE1.1", extra_pages=("Evaluación",), title="OA: volcanes")
+    page = next(p for p in package.pages if p.name == "Evaluación")
+    box = Idevice(
+        page.page_id,
+        "Evaluación",
+        "b",
+        "e",
+        "text",
+        None,
+        True,
+        "<p>Instrumento: cuaderno · Técnica: análisis de producciones.</p>",
+    )
+    package = Package(package.sha256, [*package.idevices, box], package.properties, package.pages)
+    report = check(package, two_subjects())
+    assert (report["resourceType"]["detected"], report["resourceType"]["declared"]) == ("oa", None)
+    assert statuses(report, "SA-006") == ["NOT_APPLICABLE"]
+    assert statuses(report, "SA-003") == ["PASS"]
+
+
 def test_sa_rules_never_fail():
     for package in (sa_package(), sa_package("<p></p>"), sa_package("<p>Instrumento de evaluación: diana</p>")):
         assert "FAIL" not in {r["status"] for r in sa(check(package, two_subjects(), resource_type="sa")).values()}
@@ -2082,6 +2102,18 @@ def test_a_conservation_proposal_named_with_a_page_keeps_both():
     guide = "<p>Instrumento: propuesta de conservación de la página «Actividades»</p>"
     rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
     assert rows[0]["where"] == "fuera del recurso, iDevice de la página «Actividades»"
+
+
+def test_a_conservation_proposal_described_on_a_page_is_not_done_in_it():
+    guide = "<p>Instrumento: propuesta de conservación descrita en la página «Actividades»</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso"
+
+
+def test_an_interactive_questionnaire_named_with_a_page_is_done_in_it():
+    guide = "<p>Instrumento: cuestionario interactivo de la página «Actividades»</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "iDevice de la página «Actividades»"
 
 
 def test_without_instruments_sa_009_does_not_apply():
