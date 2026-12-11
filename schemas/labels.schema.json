@@ -113,6 +113,39 @@
             }
           }
         },
+        "fixed": {
+          "description": "Resultados que el recurso base daba y que la mutación hace desaparecer, por un efecto lateral conocido y documentado.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule",
+              "target",
+              "status"
+            ],
+            "properties": {
+              "rule": {
+                "type": "string",
+                "pattern": "^[A-Z]{2,4}-\\d{3}$"
+              },
+              "target": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "FAIL",
+                  "REVIEW",
+                  "UNKNOWN",
+                  "NOT_APPLICABLE"
+                ]
+              }
+            }
+          }
+        },
         "reviewers": {
           "description": "Seudónimos de los revisores; nunca nombres ni correos.",
           "type": "array",

@@ -8,11 +8,12 @@ from .elpx import load_json
 from .html_text import plain_text, text_blocks
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.16.0"
+RULESET_VERSION = "0.17.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
-# SA rules about assessment, which also apply to an OA that includes it.
-SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-006", "SA-007", "SA-009")
+# SA rules about assessment, which also apply to an OA that includes it. SA-006 (variety of
+# instruments) is a requirement of an SA, not of an OA with assessment.
+SA_ASSESSMENT = ("SA-003", "SA-004", "SA-005", "SA-007", "SA-009")
 RULES = (
     *("DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003", "CUR-002", "CUR-005", "TIP-001"),
     *(*OA_RULES, *SA_RULES, "TERM-001", "TPL-001", "CUR-006"),
@@ -511,7 +512,7 @@ def _check_oa_activities(activities):
 
 def _check_oa_grades(visible, includes_evaluation):
     if includes_evaluation:
-        message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-007 y SA-009."
+        message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007 y SA-009."
         return _result("OA-003", "NOT_APPLICABLE", None, message)
     graded = [_location(i) | {"type": i.type} for i in visible if GRADES.search(NO_GRADE.sub("", _fold(own_text(i))))]
     if graded:
@@ -614,6 +615,7 @@ WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 OUTSIDE = re.compile(
     r"\bexposicion|\bmaqueta|\bcuaderno|\bmural|\boral\b|\bdebate|\bpresentacion|\bportafolio|\bporfolio"
     r"|\bcartel|\bdramatizacion|\bexperimento|\ben clase\b|\bfuera del recurso\b|\ben papel\b"
+    r"|\bpropuesta de conservacion\b"
 )
 # «Instrumento de evaluación» or «Instrumento:» followed, within eight words of the same clause, by a tool:
 # Canarias calls that a tool (TERM-001). «·», «;» and «.» end the clause, so a later «Herramienta: rúbrica» is fine.
@@ -821,6 +823,7 @@ def _instrument_places(instrument, pages):
         mine = [named[int(n)] for n in re.findall(r"\0(\d+)\0", part)]
         if OUTSIDE.search(re.sub(r"\0\d+\0", " ", part)):
             places.append("fuera del recurso")
+            places += mine
         elif mine:
             places += mine
         elif part.strip():
