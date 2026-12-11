@@ -68,6 +68,13 @@ Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`,
   - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
   - Las mutaciones que necesitan los casos nuevos de [elpx-test-corpus#3](https://github.com/ateeducacion/elpx-test-corpus/pull/3) quedan pendientes de su publicación: retirar la única metacognición de un OA o de una SA, declarar instrumentos para después retirarlos y reducir una SA con varios instrumentos a uno solo. Mientras el corpus no se publique, no se fijan URLs ni hashes mutables en `sources.json`.
   - El etiquetado de tipología de recursos reales y la medición del acierto dependen de las etiquetas docentes de #3 y #15.
+- **Corpus en desarrollo.** Mientras el corpus del #39 no tenga una release revisada, `scripts/dev_corpus.py` comprueba los seis casos y la variante de portada contra un checkout local, sin descargarlo ni tocar `sources.json`:
+
+  ```bash
+  uv run python scripts/dev_corpus.py /ruta/elpx-test-corpus/corpus
+  ```
+
+  No forma parte de la CI: la ejecución normal sigue usando solo las fuentes publicadas y fijadas.
 
 ## Cómo añadir un recurso
 
