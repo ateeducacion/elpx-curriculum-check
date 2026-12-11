@@ -156,6 +156,14 @@ Sobre las «Recomendaciones para el profesorado»: van en la guía docente, empi
 profesorado:» y son contexto complementario. No son evidencia de una actividad del alumnado ni sustituyen la \
 evaluación declarada en la guía didáctica. Si lo que produce el alumnado, una técnica o el soporte con el que se \
 valora solo aparece en ellas, señálalo como pendiente de llevar a la evaluación de la guía, no como declarado."""
+RULES_METACOGNITION = """\
+Metacognición: en un OA o una SA comprueba que hay al menos un momento visible en el que el alumnado reflexione \
+sobre su propio aprendizaje: qué ha aprendido, cómo, qué dificultades ha encontrado, qué estrategias le han \
+ayudado o qué cambiaría. Identifica la página y la actividad concreta. Distínguelo de comprobar conocimientos, de \
+una autoevaluación o coevaluación que solo puntúa y de una recomendación para el profesorado; una autoevaluación \
+o una coevaluación solo cuentan si su contenido invita de verdad a esa reflexión. No exijas una actividad de \
+metacognición por cada criterio, saber o bloque: basta una en la propuesta. No la uses para calificar. Si una \
+actividad no se puede interpretar, dilo en «Límites» en vez de afirmar que no existe."""
 RULES_ASSESSMENT = """\
 11. Distingue el instrumento (lo que produce el alumnado: una exposición, una maqueta, un cuaderno), la técnica \
 (cómo recoge la información el profesorado: análisis de producciones, observación sistemática, encuesta, \
@@ -249,6 +257,7 @@ def build(package, report, curriculum, max_chars=MAX_CHARS):
         (i.learner_visible or i.teacher_only) and is_teacher_advice(i) and advice_text(i) for i in package.idevices
     )
     rules += [RULES_ADVICE] if has_advice else []
+    rules += [RULES_METACOGNITION]
     rules = "\n".join(r for r in rules if r)
     selections = [s for d in report.get("declarations", []) for s in d["selections"] if s.get("code")]
     header = f"## Currículo (LOMLOE de Canarias, versión {curriculum.version})"

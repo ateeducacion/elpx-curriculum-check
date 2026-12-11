@@ -76,10 +76,10 @@ const ADVICE = {
     what: "El OA pone notas o puntuaciones al alumnado, pero no tiene un apartado de evaluación. Por norma general, un OA no incluye evaluación: la evaluación corresponde a la SA en la que el profesorado lo integre.",
     todo: "Quita las notas y las puntuaciones mínimas, y desactiva la puntuación de los iDevices cuando no sea imprescindible. Si el OA debe incluir evaluación, añade el apartado con sus instrumentos, técnicas y herramientas, y marca «Este OA incluye evaluación».",
   },
-  "OA-004 SUGGESTION": {
-    title: "Puedes añadir un momento de metacognición",
-    what: "No se encuentra ningún momento en el que el alumnado reflexione sobre lo aprendido. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
-    todo: "Puedes añadir un momento de metacognición (por ejemplo, una página «¿Qué he aprendido?», con el nombre que quieras) o una autoevaluación, sin calificación.",
+  "OA-004 REVIEW": {
+    title: "No se identifica un momento de metacognición",
+    what: "No se encuentra un momento visible en el que el alumnado reflexione sobre su propio aprendizaje. Una autoevaluación o una coevaluación solo cuentan si invitan de verdad a esa reflexión.",
+    todo: "Añade una actividad visible, por ejemplo una página «¿Qué he aprendido?» con preguntas sobre qué, cómo y con qué estrategias ha aprendido. No hace falta una por bloque.",
   },
   "OA-005 REVIEW": {
     title: "La justificación no sigue el modelo",
@@ -131,10 +131,10 @@ const ADVICE = {
     what: "Los iDevices suelen ser actividades formativas. Si lo usas como instrumento, servirá para decidir la calificación del criterio.",
     todo: "Comprueba que es la producción con la que quieres valorar el criterio.",
   },
-  "SA-008 SUGGESTION": {
-    title: "Puedes añadir un momento de autoevaluación, coevaluación o metacognición",
-    what: "No se encuentra ningún momento en el que el alumnado reflexione sobre su aprendizaje o valore su trabajo o el de sus compañeros. No es obligatorio, pero ayuda a consolidar el aprendizaje.",
-    todo: "Puedes añadir una autoevaluación, una coevaluación o una página «¿Qué he aprendido?», sin calificación.",
+  "SA-008 REVIEW": {
+    title: "No se identifica un momento de metacognición",
+    what: "No se encuentra un momento visible en el que el alumnado reflexione sobre su propio aprendizaje. Una autoevaluación o una coevaluación solo cuentan si invitan de verdad a esa reflexión.",
+    todo: "Añade una actividad visible, por ejemplo una página «¿Qué he aprendido?» con preguntas sobre qué, cómo y con qué estrategias ha aprendido. No hace falta una por bloque.",
   },
   "CUR-006 REVIEW": {
     title: "La portada no coincide con la fundamentación curricular",
@@ -224,7 +224,7 @@ const FINE = {
   "OA-001": "El OA trabaja uno o dos criterios",
   "OA-002": "Hay actividades interactivas para el alumnado",
   "OA-003": "El OA no plantea calificación",
-  "OA-004": "Hay momentos de metacognición",
+  "OA-004": "Hay un momento de reflexión sobre el aprendizaje",
   "OA-005": "La justificación sigue el modelo",
   "SA-001": "Hay contextualización y reto",
   "SA-002": "Hay producto final",
@@ -233,7 +233,7 @@ const FINE = {
   "SA-005": "Se indican las técnicas de evaluación",
   "SA-006": "Los instrumentos son variados",
   "SA-007": "No se puntúan ni ponderan los instrumentos",
-  "SA-008": "Hay autoevaluación o metacognición",
+  "SA-008": "Hay un momento de reflexión sobre el aprendizaje",
   "SA-009": "Ningún iDevice se usa como instrumento de evaluación",
   "TERM-001": "La terminología de evaluación es la del marco de Canarias",
   "TPL-001": "No quedan indicaciones de la plantilla",

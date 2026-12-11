@@ -100,6 +100,17 @@ def test_the_page_texts_speak_of_a_didactic_proposal_not_of_assessment():
         assert not found, f"{name}: {found}"
 
 
+def test_the_web_explains_missing_metacognition_as_a_review():
+    """#73: OA-004 and SA-008 are findings now; the SUGGESTION state stays in the contract and the interface."""
+    source = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    assert '"OA-004 REVIEW"' in source
+    assert '"SA-008 REVIEW"' in source
+    assert '"OA-004 SUGGESTION"' not in source
+    assert '"SA-008 SUGGESTION"' not in source
+    assert 'status === "SUGGESTION"' in source
+    assert "function suggestions(" in source
+
+
 def test_the_prompt_card_takes_the_resource_type_from_the_report():
     """The prompt carries the resource's own text, which may say «Situación de Aprendizaje (SA)» (code review)."""
     source = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")

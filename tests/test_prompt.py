@@ -580,6 +580,24 @@ def test_the_prompt_says_teacher_recommendations_do_not_replace_the_guide_assess
     assert "No son evidencia de una actividad del alumnado" in text
 
 
+@pytest.mark.parametrize(
+    ("kind", "extra"),
+    [
+        ("oa", {}),
+        ("oa", {"includes_evaluation": True}),
+        ("sa", {}),
+        ("sa", {"glossary": "general"}),
+    ],
+)
+def test_every_prompt_requires_metacognition(curriculum, kind, extra):
+    rules = asked(typed(curriculum, kind, **extra))
+    assert "metacognición" in rules
+    assert "al menos un momento visible" in rules
+    assert "no exijas una actividad de metacognición por cada criterio" in rules
+    assert "una recomendación para el profesorado" in rules
+    assert "no la uses para calificar" in rules
+
+
 def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
     text = typed(curriculum, "sa", glossary="general")
     rules = asked(text)
