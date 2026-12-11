@@ -127,15 +127,8 @@ MUTANTS = [
     _mutant(
         "a reflection page counts by its name, with nothing of its own in it",
         "rules.py",
-        "        if _reflects(text) or (named and not assessed):",
-        "        if _reflects(text) or named:",
-        RULES,
-    ),
-    _mutant(
-        "an empty box (<p>&nbsp;</p>) is content",
-        "rules.py",
-        "    if _readable_text(idevice).strip():",
-        "    if idevice.html_view:",
+        "if any(_reflects(block) for block in blocks) or (learning_named and not assessed and instruction):",
+        "if any(_reflects(block) for block in blocks) or learning_named:",
         RULES,
     ),
     _mutant(
@@ -320,12 +313,11 @@ MUTANTS = [
         RULES,
     ),
     _mutant(
-        "«Comprueba lo que has aprendido», a quiz, is metacognition",
+        "a relative clause is a metacognition question",
         "rules.py",
-        "    if KNOWLEDGE_CHECK.search(folded):\n        return False",
-        "    if False:\n        return False",
+        'rf"\\bqué\\s+{LEARNED}"',
+        'rf"\\bque\\s+{LEARNED}"',
         RULES,
-        "tests/test_schema.py",
     ),
     _mutant(
         "a justification in teacher mode is not the justification",
@@ -349,10 +341,10 @@ MUTANTS = [
         RULES,
     ),
     _mutant(
-        "a block named «Mi reflexión final» is no moment of reflection",
+        "a generic reflection title is a learning title",
         "rules.py",
-        "(?:(?:mis?|tus?|nuestras?|vuestras?) )?",
-        "",
+        'LEARNING_NAME = re.compile(r"\\b(?:aprend|metacogni)")',
+        'LEARNING_NAME = re.compile(r"\\b(?:aprend|metacogni|reflexion)")',
         RULES,
     ),
     _mutant(
@@ -379,15 +371,17 @@ MUTANTS = [
     _mutant(
         "any self-assessment is metacognition",
         "rules.py",
-        "    return bool(METACOGNITION.search(folded))",
-        '    return bool(METACOGNITION.search(folded) or "autoevaluacion" in folded)',
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))",
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded) or "
+        '"autoevaluacion" in folded)',
         RULES,
     ),
     _mutant(
         "any peer assessment is metacognition",
         "rules.py",
-        "    return bool(METACOGNITION.search(folded))",
-        '    return bool(METACOGNITION.search(folded) or "coevaluacion" in folded)',
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))",
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded) or "
+        '"coevaluacion" in folded)',
         RULES,
     ),
     _mutant(
@@ -410,6 +404,58 @@ MUTANTS = [
         "        if not idevice.learner_visible or idevice.teacher_only:",
         "        if not idevice.learner_visible:",
         RULES,
+    ),
+    _mutant(
+        "a mere mention of metacognition is an activity",
+        "rules.py",
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))",
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded) or "
+        '"metacognicion" in folded)',
+        RULES,
+    ),
+    _mutant(
+        "a knowledge check hides a reflection in the same iDevice",
+        "rules.py",
+        "    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))",
+        "    return bool(\n        (METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))\n"
+        "        and not KNOWLEDGE_ACTIVITY.search(folded)\n    )",
+        RULES,
+    ),
+    _mutant(
+        "the lomloe iDevice is an activity",
+        "rules.py",
+        '        if idevice.type == "lomloe":\n            continue',
+        "        if False:\n            continue",
+        RULES,
+    ),
+    _mutant(
+        "JSON metadata is content",
+        "rules.py",
+        "        if key in CONTENT_KEYS:",
+        "        if key:",
+        RULES,
+    ),
+    _mutant(
+        "a game's decoded statements are dropped",
+        "rules.py",
+        "                    decoded += [part for part in _author_units(value, advice=False) if "
+        "not unwritten_statement(part)]",
+        "                    decoded += []",
+        RULES,
+    ),
+    _mutant(
+        "a negation is a positive mention",
+        "rules.py",
+        '    folded = NO_REFLECTION.sub("", _fold(text))',
+        "    folded = _fold(text)",
+        RULES,
+    ),
+    _mutant(
+        "text inside a script is visible",
+        "html_text.py",
+        "        if not self.skipping and not (self.skip_hidden and self.hidden):",
+        "        if not (self.skip_hidden and self.hidden):",
+        "tests/test_rules.py",
     ),
     _mutant(
         "«para» with an infinitive says no purpose",
@@ -852,8 +898,9 @@ MUTANTS = [
     _mutant(
         "the template checklist's statements left to write go into the prompt",
         "prompt.py",
-        'if " " in item and not unwritten_statement(item)]',
-        'if " " in item]',
+        '            item for value in values for item in text_blocks(value) if " " in item and '
+        "not unwritten_statement(item)",
+        '            item for value in values for item in text_blocks(value) if " " in item',
         "tests/test_prompt.py",
     ),
     # site.py

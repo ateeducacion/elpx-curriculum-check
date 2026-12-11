@@ -532,7 +532,9 @@ def full_oa(*criteria, justification=JUSTIFICATION, activities=("complete",), le
         *(Idevice("p3", "Volcanes", "b3", f"t{n}", "text", None, True, html) for n, html in enumerate(texts)),
     ]
     if learned:
-        idevices.append(Idevice("p4", "¿Qué he aprendido?", "b4", "l", "text", None, True, "<p>Tres ideas.</p>"))
+        idevices.append(
+            Idevice("p4", "¿Qué he aprendido?", "b4", "l", "text", None, True, "<p>Escribe tres ideas.</p>")
+        )
     return Package("0" * 64, idevices, {"pp_title": "Volcanes"}, pages)
 
 
@@ -1035,9 +1037,10 @@ def test_advice_units_are_read_in_tables_and_after_line_breaks():
     )
     table_box = Idevice("p5", "Actividades", "b9", "r", "text", None, False, table, ADVICE_NAME, teacher_only=True)
     assert advice_text(table_box) == ["Técnica: observación sistemática."]
-    breaks = "<p>Escribir aquí la información para el profesorado.<br>Técnica: observación sistemática.</p>"
-    break_box = Idevice("p5", "Actividades", "b9", "r", "text", None, False, breaks, ADVICE_NAME, teacher_only=True)
-    assert advice_text(break_box) == ["Técnica: observación sistemática."]
+    for br in ("<br>", "<br/>"):
+        breaks = f"<p>Escribir aquí la información para el profesorado.{br}Técnica: observación sistemática.</p>"
+        break_box = Idevice("p5", "Actividades", "b9", "r", "text", None, False, breaks, ADVICE_NAME, teacher_only=True)
+        assert advice_text(break_box) == ["Técnica: observación sistemática."]
 
 
 def test_advice_classification_ignores_formatting_entities_and_spaces():
@@ -1648,7 +1651,7 @@ def oa_004(package):
 @pytest.mark.parametrize(
     "html",
     [
-        "<p>Metacognición: piensa en cómo has trabajado en este bloque.</p>",
+        "<p>Metacognición: piensa en cómo has aprendido en este bloque.</p>",
         "<p>Para un momento y piensa en lo que has aprendido. ¿Qué te ha costado más?</p>",
         # Spaces and tags between the words do not hide the question (#59 review).
         "<p>¿Qué he&nbsp;aprendido?</p>",
@@ -1670,7 +1673,7 @@ def test_metacognition_need_not_be_called_que_he_aprendido(html):
     assert [e["idevice_id"] for e in result["evidence"]] == ["t0"]
 
 
-def test_an_oa_without_any_reflection_only_gets_a_suggestion():
+def test_an_oa_without_any_reflection_asks_for_review():
     report = check(full_oa("X01CE1.1", learned=False), two_subjects(), resource_type="oa")
     assert statuses(report, "OA-004") == ["REVIEW"]
 
@@ -1755,7 +1758,7 @@ def test_a_justification_that_only_describes_still_asks_for_review():
     assert statuses(report, "OA-005") == ["REVIEW"]
 
 
-def with_reflection_page(title, html="<p>¿Qué has descubierto?</p>"):
+def with_reflection_page(title, html="<p>¿Qué has aprendido?</p>"):
     package = full_oa("X01CE1.1", learned=False)
     return with_page(package, Page("p9", title, "", 9, True), Idevice("p9", title, "b9", "r", "text", None, True, html))
 
@@ -1807,7 +1810,7 @@ def test_a_reflection_on_ones_own_learning_counts(html):
         ("La reflexión", "<p>Los espejos.</p>"),
     ],
 )
-def test_reflection_about_something_else_only_gets_a_suggestion(title, html):
+def test_reflection_about_something_else_is_not_metacognition(title, html):
     assert oa_004(with_reflection_page(title, html))["status"] == "REVIEW"
     sa_008 = sa(check(with_reflection_page(title, html), two_subjects(), resource_type="sa"))["SA-008"]
     assert sa_008["status"] == "REVIEW"
@@ -1945,7 +1948,7 @@ def test_a_story_page_does_not_make_the_template_evaluation_page_own_assessment(
         "<p>Incluye una autoevaluación (borrar antes de publicar).</p>",
     ],
 )
-def test_words_that_are_no_reflection_only_get_a_suggestion(html):
+def test_words_that_are_no_reflection_are_not_metacognition(html):
     package = full_oa("X01CE1.1", learned=False, texts=(html,))
     assert oa_004(package)["status"] == "REVIEW"
     sa_008 = sa(check(sa_package(f"<p>Contexto: volcanes.</p>{html}"), two_subjects(), resource_type="sa"))
@@ -1978,7 +1981,7 @@ def test_a_reflection_counts_only_where_learners_see_it():
 
 
 def test_a_block_named_for_reflection_counts():
-    block = Idevice("p3", "Volcanes", "b9", "r", "text", None, True, "<p>Tres ideas.</p>", "Metacognición")
+    block = Idevice("p3", "Volcanes", "b9", "r", "text", None, True, "<p>Escribe tres ideas.</p>", "Metacognición")
     result = oa_004(with_page(full_oa("X01CE1.1", learned=False), Page("p9", "Otra", "", 9, True), block))
     assert (result["status"], [e["idevice_id"] for e in result["evidence"]]) == ("PASS", ["r"])
 
@@ -2279,7 +2282,7 @@ def test_teacher_only_metacognition_is_no_evidence():
 
 
 def test_a_visible_teacher_recommendation_is_not_metacognition():
-    package = metacognition_package("<p>Metacognición: pide al alumnado que reflexione.</p>", block_name=ADVICE_NAME)
+    package = metacognition_package("<p>Reflexiona sobre tu propio aprendizaje.</p>", block_name=ADVICE_NAME)
     for resource, rule in REFLECTION_RULES:
         assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
 
@@ -2337,6 +2340,132 @@ def test_a_reflection_activity_need_not_use_the_template_names():
     package = metacognition_package(html, page_name="Diario de aprendizaje", block_name="Cierre")
     for resource, rule in REFLECTION_RULES:
         assert metacognition_result(package, resource, rule)["status"] == "PASS"
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "La metacognición es un concepto estudiado en psicología.",
+        "El proceso de aprendizaje consta de varias etapas.",
+        "La autorregulación es importante en la educación.",
+        "Utiliza los conceptos que has aprendido para resolver los ejercicios.",
+        "No hay reflexión sobre el propio proceso de aprendizaje.",
+    ],
+)
+def test_a_mention_of_metacognition_is_not_an_activity(html):
+    package = metacognition_package(f"<p>{html}</p>")
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, html)
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "¿Qué he aprendido?",
+        "¿Cómo lo he aprendido?",
+        "Reflexiona sobre tu propio aprendizaje.",
+        "Escribe qué estrategias te han ayudado a aprender.",
+        "Piensa en lo que has aprendido.",
+        "Sé explicar qué estrategias he utilizado para superar mis dificultades.",
+    ],
+)
+def test_a_question_or_an_instruction_about_learning_is_metacognition(html):
+    package = metacognition_package(f"<p>{html}</p>")
+    for resource, rule in REFLECTION_RULES:
+        result = metacognition_result(package, resource, rule)
+        assert (result["status"], [e["idevice_id"] for e in result["evidence"]]) == ("PASS", ["r"]), (resource, html)
+
+
+@pytest.mark.parametrize(
+    ("page", "block", "html"),
+    [
+        ("Reflexión final", "Actividades", "<p>Los volcanes se forman por el ascenso del magma.</p>"),
+        ("Metacognición", "Actividades", '<p><img src="mapa.png" alt="Mapa de la isla"></p>'),
+        ("¿Qué he aprendido?", "Actividades", "<p>Los volcanes son estructuras geológicas.</p>"),
+    ],
+)
+def test_a_reflection_title_does_not_make_expository_text_metacognition(page, block, html):
+    package = metacognition_package(html, page_name=page, block_name=block)
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, page)
+
+
+def test_an_informative_subpage_under_a_metacognitive_parent_is_not_enough():
+    package = full_oa("X01CE1.1", learned=False)
+    parent = Page("p9", "¿Qué he aprendido?", "", 9, True)
+    child = Page("p10", "Datos", "p9", 10, True)
+    box = Idevice("p10", "Datos", "b10", "m", "text", None, True, "<p>Los volcanes se forman por el magma.</p>")
+    package = Package(package.sha256, [*package.idevices, box], package.properties, [*package.pages, parent, child])
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
+
+
+def test_text_that_is_not_rendered_is_not_metacognition():
+    for html in (
+        "<script>Reflexiona sobre tu propio aprendizaje.</script>",
+        "<style>.x::after { content: 'Reflexiona sobre tu propio aprendizaje'; }</style>",
+        "<template><p>Reflexiona sobre tu propio aprendizaje.</p></template>",
+        "<!-- Reflexiona sobre tu propio aprendizaje. -->",
+        "<div hidden><p>Reflexiona sobre tu propio aprendizaje.</p></div>",
+        '<div style="display: none"><p>Reflexiona sobre tu propio aprendizaje.</p></div>',
+    ):
+        package = metacognition_package(html)
+        for resource, rule in REFLECTION_RULES:
+            assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, html)
+
+
+def test_the_lomloe_idevice_is_not_an_activity():
+    package = full_oa("X01CE1.1", learned=False, activities=())
+    selection = {
+        "type": "criterio",
+        "codigoCriterio": "X01CE1.1",
+        "descripcionCriterio": "Reflexiona sobre tu propio aprendizaje.",
+    }
+    data = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
+    box = Idevice("p0", "Fundamentación", "b0", "i", "lomloe", data, True, "<p>Reflexiona sobre tu aprendizaje.</p>")
+    package = Package(package.sha256, [*package.idevices, box], package.properties, package.pages)
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"textInfoDurationTextInput": "Reflexiona sobre tu aprendizaje."},
+        {"msgs": {"start": "Reflexiona sobre tu aprendizaje."}},
+        {"unknownField": "Reflexiona sobre tu aprendizaje."},
+    ],
+)
+def test_json_metadata_and_unknown_fields_are_not_metacognition(data):
+    package = metacognition_package("", data=json.dumps(data))
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW", data
+
+
+def test_a_knowledge_check_or_a_negation_does_not_hide_another_reflection():
+    for html in (
+        "<p>Comprueba lo que has aprendido resolviendo estos ejercicios.</p><p>Después, reflexiona sobre tu "
+        "propio aprendizaje e identifica las estrategias que te han ayudado.</p>",
+        "<p>Comprueba lo que has aprendido y después reflexiona sobre tu propio aprendizaje.</p>",
+        "<p>Reflexiona sobre tu propio aprendizaje.</p><p>Comprueba lo que has aprendido.</p>",
+        "<p>No hay reflexión sobre el proceso de aprendizaje.</p><p>Escribe qué estrategias te han ayudado.</p>",
+        "<p>No es una prueba ni recoge calificación, pero reflexiona sobre tu aprendizaje.</p>",
+    ):
+        package = metacognition_package(html)
+        for resource, rule in REFLECTION_RULES:
+            assert metacognition_result(package, resource, rule)["status"] == "PASS", (resource, html)
+
+
+def test_a_knowledge_check_without_reflection_is_not_metacognition():
+    for html in (
+        "<p>Comprueba lo que has aprendido.</p>",
+        "<p>No hay reflexión sobre el propio proceso de aprendizaje.</p>",
+        "<p>No incluye metacognición.</p>",
+        "<p>No reflexiona sobre tu aprendizaje.</p>",
+    ):
+        package = metacognition_package(html)
+        for resource, rule in REFLECTION_RULES:
+            assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, html)
 
 
 def test_the_template_checklist_left_unwritten_is_not_a_self_assessment(encode_game):
@@ -2445,18 +2574,29 @@ def test_a_reflection_page_counts_by_what_its_subpages_hold():
         )
 
     for kind, rule in REFLECTION_RULES:
-        assert statuses(check(below("<p>Tres ideas.</p>"), two_subjects(), resource_type=kind), rule) == ["PASS"]
+        assert statuses(check(below("<p>Escribe tres ideas.</p>"), two_subjects(), resource_type=kind), rule) == [
+            "PASS"
+        ]
         assert statuses(check(below("<p>&nbsp;</p>"), two_subjects(), resource_type=kind), rule) == ["REVIEW"]
 
 
-def test_a_reflection_block_counts_in_an_sa_as_in_an_oa():
-    """descubrimos-el-toreo.elpx: a «Reflexión final» block gave OA-004 PASS and SA-008 REVIEW."""
+def test_a_learning_named_block_with_an_instruction_counts_in_an_sa_as_in_an_oa():
     package = full_oa("X01CE1.1", learned=False)
     for visible, expected in ((True, "PASS"), (False, "REVIEW")):
-        block = Idevice("p3", "Volcanes", "b9", "r", "text", None, visible, "<p>Tres ideas.</p>", "Reflexión final")
+        block = Idevice(
+            "p3", "Volcanes", "b9", "r", "text", None, visible, "<p>Escribe tres ideas.</p>", "¿Qué he aprendido?"
+        )
         reflecting = Package(package.sha256, [*package.idevices, block], package.properties, package.pages)
         for kind, rule in REFLECTION_RULES:
             assert statuses(check(reflecting, two_subjects(), resource_type=kind), rule) == [expected], rule
+
+
+def test_a_generic_reflection_title_does_not_make_an_instruction_metacognition():
+    package = full_oa("X01CE1.1", learned=False)
+    block = Idevice("p3", "Volcanes", "b9", "r", "text", None, True, "<p>Escribe tres ideas.</p>", "Reflexión final")
+    reflecting = Package(package.sha256, [*package.idevices, block], package.properties, package.pages)
+    for kind, rule in REFLECTION_RULES:
+        assert statuses(check(reflecting, two_subjects(), resource_type=kind), rule) == ["REVIEW"], rule
 
 
 def test_the_unwritten_checklist_in_teacher_mode_is_no_teachers_tool(encode_game):

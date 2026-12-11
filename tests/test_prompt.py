@@ -594,6 +594,8 @@ def test_every_prompt_requires_metacognition(curriculum, kind, extra):
     assert "metacognición" in rules
     assert "al menos un momento visible" in rules
     assert "no exijas una actividad de metacognición por cada criterio" in rules
+    assert "una mención a la metacognición no es una actividad" in rules
+    assert "el título de la página, un texto curricular o una recomendación para el profesorado no son prueba" in rules
     assert "una recomendación para el profesorado" in rules
     assert "no la uses para calificar" in rules
 

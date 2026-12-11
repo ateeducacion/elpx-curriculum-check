@@ -1,11 +1,11 @@
 """Deterministic checks of the curriculum declarations of the lomloe iDevice."""
 
-import html
 import re
 import unicodedata
 from html.parser import HTMLParser
 
 from .elpx import load_json
+from .html_text import plain_text, text_blocks
 
 REPORT_VERSION = "0.6.0"
 RULESET_VERSION = "0.16.0"
@@ -190,8 +190,6 @@ TEMPLATE_PLACEHOLDER = re.compile(
     r"|escribir aqui (?:la justificacion del rea|la informacion para el (?:alumnado|profesorado)"
     r"|el enfoque metodologico del rea)\.?"
 )
-# Elements whose text is one unit on the page: paragraphs, headings, cells and the cover's SVG lines.
-UNIT_TAG = re.compile(r"</?(?:p|h[1-6]|li|div|td|th|br|text|tspan|section|blockquote|figcaption)\b[^>]*>", re.I)
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
 
@@ -458,31 +456,36 @@ def _metacognition(package):
     evidence = []
     for idevice in package.idevices:
         # What learners see: not teacher-only, not the guide, not a template box nor a teacher recommendation.
+        if idevice.type == "lomloe":
+            continue
         if not idevice.learner_visible or idevice.teacher_only:
             continue
         if is_teacher_advice(idevice) or template_guidance(idevice):
             continue
         if idevice.page_id in guide or re.search(r"\bguia\b", _fold(idevice.page_name)):
             continue
-        if not _has_content(idevice):
+        blocks = _readable_blocks(idevice)
+        if not _has_content(idevice, blocks):
             continue
-        text = _readable_text(idevice)
-        named = any(_reflects(n, name=True) for n in names(idevice))
+        folded = _fold(" ".join(blocks))
+        learning_named = any(LEARNING_NAME.search(_fold(n)) for n in names(idevice))
         # A page or block name is context, not proof: a quiz or a self-assessment named «Reflexión» still needs
-        # text that invites reflection.
+        # text that invites reflection, and an expository text does not become an activity by its title.
         assessed = (
             activity_kind(idevice) in ("actividad", "autoevaluacion", "herramienta")
-            or bool(SELF_OR_PEER.search(_fold(text)))
-            or bool(KNOWLEDGE_ACTIVITY.search(_fold(text)))
+            or bool(SELF_OR_PEER.search(folded))
+            or bool(KNOWLEDGE_ACTIVITY.search(folded))
         )
-        if _reflects(text) or (named and not assessed):
+        instruction = any(INSTRUCTION.search(_fold(block)) for block in blocks)
+        if any(_reflects(block) for block in blocks) or (learning_named and not assessed and instruction):
             evidence.append(idevice)
     return evidence
 
 
-def _has_content(idevice):
+def _has_content(idevice, blocks=None):
     """Text or an activity of its own: an empty box (<p>&nbsp;</p>) is not."""
-    if _readable_text(idevice).strip():
+    blocks = _readable_blocks(idevice) if blocks is None else blocks
+    if any(block.strip() for block in blocks):
         return True
     return activity_kind(idevice) in ("actividad", "autoevaluacion")
 
@@ -561,30 +564,29 @@ TECHNIQUES = re.compile(
 CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto\s*:")
 CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
 PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
-# A moment of reflection on the learning process, on folded text.
+# A moment of reflection on the learning process.
 LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
-METACOGNITION = re.compile(
-    r"\bmetacognicion\b"
-    rf"|\bque {LEARNED}"
-    r"|\bcomo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b"
-    r"|\bcomo aprend(?:i|iste|imos|ieron)\b"
-    r"|\bque dificultades\b[^.]{0,120}\b(?:superado|resuelto)\w*"
-    r"|\bque estrategias\b[^.]{0,120}\b(?:aprend|utiliz|usad)\w*"
-    r"|\bestrategias\b[^.]{0,120}\baprend\w*"
-    r"|\bme (?:han|ha) ayudado a aprender\b"
-    # «Reflexiona sobre tu propio aprendizaje», «reflexionar sobre lo aprendido».
-    r"|\breflexion\w*\s+(?:sobre|acerca de)\s+(?:(?:tu|mi|su|nuestro|vuestro|el)\s+)?(?:propio\s+)?"
-    r"(?:proceso de\s+)?aprendizaje\b"
-    r"|\breflexion\w*\s+(?:sobre|acerca de)\s+(?:lo aprendido|lo que (?:has|hemos) aprendido)\b"
-    r"|\bproceso de aprendizaje\b|\bautorregulacion\b|\bque cambiarias en tu manera de aprender\b"
+# A question about the learning process, on text that keeps its accents: «qué» asks, «que» relates.
+METACOGNITION_QUESTION = re.compile(
+    rf"\bqué\s+{LEARNED}"
+    r"|\bqué\s+(?:dificultades|estrategias)\b"
+    r"|\bcómo\s+(?:lo\s+)?(?:he|has|ha|hemos|han)\s+aprendido\b"
+    r"|\bqué\s+cambiarías en tu manera de aprender\b"
 )
-# A page or block named after it: «¡Reflexionamos!», «Reflexiones», «Momento de reflexión», «Mi reflexión final»;
-# not «Reflexión de la luz» nor «La reflexión de la luz».
-REFLECTION_NAME = re.compile(r"(?:(?:mis?|tus?|nuestras?|vuestras?) )?(?:momento de )?reflexion\w*(?: final)?")
-# A test, a reminder or a review of contents is not a reflection on how one learns.
-KNOWLEDGE_CHECK = re.compile(
-    r"\b(?:comprueba|recuerda|repasa|aplica|resuelve|test|cuestionario|examen|prueba)\b"
-    r"[^.]{0,80}\b(?:aprendido|aprendizaje)\b"
+# An instruction that asks the learner to reflect, on folded text.
+METACOGNITION_INSTRUCTION = re.compile(
+    r"\b(?:reflexiona|reflexionar|piensa|piensan|piensen|pensar|escribe|escribir|identifica|identificar|"
+    r"valora|valorar|analiza|analizar|compara|comparar|explica|explicar|describe|describir|justifica|justificar|"
+    r"argumenta|argumentar|responde|responder|anota|anotar|completa|completar|señala|señalar|marca|marcar|"
+    r"ordena|ordenar|clasifica|clasificar|relaciona|relacionar|dibuja|dibujar|crea|crear|elabora|elaborar|"
+    r"propone|proponer|propón|enumera|enumerar|resume|resumir)\b"
+    r"[^.]{0,120}\b(?:aprendizaje|aprendido|aprender|estrategias|dificultades)\b"
+)
+# A heading about learning helps interpret an instruction below, never on its own.
+LEARNING_NAME = re.compile(r"\b(?:aprend|metacogni)")
+INSTRUCTION = re.compile(
+    r"\b(?:escribe|anota|responde|completa|piensa|reflexiona|valora|identifica|explica|describe|compara|dibuja|"
+    r"crea|elabora|justifica|señala|marca|ordena|clasifica|relaciona|argumenta|propone|propón|enumera|resume)\b"
 )
 # An activity that asks for knowledge, not for a reflection on how it was learned.
 KNOWLEDGE_ACTIVITY = re.compile(r"\b(?:cuestionario|test|examen|prueba|quiz|comprueba|recuerda|repasa)\b")
@@ -592,6 +594,7 @@ KNOWLEDGE_ACTIVITY = re.compile(r"\b(?:cuestionario|test|examen|prueba|quiz|comp
 NO_REFLECTION = re.compile(
     r"\b(?:sin|ni|no (?:se )?(?:incluy|hay|contien|tien|llev|propon|realiz|contempl|promuev|fomenta|existe|es)\w*)"
     r"(?:\s+\w+){0,3}?\s+(?:autoevaluacion|coevaluacion|metacognicion|reflexion)\b"
+    r"|\bno (?:se )?reflexiona\w*\s+(?:sobre|acerca de)\b[^.]{0,60}\b(?:aprendizaje|aprendido)\b"
 )
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 # Where an instrument is done, from its own words: productions outside the resource.
@@ -620,43 +623,97 @@ def _json_strings(data):
             yield from _json_strings(value)
 
 
-def _author_units(value, *, advice):
+# JSON keys whose strings an iDevice shows as content, not metadata, configuration or interface text.
+CONTENT_KEYS = frozenset(
+    {
+        "texttextarea",
+        "question",
+        "questions",
+        "questionsgame",
+        "item",
+        "items",
+        "statement",
+        "statements",
+        "instruction",
+        "instructions",
+        "exegameinstructions",
+        "feedback",
+        "suggestion",
+        "answer",
+        "answers",
+        "option",
+        "options",
+        "content",
+        "html",
+        "description",
+        "criterion",
+        "criteria",
+        "descriptor",
+        "descriptors",
+        "rubric",
+        "text",
+    }
+)
+
+
+def _json_content(data, key=""):
+    """Strings under a key that names content an iDevice shows; metadata and unknown keys are left out."""
+    if isinstance(data, str):
+        if key in CONTENT_KEYS:
+            yield data
+    elif isinstance(data, dict):
+        for name, value in data.items():
+            yield from _json_content(value, str(name).casefold())
+    elif isinstance(data, list):
+        for value in data:
+            yield from _json_content(value, key)
+
+
+def _author_units(value, *, advice, skip_hidden=False):
     """Text units of a JSON or HTML value, without the template's text in a teacher recommendation."""
-    units = _plain_units(value) or ([value.strip()] if value.strip() else [])
+    units = text_blocks(value, skip_hidden=skip_hidden)
     return [unit for unit in units if not (advice and advice_template_text(unit))]
 
 
-def _readable_text(idevice):
-    """Text of the iDevice the author wrote: its HTML, its JSON properties and the games or checklists it encodes."""
+def _decoded(lines):
+    """Texts of the eXeLearning XOR-146 games and checklists encoded in the given lines."""
+    decoded = []
+    for line in lines:
+        for token in line.split():
+            if not ENCODED_BLOB.match(token):
+                continue
+            game = game_data(token)
+            if game:
+                for value in _json_strings({key: item for key, item in game.items() if key != "msgs"}):
+                    decoded += [part for part in _author_units(value, advice=False) if not unwritten_statement(part)]
+    return decoded
+
+
+def _readable_blocks(idevice):
+    """Independent blocks of text the author wrote, from HTML, JSON properties and encoded games or checklists.
+
+    They are kept apart so that a verb in one field and its object in another cannot make an artificial match."""
     advice = is_teacher_advice(idevice)
-    units = own_units(idevice)
+    blocks = _author_units(idevice.html_view, advice=advice, skip_hidden=True)
+    # A game's payload often sits in a hidden element: decode what the HTML carries, hidden or not.
+    blocks += _decoded(text_blocks(idevice.html_view))
     try:
         data = load_json(idevice.json_properties or "null")
     except ValueError:
         data = None
-    for value in _json_strings(data):
-        units += _author_units(value, advice=advice)
-    texts = []
-    for unit in units:
-        texts.append(unit)
-        for token in unit.split():
-            if ENCODED_BLOB.match(token):
-                game = game_data(token)
-                if game:
-                    for value in _json_strings({key: item for key, item in game.items() if key != "msgs"}):
-                        texts += [part for part in _author_units(value, advice=False) if not unwritten_statement(part)]
-    return " ".join(texts)
+    for value in _json_content(data):
+        units = _author_units(value, advice=advice, skip_hidden=True)
+        blocks += units
+        blocks += _decoded(units)
+    return blocks
 
 
-def _reflects(text, name=False):
-    """Whether a plain text, or a page or block name, reflects on the learning process."""
+def _reflects(text):
+    """Whether a plain text invites reflection on the learning process, rather than merely mentioning it."""
     text = " ".join((text or "").split())
-    if name and REFLECTION_NAME.fullmatch(re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(text))):
-        return True
     folded = NO_REFLECTION.sub("", _fold(text))
-    if KNOWLEDGE_CHECK.search(folded):
-        return False
-    return bool(METACOGNITION.search(folded))
+    nfc = unicodedata.normalize("NFC", text).casefold()
+    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))
 
 
 def _label(name):
@@ -923,8 +980,8 @@ def _check_terms(texts):
 
 
 def _plain(markup):
-    """Visible text of an HTML fragment. ponytail: tags stripped by regex; enough for keyword matching."""
-    return html.unescape(re.sub(r"<[^>]+>", " ", markup or ""))
+    """Visible text of an HTML fragment, without scripts, styles, templates or comments."""
+    return plain_text(markup)
 
 
 # Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15".
@@ -1046,8 +1103,8 @@ def _check_template(package):
 
 
 def _plain_units(markup):
-    """Plain text of each paragraph, heading, cell or SVG line, spaces collapsed."""
-    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_plain(part).split()))]
+    """Plain text of each paragraph, heading, cell or SVG line, with each side of a line break apart."""
+    return text_blocks(markup, split_breaks=True)
 
 
 def _units(markup):
