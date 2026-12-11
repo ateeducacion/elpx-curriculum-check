@@ -8,15 +8,16 @@ The resource text is untrusted, so it is fenced and cannot contain the fence mar
 """
 
 import re
-from html.parser import HTMLParser
 
 from .elpx import load_json
+from .html_text import text_blocks
 from .rules import (
     ENCODED_BLOB,
     advice_text,
     effective_type,
     game_data,
     is_teacher_advice,
+    json_content,
     template_guidance,
     unwritten_statement,
 )
@@ -156,6 +157,16 @@ Sobre las «Recomendaciones para el profesorado»: van en la guía docente, empi
 profesorado:» y son contexto complementario. No son evidencia de una actividad del alumnado ni sustituyen la \
 evaluación declarada en la guía didáctica. Si lo que produce el alumnado, una técnica o el soporte con el que se \
 valora solo aparece en ellas, señálalo como pendiente de llevar a la evaluación de la guía, no como declarado."""
+RULES_METACOGNITION = """\
+Metacognición: en un OA o una SA comprueba que hay al menos un momento visible en el que el alumnado reflexione \
+sobre su propio aprendizaje: qué ha aprendido, cómo, qué dificultades ha encontrado, qué estrategias le han \
+ayudado o qué cambiaría. Identifica la página y la actividad concreta. Una mención a la metacognición no es una \
+actividad, y el título de la página, un texto curricular o una recomendación para el profesorado no son prueba \
+suficiente. Distínguelo de comprobar conocimientos, de una autoevaluación o coevaluación que solo puntúa y de una \
+recomendación docente; una autoevaluación o una coevaluación solo cuentan si su contenido invita de verdad a esa \
+reflexión. No exijas una actividad de metacognición por cada criterio, saber o bloque: basta una en la propuesta. \
+No la uses para calificar. Si una actividad no se puede interpretar, dilo en «Límites» en vez de afirmar que no \
+existe."""
 RULES_ASSESSMENT = """\
 11. Distingue el instrumento (lo que produce el alumnado: una exposición, una maqueta, un cuaderno), la técnica \
 (cómo recoge la información el profesorado: análisis de producciones, observación sistemática, encuesta, \
@@ -249,6 +260,7 @@ def build(package, report, curriculum, max_chars=MAX_CHARS):
         (i.learner_visible or i.teacher_only) and is_teacher_advice(i) and advice_text(i) for i in package.idevices
     )
     rules += [RULES_ADVICE] if has_advice else []
+    rules += [RULES_METACOGNITION]
     rules = "\n".join(r for r in rules if r)
     selections = [s for d in report.get("declarations", []) for s in d["selections"] if s.get("code")]
     header = f"## Currículo (LOMLOE de Canarias, versión {curriculum.version})"
@@ -392,18 +404,33 @@ def _content(package, max_chars, include):
 
 
 def _lines(idevice):
-    """Readable text of an iDevice: its HTML, plus the texts of games kept in its JSON."""
+    """Readable text of an iDevice: its visible HTML and the content of its JSON, plus decoded games."""
     lines = []
-    for line in _text(idevice.html_view or ""):
+    visible = text_blocks(idevice.html_view or "", skip_hidden=True)
+    for line in visible:
         lines += _expand_encoded(line, require_space=False)
+    # The payload of a game often sits in a hidden element: decode every encoded token, hidden or not.
+    lines += _decoded(text_blocks(idevice.html_view or ""))
     try:
         data = load_json(idevice.json_properties or "null")
     except ValueError:
         data = None
-    for value in _strings(data):
-        for line in _text(value):
+    for value in json_content(data):
+        for line in text_blocks(value, skip_hidden=True):
             lines += _expand_encoded(line, require_space=True)
+        lines += _decoded(text_blocks(value))
     return lines
+
+
+def _decoded(lines):
+    """The games and checklists encoded in these lines, without treating hidden plain text as content."""
+    return [
+        part
+        for line in lines
+        for token in line.split()
+        if ENCODED_BLOB.match(token)
+        for part in _expand_encoded(token, require_space=False)
+    ]
 
 
 def _expand_encoded(line, *, require_space):
@@ -413,54 +440,15 @@ def _expand_encoded(line, *, require_space):
         if not obj:
             return []
         # «msgs» holds the game's interface («¡Fin de la partida!»), not the resource; a statement of the template's
-        # checklist left to write is not the author's either.
-        values = _strings({key: value for key, value in obj.items() if key != "msgs"})
-        return [item for value in values for item in _text(value) if " " in item and not unwritten_statement(item)]
+        # checklist left to write is not the author's either. The title is learner-facing context in the prompt,
+        # though it is not evidence for the deterministic detector.
+        payload = {key: value for key, value in obj.items() if key != "msgs"}
+        values = list(json_content(payload))
+        if isinstance(payload.get("title"), str):
+            values.insert(0, payload["title"])
+        return [
+            item for value in values for item in text_blocks(value) if " " in item and not unwritten_statement(item)
+        ]
     if require_space and " " not in line:
         return []
     return [line]
-
-
-def _strings(data):
-    if isinstance(data, str):
-        yield data
-    elif isinstance(data, dict):
-        for value in data.values():
-            yield from _strings(value)
-    elif isinstance(data, list):
-        for value in data:
-            yield from _strings(value)
-
-
-class _Text(HTMLParser):
-    SKIP = frozenset({"script", "style", "template"})
-    BLOCKS = frozenset(
-        {"p", "div", "li", "br", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "section", "blockquote"}
-    )
-
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.parts, self.skipping = [""], 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in self.SKIP:
-            self.skipping += 1
-        elif tag in self.BLOCKS:
-            self.parts.append("")
-
-    def handle_endtag(self, tag):
-        if tag in self.SKIP and self.skipping:
-            self.skipping -= 1
-        elif tag in self.BLOCKS:
-            self.parts.append("")
-
-    def handle_data(self, data):
-        if not self.skipping:
-            self.parts[-1] += data
-
-
-def _text(html):
-    parser = _Text()
-    parser.feed(html)
-    parser.close()
-    return [" ".join(part.split()) for part in parser.parts if part.strip()]

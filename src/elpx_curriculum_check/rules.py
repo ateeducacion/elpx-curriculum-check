@@ -1,14 +1,14 @@
 """Deterministic checks of the curriculum declarations of the lomloe iDevice."""
 
-import html
 import re
 import unicodedata
 from html.parser import HTMLParser
 
 from .elpx import load_json
+from .html_text import plain_text, text_blocks
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.15.0"
+RULESET_VERSION = "0.16.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it.
@@ -190,8 +190,6 @@ TEMPLATE_PLACEHOLDER = re.compile(
     r"|escribir aqui (?:la justificacion del rea|la informacion para el (?:alumnado|profesorado)"
     r"|el enfoque metodologico del rea)\.?"
 )
-# Elements whose text is one unit on the page: paragraphs, headings, cells and the cover's SVG lines.
-UNIT_TAG = re.compile(r"</?(?:p|h[1-6]|li|div|td|th|br|text|tspan|section|blockquote|figcaption)\b[^>]*>", re.I)
 TYPE_LABEL = {"oa": "OA", "sa": "SA"}
 
 
@@ -428,7 +426,7 @@ def _check_oa(package, curriculum, declarations, kind, activities):
         _check_oa_scope(*_criteria(declarations, curriculum)),
         _check_oa_activities(activities),
         _check_oa_grades(visible, kind["includesEvaluation"] or "evaluacion" in found),
-        _check_oa_metacognition(package, visible, activities),
+        _check_oa_metacognition(package),
         # Visible or in teacher mode: the justification says what the OA is for, whoever reads it.
         _check_oa_justification(
             [
@@ -442,11 +440,10 @@ def _check_oa(package, curriculum, declarations, kind, activities):
     ]
 
 
-def _reflecting(package, idevices):
-    """iDevices with something of their own where learners reflect: by their text, their block's name, or the name of
-    their page or a page above it. A page counts by what learners find in it, not by its name alone: the template
-    brings «¿Qué he aprendido?» with its checklist unwritten."""
+def _metacognition(package):
+    """iDevices where learners can reflect on their own learning, with the same criteria for an OA and an SA."""
     by_id = {p.page_id: p for p in package.pages}
+    guide = _guide_pages(package)
 
     def names(idevice):
         yield from (idevice.page_name, idevice.block_name)
@@ -456,18 +453,41 @@ def _reflecting(package, idevices):
             seen.add(page.page_id)
             yield page.name
 
-    return [
-        i
-        for i in idevices
-        if _has_content(i) and (any(_reflects(n, name=True) for n in names(i)) or _reflects(own_text(i)))
-    ]
+    evidence = []
+    for idevice in package.idevices:
+        # What learners see: not teacher-only, not the guide, not a template box nor a teacher recommendation.
+        if idevice.type == "lomloe":
+            continue
+        if not idevice.learner_visible or idevice.teacher_only:
+            continue
+        if is_teacher_advice(idevice) or template_guidance(idevice):
+            continue
+        if idevice.page_id in guide or re.search(r"\bguia\b", _fold(idevice.page_name)):
+            continue
+        blocks = _readable_blocks(idevice)
+        if not _has_content(idevice, blocks):
+            continue
+        folded = _fold(" ".join(blocks))
+        learning_named = any(LEARNING_NAME.search(_fold(n)) for n in names(idevice))
+        # A page or block name is context, not proof: a quiz or a self-assessment named «Reflexión» still needs
+        # text that invites reflection, and an expository text does not become an activity by its title.
+        assessed = (
+            activity_kind(idevice) in ("actividad", "autoevaluacion", "herramienta")
+            or bool(SELF_OR_PEER.search(folded))
+            or bool(KNOWLEDGE_ACTIVITY.search(folded))
+        )
+        instruction = any(INSTRUCTION.search(_fold(block)) for block in blocks)
+        if any(_reflects(block) for block in blocks) or (learning_named and not assessed and instruction):
+            evidence.append(idevice)
+    return evidence
 
 
-def _has_content(idevice):
+def _has_content(idevice, blocks=None):
     """Text or an activity of its own: an empty box (<p>&nbsp;</p>) is not."""
-    if own_text(idevice).strip():
+    blocks = _readable_blocks(idevice) if blocks is None else blocks
+    if any(block.strip() for block in blocks):
         return True
-    return not is_teacher_advice(idevice) and activity_kind(idevice) in ("actividad", "autoevaluacion")
+    return activity_kind(idevice) in ("actividad", "autoevaluacion")
 
 
 def _check_oa_scope(criteria, subjects):
@@ -500,19 +520,20 @@ def _check_oa_grades(visible, includes_evaluation):
     return _result("OA-003", "PASS", None, "No se encuentran notas ni puntuaciones dirigidas al alumnado.")
 
 
-def _check_oa_metacognition(package, visible, activities):
-    # «¿Qué he aprendido?» is the template's example, not a required name: any visible reflection counts, but not
-    # the guide describing its approach («se fomenta la metacognición»).
-    guide = _guide_pages(package)
-    outside = [i for i in visible if i.page_id not in guide and not re.search(r"\bguia\b", _fold(i.page_name))]
-    reflecting = [_location(i) | {"type": i.type} for i in _reflecting(package, outside)]
-    if activities["autoevaluacion"] or reflecting:
-        evidence = list({e["idevice_id"]: e for e in (*activities["autoevaluacion"], *reflecting)}.values())
-        message = "Hay un momento de metacognición o una autoevaluación visible."
-        return _result("OA-004", "PASS", None, message, evidence)
-    # Advisable, not required: a suggestion that never counts as something to review.
-    message = "Puedes añadir un momento de metacognición, como una página «¿Qué he aprendido?», o una autoevaluación."
-    return _result("OA-004", "SUGGESTION", None, message)
+def _metacognition_result(rule, package):
+    """OA-004 and SA-008: the same visible moment of reflection satisfies both; its absence is a REVIEW."""
+    evidence = [_location(i) | {"type": i.type} for i in _metacognition(package)]
+    if evidence:
+        return _result(rule, "PASS", None, "Hay un momento visible de reflexión sobre el propio aprendizaje.", evidence)
+    message = (
+        "No se identifica un momento visible de reflexión sobre el propio aprendizaje. Revísalo: una autoevaluación "
+        "o una coevaluación solo cuentan si invitan a reflexionar sobre cómo se aprende."
+    )
+    return _result(rule, "REVIEW", None, message)
+
+
+def _check_oa_metacognition(package):
+    return _metacognition_result("OA-004", package)
 
 
 def _check_oa_justification(idevices):
@@ -543,25 +564,50 @@ TECHNIQUES = re.compile(
 CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto\s*:")
 CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
 PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
-# A moment of reflection, on folded text. «lo que has aprendido» needs a reflective verb before it: «Comprueba lo que
-# has aprendido» heads a test and «Recuerda lo que has aprendido» a reminder.
+# A moment of reflection on the learning process.
 LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
-REFLECTION = re.compile(
-    r"\bautoevaluacion\b|\bcoevaluacion\b|\bmetacognicion\b|\bque he aprendido\b"
-    rf"|\b(?:reflexion|piens|pensa)\w*(?:\s+\w+){{0,3}}?\s+lo que {LEARNED}"
-    # «Reflexiona sobre tu aprendizaje»: «reflexión» alone is often light, symmetry or a guide's approach.
-    r"|\breflexion\w*\s+(?:sobre|acerca de)\s+(?:lo aprendido\b|(?:(?:tu|su|mi|vuestro|nuestro|el)\s+)?"
-    r"(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b)"
+# A question about the learning process, on text that keeps its accents: «qué» asks, «que» relates.
+METACOGNITION_QUESTION = re.compile(
+    rf"\bqué\s+{LEARNED}"
+    r"|\bqué\s+estrategias\b[^.]{0,120}\baprend\w*"
+    r"|\bqué\s+dificultades\b[^.]{0,120}\b(?:he|hemos)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
+    r"|\bcómo\s+(?:lo\s+)?(?:he|has|ha|hemos|han)\s+aprendido\b"
+    r"|\bqué\s+cambiarías en tu manera de aprender\b"
 )
-# A page or block named after it: «¡Reflexionamos!», «Reflexiones», «Momento de reflexión», «Mi reflexión final»;
-# not «Reflexión de la luz» nor «La reflexión de la luz».
-REFLECTION_NAME = re.compile(r"(?:(?:mis?|tus?|nuestras?|vuestras?) )?(?:momento de )?reflexion\w*(?: final)?")
-# «¿Qué hemos aprendido?»: a question to learners, told from «los contenidos que has aprendido» by its accent or «¿».
-LEARNED_QUESTION = re.compile(rf"(?:¿\s*qu[eé]|\bqué)\s+{LEARNED}")
-# «Sin autoevaluación», «no incluye autoevaluación ni coevaluación»: said to be missing, not there.
-NO_REFLECTION = re.compile(
-    r"\b(?:sin|ni|no (?:se )?(?:incluy|hay|contien|tien|llev|propon|realiz|contempl)\w*)(?:\s+\w+)?\s+"
-    r"(?:autoevaluacion|coevaluacion|metacognicion)\b"
+# What makes a verb's object a reflection on learning, not just a text about strategies or difficulties.
+LEARNING_CONTEXT = (
+    r"(?:\b(?:tu|mi|nuestro|vuestro|el)\s+(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b"
+    r"|\bestrategias\b[^.]{0,80}\baprend\w*"
+    r"|\b(?:he|hemos)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
+    r"|\bcómo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b)"
+)
+# An instruction that asks the learner to reflect, on folded text.
+METACOGNITION_INSTRUCTION = re.compile(
+    r"\b(?:reflexiona|reflexionar|piensa|piensan|piensen|pensar|escribe|escribir|identifica|identificar|"
+    r"valora|valorar|analiza|analizar|compara|comparar|explica|explicar|describe|describir|justifica|justificar|"
+    r"argumenta|argumentar|responde|responder|anota|anotar|completa|completar|señala|señalar|marca|marcar|"
+    r"ordena|ordenar|clasifica|clasificar|relaciona|relacionar|dibuja|dibujar|crea|crear|elabora|elaborar|"
+    r"propone|proponer|propón|enumera|enumerar|resume|resumir)\b"
+    rf"[^.]{{0,120}}{LEARNING_CONTEXT}"
+    r"|\b(?:reflexiona|reflexionar|piens\w*|pens\w*|escribe|escribir|identifica|identificar|valora|valorar|analiza|"
+    r"analizar|justifica|justificar)\w*[^.]{0,120}\b(?:lo aprendido|lo que (?:he|has|ha|hemos|han) aprendido)\b"
+)
+# A heading about the learner's own learning helps interpret an instruction below, never on its own.
+LEARNING_NAME = re.compile(
+    r"\b(?:que (?:he|has|hemos|han) aprendido|metacogni|(?:mi|tu|nuestro|vuestro) (?:proceso de )?aprendizaje"
+    r"|diario de aprendizaje)"
+)
+INSTRUCTION = re.compile(
+    r"\b(?:escribe|anota|responde|completa|piensa|reflexiona|valora|identifica|explica|describe|compara|dibuja|"
+    r"crea|elabora|justifica|señala|marca|ordena|clasifica|relaciona|argumenta|propone|propón|enumera|resume)\b"
+)
+# An activity that asks for knowledge, not for a reflection on how it was learned.
+KNOWLEDGE_ACTIVITY = re.compile(r"\b(?:cuestionario|test|examen|prueba|quiz|comprueba|recuerda|repasa)\b")
+# A clause that denies or forbids a reflection is not positive evidence.
+NEGATION = re.compile(r"\b(?:sin|ni|no(?!\s+obstante))\b")
+NEGATED_TERM = re.compile(
+    r"\b(?:explic|expliq|escrib|reflexion|piens|pens|respond|contest|dig|mencion|valora|analiz|incluy|hay|contien|tien|"
+    r"promuev|fomenta|existe|es)\w*|\b(?:autoevaluacion|coevaluacion|metacognicion)\b"
 )
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 # Where an instrument is done, from its own words: productions outside the resource.
@@ -578,15 +624,138 @@ TOOL_AS_INSTRUMENT = re.compile(
 ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
 
 
-def _reflects(text, name=False):
-    """Whether a plain text, or a page or block name, has a moment of reflection, whatever spaces split its words."""
-    text = " ".join((text or "").split())
-    if name and REFLECTION_NAME.fullmatch(re.sub(r"^[\W\d_]+|[\W_]+$", "", _fold(text))):
-        return True
-    return bool(
-        REFLECTION.search(NO_REFLECTION.sub("", _fold(text)))
-        or LEARNED_QUESTION.search(unicodedata.normalize("NFC", text).casefold())
-    )
+# JSON keys whose strings an iDevice shows as content, not metadata, configuration or interface text.
+CONTENT_KEYS = frozenset(
+    {
+        "texttextarea",
+        "datagame",
+        "question",
+        "questions",
+        "questionsgame",
+        "item",
+        "items",
+        "statement",
+        "statements",
+        "instruction",
+        "instructions",
+        "exegameinstructions",
+        "feedback",
+        "suggestion",
+        "answer",
+        "answers",
+        "option",
+        "options",
+        "content",
+        "html",
+        "description",
+        "criterion",
+        "criteria",
+        "descriptor",
+        "descriptors",
+        "rubric",
+        "text",
+    }
+)
+# Branches that hold configuration, metadata or interface text, even when a key inside is called «description».
+NON_CONTENT_KEYS = frozenset(
+    {"configuration", "config", "settings", "metadata", "meta", "msgs", "messages", "ideviceid", "fabric"}
+)
+# Structures that hold content below them: a list of questions, levels, answers, criteria or descriptors.
+CONTENT_CONTAINERS = frozenset(
+    {
+        "questions",
+        "questionsgame",
+        "levels",
+        "items",
+        "statements",
+        "answers",
+        "options",
+        "criteria",
+        "rubric",
+        "descriptors",
+    }
+)
+
+
+def _is_content_key(name):
+    """A key that names content an iDevice shows: the known ones, and padlock fields except its messages."""
+    return name in CONTENT_KEYS or (name.startswith("candado") and "msg" not in name)
+
+
+def json_content(data, key=""):
+    """Strings under a key that names content an iDevice shows; metadata and unknown branches are left out."""
+    if isinstance(data, str):
+        if _is_content_key(key):
+            yield data
+    elif isinstance(data, dict):
+        for name, value in data.items():
+            name = str(name).casefold()
+            if name in NON_CONTENT_KEYS:
+                continue
+            if _is_content_key(name) or name in CONTENT_CONTAINERS:
+                yield from json_content(value, name)
+    elif isinstance(data, list):
+        for value in data:
+            yield from json_content(value, key)
+
+
+def _author_units(value, *, advice, skip_hidden=False):
+    """Text units of a JSON or HTML value, without the template's text in a teacher recommendation."""
+    units = text_blocks(value, skip_hidden=skip_hidden)
+    return [unit for unit in units if not (advice and advice_template_text(unit))]
+
+
+def _decoded(lines):
+    """Texts of the eXeLearning XOR-146 games and checklists encoded in the given lines."""
+    decoded = []
+    for line in lines:
+        for token in line.split():
+            if not ENCODED_BLOB.match(token):
+                continue
+            game = game_data(token)
+            if game:
+                for value in json_content({key: item for key, item in game.items() if key != "msgs"}):
+                    decoded += [part for part in _author_units(value, advice=False) if not unwritten_statement(part)]
+    return decoded
+
+
+def _readable_blocks(idevice):
+    """Independent blocks of text the author wrote, from HTML, JSON properties and encoded games or checklists.
+
+    They are kept apart so that a verb in one field and its object in another cannot make an artificial match."""
+    advice = is_teacher_advice(idevice)
+    blocks = _author_units(idevice.html_view, advice=advice, skip_hidden=True)
+    # A game's payload often sits in a hidden element: decode what the HTML carries, hidden or not.
+    blocks += _decoded(text_blocks(idevice.html_view))
+    try:
+        data = load_json(idevice.json_properties or "null")
+    except ValueError:
+        data = None
+    for value in json_content(data):
+        units = _author_units(value, advice=advice, skip_hidden=True)
+        blocks += units
+        blocks += _decoded(units)
+    return blocks
+
+
+def _without_negations(text):
+    """Drop the clauses that deny or forbid a reflection, keeping a positive clause after a contrast."""
+    pieces = re.split(r"(?<=[.;])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
+    kept = []
+    for piece in pieces:
+        folded = _fold(piece)
+        if NEGATION.search(folded) and NEGATED_TERM.search(folded):
+            continue
+        kept.append(piece)
+    return " ".join(kept)
+
+
+def _reflects(text):
+    """Whether a plain text invites reflection on the learning process, rather than merely mentioning it."""
+    text = _without_negations(" ".join((text or "").split()))
+    folded = _fold(text)
+    nfc = unicodedata.normalize("NFC", text).casefold()
+    return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))
 
 
 def _label(name):
@@ -808,26 +977,8 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
             words["weighted"],
             evidence=() if not weighted else where(weighted),
         ),
-        # Advisable, not required: a suggestion that never counts as something to review.
-        (
-            _result("SA-008", "PASS", None, "Hay un momento de autoevaluación, coevaluación o metacognición.")
-            if _reflects(" ".join(text for _, text in texts))
-            or _reflecting(
-                package,
-                [
-                    i
-                    for i in package.idevices
-                    if i.learner_visible and not template_guidance(i) and not is_teacher_advice(i)
-                ],
-            )
-            or activities["autoevaluacion"]
-            else _result(
-                "SA-008",
-                "SUGGESTION",
-                None,
-                "Puedes añadir un momento de autoevaluación, coevaluación o metacognición.",
-            )
-        ),
+        # One visible reflection on the learning process is enough: the same check as OA-004.
+        _metacognition_result("SA-008", package),
     ]
     # Activities are usually formative: one used as an instrument decides the grade, so the teacher confirms it.
     # A recommendation that names one is a warning too, though it declares nothing in the report.
@@ -871,8 +1022,8 @@ def _check_terms(texts):
 
 
 def _plain(markup):
-    """Visible text of an HTML fragment. ponytail: tags stripped by regex; enough for keyword matching."""
-    return html.unescape(re.sub(r"<[^>]+>", " ", markup or ""))
+    """Visible text of an HTML fragment, without scripts, styles, templates or comments."""
+    return plain_text(markup)
 
 
 # Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15".
@@ -994,8 +1145,8 @@ def _check_template(package):
 
 
 def _plain_units(markup):
-    """Plain text of each paragraph, heading, cell or SVG line, spaces collapsed."""
-    return [unit for part in UNIT_TAG.split(markup or "") if (unit := " ".join(_plain(part).split()))]
+    """Plain text of each paragraph, heading, cell or SVG line, with each side of a line break apart."""
+    return text_blocks(markup, split_breaks=True)
 
 
 def _units(markup):
