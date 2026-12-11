@@ -569,16 +569,17 @@ LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
 # A question about the learning process, on text that keeps its accents: «qué» asks, «que» relates.
 METACOGNITION_QUESTION = re.compile(
     rf"\bqué\s+{LEARNED}"
-    r"|\bqué\s+(?:dificultades|estrategias)\b[^.]{0,120}\b(?:aprend|super(?:a|ado|o|ar|ó)|resuelt)\w*"
+    r"|\bqué\s+estrategias\b[^.]{0,120}\baprend\w*"
+    r"|\bqué\s+dificultades\b[^.]{0,120}\b(?:he|hemos)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
     r"|\bcómo\s+(?:lo\s+)?(?:he|has|ha|hemos|han)\s+aprendido\b"
     r"|\bqué\s+cambiarías en tu manera de aprender\b"
 )
 # What makes a verb's object a reflection on learning, not just a text about strategies or difficulties.
 LEARNING_CONTEXT = (
     r"(?:\b(?:tu|mi|nuestro|vuestro|el)\s+(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b"
-    r"|\b(?:estrategias|dificultades)\b[^.]{0,80}\b(?:aprend|super(?:a|ado|o|ar|ó)|resuelt)\w*"
-    r"|\bcómo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b"
-    r"|\b(?:lo que (?:he|has|ha|hemos|han) aprendido|lo aprendido)\b)"
+    r"|\bestrategias\b[^.]{0,80}\baprend\w*"
+    r"|\b(?:he|hemos)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
+    r"|\bcómo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b)"
 )
 # An instruction that asks the learner to reflect, on folded text.
 METACOGNITION_INSTRUCTION = re.compile(
@@ -588,20 +589,25 @@ METACOGNITION_INSTRUCTION = re.compile(
     r"ordena|ordenar|clasifica|clasificar|relaciona|relacionar|dibuja|dibujar|crea|crear|elabora|elaborar|"
     r"propone|proponer|propón|enumera|enumerar|resume|resumir)\b"
     rf"[^.]{{0,120}}{LEARNING_CONTEXT}"
+    r"|\b(?:reflexiona|reflexionar|piens\w*|pens\w*|escribe|escribir|identifica|identificar|valora|valorar|analiza|"
+    r"analizar|justifica|justificar)\w*[^.]{0,120}\b(?:lo aprendido|lo que (?:he|has|ha|hemos|han) aprendido)\b"
 )
-# A heading about learning helps interpret an instruction below, never on its own.
-LEARNING_NAME = re.compile(r"\b(?:aprendido|aprendizaje|metacogni)")
+# A heading about the learner's own learning helps interpret an instruction below, never on its own.
+LEARNING_NAME = re.compile(
+    r"\b(?:que (?:he|has|hemos|han) aprendido|metacogni|(?:mi|tu|nuestro|vuestro) (?:proceso de )?aprendizaje"
+    r"|diario de aprendizaje)"
+)
 INSTRUCTION = re.compile(
     r"\b(?:escribe|anota|responde|completa|piensa|reflexiona|valora|identifica|explica|describe|compara|dibuja|"
     r"crea|elabora|justifica|señala|marca|ordena|clasifica|relaciona|argumenta|propone|propón|enumera|resume)\b"
 )
 # An activity that asks for knowledge, not for a reflection on how it was learned.
 KNOWLEDGE_ACTIVITY = re.compile(r"\b(?:cuestionario|test|examen|prueba|quiz|comprueba|recuerda|repasa)\b")
-# «Sin autoevaluación», «no incluye autoevaluación ni coevaluación»: said to be missing, not there.
-NO_REFLECTION = re.compile(
-    r"\b(?:sin|ni|no (?:se )?(?:incluy|hay|contien|tien|llev|propon|realiz|contempl|promuev|fomenta|existe|es)\w*)"
-    r"(?:\s+\w+){0,3}?\s+(?:autoevaluacion|coevaluacion|metacognicion|reflexion)\b"
-    r"|\bno (?:se )?reflexiona\w*\s+(?:sobre|acerca de)\b[^.]{0,60}\b(?:aprendizaje|aprendido)\b"
+# A clause that denies or forbids a reflection is not positive evidence.
+NEGATION = re.compile(r"\b(?:sin|ni|no(?!\s+obstante))\b")
+NEGATED_TERM = re.compile(
+    r"\b(?:explic|expliq|escrib|reflexion|piens|pens|respond|contest|dig|mencion|valora|analiz|incluy|hay|contien|tien|"
+    r"promuev|fomenta|existe|es)\w*|\b(?:autoevaluacion|coevaluacion|metacognicion)\b"
 )
 WEIGHT = re.compile(r"\bpondera|\bpuntuacion\b|\d+\s*%")
 # Where an instrument is done, from its own words: productions outside the resource.
@@ -622,6 +628,7 @@ ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
 CONTENT_KEYS = frozenset(
     {
         "texttextarea",
+        "datagame",
         "question",
         "questions",
         "questionsgame",
@@ -670,21 +677,26 @@ CONTENT_CONTAINERS = frozenset(
 )
 
 
-def _json_content(data, key=""):
+def _is_content_key(name):
+    """A key that names content an iDevice shows: the known ones, and padlock fields except its messages."""
+    return name in CONTENT_KEYS or (name.startswith("candado") and "msg" not in name)
+
+
+def json_content(data, key=""):
     """Strings under a key that names content an iDevice shows; metadata and unknown branches are left out."""
     if isinstance(data, str):
-        if key in CONTENT_KEYS:
+        if _is_content_key(key):
             yield data
     elif isinstance(data, dict):
         for name, value in data.items():
             name = str(name).casefold()
             if name in NON_CONTENT_KEYS:
                 continue
-            if name in CONTENT_KEYS or name in CONTENT_CONTAINERS:
-                yield from _json_content(value, name)
+            if _is_content_key(name) or name in CONTENT_CONTAINERS:
+                yield from json_content(value, name)
     elif isinstance(data, list):
         for value in data:
-            yield from _json_content(value, key)
+            yield from json_content(value, key)
 
 
 def _author_units(value, *, advice, skip_hidden=False):
@@ -702,7 +714,7 @@ def _decoded(lines):
                 continue
             game = game_data(token)
             if game:
-                for value in _json_content({key: item for key, item in game.items() if key != "msgs"}):
+                for value in json_content({key: item for key, item in game.items() if key != "msgs"}):
                     decoded += [part for part in _author_units(value, advice=False) if not unwritten_statement(part)]
     return decoded
 
@@ -719,17 +731,29 @@ def _readable_blocks(idevice):
         data = load_json(idevice.json_properties or "null")
     except ValueError:
         data = None
-    for value in _json_content(data):
+    for value in json_content(data):
         units = _author_units(value, advice=advice, skip_hidden=True)
         blocks += units
         blocks += _decoded(units)
     return blocks
 
 
+def _without_negations(text):
+    """Drop the clauses that deny or forbid a reflection, keeping a positive clause after a contrast."""
+    pieces = re.split(r"(?<=[.;])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
+    kept = []
+    for piece in pieces:
+        folded = _fold(piece)
+        if NEGATION.search(folded) and NEGATED_TERM.search(folded):
+            continue
+        kept.append(piece)
+    return " ".join(kept)
+
+
 def _reflects(text):
     """Whether a plain text invites reflection on the learning process, rather than merely mentioning it."""
-    text = " ".join((text or "").split())
-    folded = NO_REFLECTION.sub("", _fold(text))
+    text = _without_negations(" ".join((text or "").split()))
+    folded = _fold(text)
     nfc = unicodedata.normalize("NFC", text).casefold()
     return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))
 

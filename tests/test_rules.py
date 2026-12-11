@@ -2355,6 +2355,10 @@ def test_a_reflection_activity_need_not_use_the_template_names():
         "Explica las estrategias de reproducción de los animales.",
         "Clasifica los conceptos que has aprendido.",
         "No escribas qué estrategias utilizaste.",
+        "¿Qué estrategias utilizó Napoleón para superar las dificultades de la campaña?",
+        "¿Qué dificultades superaron los primeros pobladores?",
+        "Clasifica lo aprendido según el tipo de roca.",
+        "No expliques cómo has aprendido.",
     ],
 )
 def test_a_mention_of_metacognition_is_not_an_activity(html):
@@ -2365,6 +2369,13 @@ def test_a_mention_of_metacognition_is_not_an_activity(html):
 
 def test_a_page_about_learning_does_not_turn_an_ordinary_drawing_into_metacognition():
     package = metacognition_package("<p>Dibuja un volcán.</p>", page_name="Aprendemos sobre volcanes")
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
+
+
+def test_a_page_title_about_animal_learning_does_not_contextualize_zoology():
+    html = "<p>Clasifica los animales según su alimentación.</p>"
+    package = metacognition_package(html, page_name="Estrategias de aprendizaje de los animales")
     for resource, rule in REFLECTION_RULES:
         assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
 

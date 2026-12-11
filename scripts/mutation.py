@@ -343,8 +343,10 @@ MUTANTS = [
     _mutant(
         "a generic reflection title is a learning title",
         "rules.py",
-        'LEARNING_NAME = re.compile(r"\\b(?:aprendido|aprendizaje|metacogni)")',
-        'LEARNING_NAME = re.compile(r"\\b(?:aprendido|aprendizaje|metacogni|reflexion)")',
+        '    r"\\b(?:que (?:he|has|hemos|han) aprendido|metacogni|'
+        '(?:mi|tu|nuestro|vuestro) (?:proceso de )?aprendizaje"',
+        '    r"\\b(?:que (?:he|has|hemos|han) aprendido|metacogni|reflexion|'
+        '(?:mi|tu|nuestro|vuestro) (?:proceso de )?aprendizaje"',
         RULES,
     ),
     _mutant(
@@ -431,7 +433,7 @@ MUTANTS = [
     _mutant(
         "JSON metadata is content",
         "rules.py",
-        "            if name in CONTENT_KEYS or name in CONTENT_CONTAINERS:",
+        "            if _is_content_key(name) or name in CONTENT_CONTAINERS:",
         "            if True:",
         RULES,
     ),
@@ -446,8 +448,8 @@ MUTANTS = [
     _mutant(
         "a negation is a positive mention",
         "rules.py",
-        '    folded = NO_REFLECTION.sub("", _fold(text))',
-        "    folded = _fold(text)",
+        '    text = _without_negations(" ".join((text or "").split()))',
+        '    text = " ".join((text or "").split())',
         RULES,
     ),
     _mutant(
@@ -859,6 +861,20 @@ MUTANTS = [
         "tests/test_prompt.py",
     ),
     _mutant(
+        "hidden text reaches the prompt as content",
+        "prompt.py",
+        '    visible = text_blocks(idevice.html_view or "", skip_hidden=True)',
+        '    visible = text_blocks(idevice.html_view or "")',
+        "tests/test_prompt.py",
+    ),
+    _mutant(
+        "a padlock game's own fields are not content",
+        "rules.py",
+        'return name in CONTENT_KEYS or (name.startswith("candado") and "msg" not in name)',
+        "return name in CONTENT_KEYS",
+        "tests/test_prompt.py",
+    ),
+    _mutant(
         "the template's guidance boxes go into the prompt",
         "prompt.py",
         'if not include(idevice) or idevice.type == "lomloe" or template_guidance(idevice):',
@@ -886,13 +902,6 @@ MUTANTS = [
         "prompt.py",
         "content, cut = _content(package, max_chars, lambda i: i.learner_visible)",
         "content, cut = _content(package, max_chars, lambda i: True)",
-        "tests/test_prompt.py",
-    ),
-    _mutant(
-        "a game's interface messages go into the prompt",
-        "prompt.py",
-        'if key != "msgs"',
-        "if True",
         "tests/test_prompt.py",
     ),
     _mutant(

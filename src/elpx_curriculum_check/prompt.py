@@ -17,6 +17,7 @@ from .rules import (
     effective_type,
     game_data,
     is_teacher_advice,
+    json_content,
     template_guidance,
     unwritten_statement,
 )
@@ -403,18 +404,33 @@ def _content(package, max_chars, include):
 
 
 def _lines(idevice):
-    """Readable text of an iDevice: its HTML, plus the texts of games kept in its JSON."""
+    """Readable text of an iDevice: its visible HTML and the content of its JSON, plus decoded games."""
     lines = []
-    for line in text_blocks(idevice.html_view or ""):
+    visible = text_blocks(idevice.html_view or "", skip_hidden=True)
+    for line in visible:
         lines += _expand_encoded(line, require_space=False)
+    # The payload of a game often sits in a hidden element: decode every encoded token, hidden or not.
+    lines += _decoded(text_blocks(idevice.html_view or ""))
     try:
         data = load_json(idevice.json_properties or "null")
     except ValueError:
         data = None
-    for value in _strings(data):
-        for line in text_blocks(value):
+    for value in json_content(data):
+        for line in text_blocks(value, skip_hidden=True):
             lines += _expand_encoded(line, require_space=True)
+        lines += _decoded(text_blocks(value))
     return lines
+
+
+def _decoded(lines):
+    """The games and checklists encoded in these lines, without treating hidden plain text as content."""
+    return [
+        part
+        for line in lines
+        for token in line.split()
+        if ENCODED_BLOB.match(token)
+        for part in _expand_encoded(token, require_space=False)
+    ]
 
 
 def _expand_encoded(line, *, require_space):
@@ -424,22 +440,15 @@ def _expand_encoded(line, *, require_space):
         if not obj:
             return []
         # «msgs» holds the game's interface («¡Fin de la partida!»), not the resource; a statement of the template's
-        # checklist left to write is not the author's either.
-        values = _strings({key: value for key, value in obj.items() if key != "msgs"})
+        # checklist left to write is not the author's either. The title is learner-facing context in the prompt,
+        # though it is not evidence for the deterministic detector.
+        payload = {key: value for key, value in obj.items() if key != "msgs"}
+        values = list(json_content(payload))
+        if isinstance(payload.get("title"), str):
+            values.insert(0, payload["title"])
         return [
             item for value in values for item in text_blocks(value) if " " in item and not unwritten_statement(item)
         ]
     if require_space and " " not in line:
         return []
     return [line]
-
-
-def _strings(data):
-    if isinstance(data, str):
-        yield data
-    elif isinstance(data, dict):
-        for value in data.values():
-            yield from _strings(value)
-    elif isinstance(data, list):
-        for value in data:
-            yield from _strings(value)
