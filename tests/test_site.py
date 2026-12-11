@@ -1,8 +1,11 @@
 import hashlib
 import io
 import json
+import os
 import re
 import struct
+import subprocess
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -13,6 +16,43 @@ from elpx_curriculum_check import site
 from elpx_curriculum_check.sources import load_manifest
 
 PYODIDE_FILES = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
+
+BROWSER_CHECK = """
+import json, sys
+zip_path = sys.argv[1]
+sys.path.insert(0, zip_path)
+import elpx_curriculum_check
+from elpx_curriculum_check import curriculum, elpx, html_text, markdown, prompt, rules
+for module in (elpx_curriculum_check, curriculum, elpx, html_text, markdown, prompt, rules):
+    assert module.__file__.startswith(zip_path), module.__file__
+selection = {"type": "criterio", "codigoCriterio": "X01CE1.1"}
+props = json.dumps({"lomloeSelections": [selection], "lomloeDataset": "ES-CN"})
+package = elpx.Package(
+    "0" * 64,
+    [
+        elpx.Idevice("p0", "Fundamentación", "b0", "i0", "lomloe", props, True),
+        elpx.Idevice(
+            "p1", "Actividades", "b1", "i1", "text", None, True, "<p>Reflexiona sobre tu propio aprendizaje.</p>"
+        ),
+    ],
+    {"pp_title": "Volcanes"},
+    [elpx.Page("p0", "Fundamentación", "", 0, True), elpx.Page("p1", "Actividades", "", 1, True)],
+)
+criterion = {
+    "tipo": "CriterioEvaluacion",
+    "id": "crit:X01CE1.1",
+    "notation": "X01CE1.1",
+    "definition": "Old.",
+    "materia_curso": "asig:X01",
+}
+cur = curriculum.Curriculum("test", "0" * 64, {"crit:X01CE1.1": criterion})
+report = rules.check(package, cur, resource_type="oa")
+assert report["results"]
+text = prompt.build(package, report, cur)
+assert text and "Reflexiona sobre tu propio aprendizaje" in text
+assert "Informe" in markdown.render(report)
+print("ok")
+"""
 
 
 def fake_pyodide(tmp_path, extra=()):
@@ -55,7 +95,8 @@ def test_the_site_has_the_page_the_checker_and_the_pinned_data(tmp_path, manifes
     with zipfile.ZipFile(out / "py/elpx_curriculum_check.zip") as archive:
         names = set(archive.namelist())
     assert {
-        f"elpx_curriculum_check/{m}.py" for m in ("__init__", "elpx", "curriculum", "rules", "markdown", "prompt")
+        f"elpx_curriculum_check/{m}.py"
+        for m in ("__init__", "elpx", "curriculum", "rules", "html_text", "markdown", "prompt")
     } <= names
     assert not {n for n in names if n.endswith(("sources.py", "__main__.py", "site.py"))}
 
@@ -63,6 +104,23 @@ def test_the_site_has_the_page_the_checker_and_the_pinned_data(tmp_path, manifes
     versions = json.loads((out / "site.json").read_text(encoding="utf-8"))
     assert versions["curriculum"] == "1.1.5"
     assert versions["pyodide"] == "test"
+
+
+def test_the_built_package_runs_from_its_zip_in_isolation(tmp_path, manifest):
+    """The ZIP the site ships must import and check a resource on its own, not from src or the venv."""
+    out = tmp_path / "site"
+    site.build(out, manifest)
+    archive = out / "py/elpx_curriculum_check.zip"
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", BROWSER_CHECK, str(archive)],
+        cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", "")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "ok"
 
 
 def test_a_pyodide_archive_with_an_unsafe_path_is_refused(tmp_path, manifest):

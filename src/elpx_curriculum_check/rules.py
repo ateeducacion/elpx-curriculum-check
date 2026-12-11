@@ -569,9 +569,16 @@ LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
 # A question about the learning process, on text that keeps its accents: «qué» asks, «que» relates.
 METACOGNITION_QUESTION = re.compile(
     rf"\bqué\s+{LEARNED}"
-    r"|\bqué\s+(?:dificultades|estrategias)\b"
+    r"|\bqué\s+(?:dificultades|estrategias)\b[^.]{0,120}\b(?:aprend|super(?:a|ado|o|ar|ó)|resuelt)\w*"
     r"|\bcómo\s+(?:lo\s+)?(?:he|has|ha|hemos|han)\s+aprendido\b"
     r"|\bqué\s+cambiarías en tu manera de aprender\b"
+)
+# What makes a verb's object a reflection on learning, not just a text about strategies or difficulties.
+LEARNING_CONTEXT = (
+    r"(?:\b(?:tu|mi|nuestro|vuestro|el)\s+(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b"
+    r"|\b(?:estrategias|dificultades)\b[^.]{0,80}\b(?:aprend|super(?:a|ado|o|ar|ó)|resuelt)\w*"
+    r"|\bcómo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b"
+    r"|\b(?:lo que (?:he|has|ha|hemos|han) aprendido|lo aprendido)\b)"
 )
 # An instruction that asks the learner to reflect, on folded text.
 METACOGNITION_INSTRUCTION = re.compile(
@@ -580,10 +587,10 @@ METACOGNITION_INSTRUCTION = re.compile(
     r"argumenta|argumentar|responde|responder|anota|anotar|completa|completar|señala|señalar|marca|marcar|"
     r"ordena|ordenar|clasifica|clasificar|relaciona|relacionar|dibuja|dibujar|crea|crear|elabora|elaborar|"
     r"propone|proponer|propón|enumera|enumerar|resume|resumir)\b"
-    r"[^.]{0,120}\b(?:aprendizaje|aprendido|aprender|estrategias|dificultades)\b"
+    rf"[^.]{{0,120}}{LEARNING_CONTEXT}"
 )
 # A heading about learning helps interpret an instruction below, never on its own.
-LEARNING_NAME = re.compile(r"\b(?:aprend|metacogni)")
+LEARNING_NAME = re.compile(r"\b(?:aprendido|aprendizaje|metacogni)")
 INSTRUCTION = re.compile(
     r"\b(?:escribe|anota|responde|completa|piensa|reflexiona|valora|identifica|explica|describe|compara|dibuja|"
     r"crea|elabora|justifica|señala|marca|ordena|clasifica|relaciona|argumenta|propone|propón|enumera|resume)\b"
@@ -609,18 +616,6 @@ TOOL_AS_INSTRUMENT = re.compile(
     r"(rubrica|lista de cotejo|escala de valoracion|diana)\b"
 )
 ARTICLE = re.compile(r"^(?:el|la|los|las|un|una|unos|unas)\s+")
-
-
-def _json_strings(data):
-    """Every string inside a JSON value, in order."""
-    if isinstance(data, str):
-        yield data
-    elif isinstance(data, dict):
-        for value in data.values():
-            yield from _json_strings(value)
-    elif isinstance(data, list):
-        for value in data:
-            yield from _json_strings(value)
 
 
 # JSON keys whose strings an iDevice shows as content, not metadata, configuration or interface text.
@@ -654,16 +649,39 @@ CONTENT_KEYS = frozenset(
         "text",
     }
 )
+# Branches that hold configuration, metadata or interface text, even when a key inside is called «description».
+NON_CONTENT_KEYS = frozenset(
+    {"configuration", "config", "settings", "metadata", "meta", "msgs", "messages", "ideviceid", "fabric"}
+)
+# Structures that hold content below them: a list of questions, levels, answers, criteria or descriptors.
+CONTENT_CONTAINERS = frozenset(
+    {
+        "questions",
+        "questionsgame",
+        "levels",
+        "items",
+        "statements",
+        "answers",
+        "options",
+        "criteria",
+        "rubric",
+        "descriptors",
+    }
+)
 
 
 def _json_content(data, key=""):
-    """Strings under a key that names content an iDevice shows; metadata and unknown keys are left out."""
+    """Strings under a key that names content an iDevice shows; metadata and unknown branches are left out."""
     if isinstance(data, str):
         if key in CONTENT_KEYS:
             yield data
     elif isinstance(data, dict):
         for name, value in data.items():
-            yield from _json_content(value, str(name).casefold())
+            name = str(name).casefold()
+            if name in NON_CONTENT_KEYS:
+                continue
+            if name in CONTENT_KEYS or name in CONTENT_CONTAINERS:
+                yield from _json_content(value, name)
     elif isinstance(data, list):
         for value in data:
             yield from _json_content(value, key)
@@ -684,7 +702,7 @@ def _decoded(lines):
                 continue
             game = game_data(token)
             if game:
-                for value in _json_strings({key: item for key, item in game.items() if key != "msgs"}):
+                for value in _json_content({key: item for key, item in game.items() if key != "msgs"}):
                     decoded += [part for part in _author_units(value, advice=False) if not unwritten_statement(part)]
     return decoded
 

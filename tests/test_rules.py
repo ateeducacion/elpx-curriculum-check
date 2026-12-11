@@ -2350,12 +2350,23 @@ def test_a_reflection_activity_need_not_use_the_template_names():
         "La autorregulación es importante en la educación.",
         "Utiliza los conceptos que has aprendido para resolver los ejercicios.",
         "No hay reflexión sobre el propio proceso de aprendizaje.",
+        "¿Qué estrategias utilizó Napoleón?",
+        "¿Qué dificultades afrontaron los primeros pobladores?",
+        "Explica las estrategias de reproducción de los animales.",
+        "Clasifica los conceptos que has aprendido.",
+        "No escribas qué estrategias utilizaste.",
     ],
 )
 def test_a_mention_of_metacognition_is_not_an_activity(html):
     package = metacognition_package(f"<p>{html}</p>")
     for resource, rule in REFLECTION_RULES:
         assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, html)
+
+
+def test_a_page_about_learning_does_not_turn_an_ordinary_drawing_into_metacognition():
+    package = metacognition_package("<p>Dibuja un volcán.</p>", page_name="Aprendemos sobre volcanes")
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
 
 
 @pytest.mark.parametrize(
@@ -2414,6 +2425,38 @@ def test_text_that_is_not_rendered_is_not_metacognition():
             assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, html)
 
 
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<div hidden></br>Reflexiona sobre tu propio aprendizaje.</div>",
+        "<div hidden><p>Reflexiona sobre tu propio aprendizaje.</p></div>",
+        "<div hidden><div><p>Reflexiona sobre tu propio aprendizaje.</p></div></div>",
+        "<p><div hidden>Reflexiona sobre tu propio aprendizaje.</p></div>",
+    ],
+)
+def test_hidden_text_stays_hidden_with_unbalanced_tags(html):
+    package = metacognition_package(html)
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, html)
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        "<div hidden></div><p>Reflexiona sobre tu propio aprendizaje.</p>",
+        "<div/><p>Reflexiona sobre tu propio aprendizaje.</p>",
+        "<div hidden><p>Oculto</p></div><p>Reflexiona sobre tu propio aprendizaje.</p>",
+        "<div hidden><p></div><p>Reflexiona sobre tu propio aprendizaje.</p>",
+    ],
+)
+def test_visible_text_survives_malformed_hidden_elements(html):
+    package = metacognition_package(html)
+    for resource, rule in REFLECTION_RULES:
+        result = metacognition_result(package, resource, rule)
+        assert result["status"] == "PASS", (resource, html)
+        assert [e["idevice_id"] for e in result["evidence"]] == ["r"]
+
+
 def test_the_lomloe_idevice_is_not_an_activity():
     package = full_oa("X01CE1.1", learned=False, activities=())
     selection = {
@@ -2434,6 +2477,9 @@ def test_the_lomloe_idevice_is_not_an_activity():
         {"textInfoDurationTextInput": "Reflexiona sobre tu aprendizaje."},
         {"msgs": {"start": "Reflexiona sobre tu aprendizaje."}},
         {"unknownField": "Reflexiona sobre tu aprendizaje."},
+        {"configuration": {"description": "Reflexiona sobre tu aprendizaje."}},
+        {"metadata": {"question": "Reflexiona sobre tu aprendizaje."}},
+        {"unknownField": {"description": "Reflexiona sobre tu aprendizaje."}},
     ],
 )
 def test_json_metadata_and_unknown_fields_are_not_metacognition(data):
@@ -2448,7 +2494,8 @@ def test_a_knowledge_check_or_a_negation_does_not_hide_another_reflection():
         "propio aprendizaje e identifica las estrategias que te han ayudado.</p>",
         "<p>Comprueba lo que has aprendido y después reflexiona sobre tu propio aprendizaje.</p>",
         "<p>Reflexiona sobre tu propio aprendizaje.</p><p>Comprueba lo que has aprendido.</p>",
-        "<p>No hay reflexión sobre el proceso de aprendizaje.</p><p>Escribe qué estrategias te han ayudado.</p>",
+        "<p>No hay reflexión sobre el proceso de aprendizaje.</p>"
+        "<p>Escribe qué estrategias te han ayudado a aprender.</p>",
         "<p>No es una prueba ni recoge calificación, pero reflexiona sobre tu aprendizaje.</p>",
     ):
         package = metacognition_package(html)

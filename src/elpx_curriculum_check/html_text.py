@@ -64,7 +64,7 @@ class _Text(HTMLParser):
             or attrs.get("aria-hidden") == "true"
             or bool(HIDDEN_STYLE.search(attrs.get("style") or ""))
         )
-        self.stack.append(hidden)
+        self.stack.append((tag, hidden))
         if hidden and self.skip_hidden:
             self.hidden += 1
 
@@ -76,15 +76,22 @@ class _Text(HTMLParser):
         elif tag in BLOCKS:
             self.parts.append("")
 
+    def _close(self, tag):
+        """Pop the nearest open element with this tag, and any unclosed ones above it."""
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                for _, hidden in self.stack[index:]:
+                    if hidden and self.skip_hidden:
+                        self.hidden -= 1
+                del self.stack[index:]
+                return
+
     def handle_endtag(self, tag):
         if tag in SKIP and self.skipping:
             self.skipping -= 1
         elif tag in BLOCKS:
             self.parts.append("")
-        if self.stack:
-            hidden = self.stack.pop()
-            if hidden and self.skip_hidden:
-                self.hidden -= 1
+        self._close(tag)
 
     def handle_data(self, data):
         if not self.skipping and not (self.skip_hidden and self.hidden):

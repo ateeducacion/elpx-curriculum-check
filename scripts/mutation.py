@@ -343,8 +343,8 @@ MUTANTS = [
     _mutant(
         "a generic reflection title is a learning title",
         "rules.py",
-        'LEARNING_NAME = re.compile(r"\\b(?:aprend|metacogni)")',
-        'LEARNING_NAME = re.compile(r"\\b(?:aprend|metacogni|reflexion)")',
+        'LEARNING_NAME = re.compile(r"\\b(?:aprendido|aprendizaje|metacogni)")',
+        'LEARNING_NAME = re.compile(r"\\b(?:aprendido|aprendizaje|metacogni|reflexion)")',
         RULES,
     ),
     _mutant(
@@ -431,8 +431,8 @@ MUTANTS = [
     _mutant(
         "JSON metadata is content",
         "rules.py",
-        "        if key in CONTENT_KEYS:",
-        "        if key:",
+        "            if name in CONTENT_KEYS or name in CONTENT_CONTAINERS:",
+        "            if True:",
         RULES,
     ),
     _mutant(
