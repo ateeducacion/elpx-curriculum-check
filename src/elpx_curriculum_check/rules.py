@@ -911,7 +911,11 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         for i in package.idevices
         if i.type in TOOL_OR_SELF and i.teacher_only and not _unwritten_checklist(i) and not is_teacher_advice(i)
     ]
-    teacher_text = _fold(" ".join(text for _, text in texts if not SELF_OR_PEER.search(_fold(text))))
+    # The words of a checklist or rubric say nothing more: if it is the teacher's, it already counts above, and
+    # eXeLearning writes «Completa la lista de cotejo…» in every new checklist for learners.
+    teacher_text = _fold(
+        " ".join(text for i, text in texts if i.type not in TOOL_OR_SELF and not SELF_OR_PEER.search(_fold(text)))
+    )
 
     def found(rule, ok, yes, no, target=None, evidence=()):
         return _result(rule, "PASS" if ok else "REVIEW", None if ok else target, yes if ok else no, evidence)
