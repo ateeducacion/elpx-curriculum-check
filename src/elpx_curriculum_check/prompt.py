@@ -14,12 +14,11 @@ from .html_text import text_blocks
 from .rules import (
     ENCODED_BLOB,
     advice_text,
+    decoded_blocks,
     effective_type,
-    game_data,
     is_teacher_advice,
     json_content,
     template_guidance,
-    unwritten_statement,
 )
 
 START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>"
@@ -405,50 +404,23 @@ def _content(package, max_chars, include):
 
 def _lines(idevice):
     """Readable text of an iDevice: its visible HTML and the content of its JSON, plus decoded games."""
-    lines = []
     visible = text_blocks(idevice.html_view or "", skip_hidden=True)
-    for line in visible:
-        lines += _expand_encoded(line, require_space=False)
-    # The payload of a game often sits in a hidden element: decode every encoded token, hidden or not.
-    lines += _decoded(text_blocks(idevice.html_view or ""))
+    lines = [line for line in visible if not _is_payload(line)]
+    lines += _game_lines(idevice.html_view)
     try:
         data = load_json(idevice.json_properties or "null")
     except ValueError:
         data = None
     for value in json_content(data):
-        for line in text_blocks(value, skip_hidden=True):
-            lines += _expand_encoded(line, require_space=True)
-        lines += _decoded(text_blocks(value))
+        lines += [line for line in text_blocks(value, skip_hidden=True) if " " in line]
+        lines += _game_lines(value)
     return lines
 
 
-def _decoded(lines):
-    """The games and checklists encoded in these lines, without treating hidden plain text as content."""
-    return [
-        part
-        for line in lines
-        for token in line.split()
-        if ENCODED_BLOB.match(token)
-        for part in _expand_encoded(token, require_space=False)
-    ]
+def _is_payload(line):
+    """Keep short percentages but omit raw encoded blobs, including unreadable ones."""
+    return " " not in line and ENCODED_BLOB.match(line)
 
 
-def _expand_encoded(line, *, require_space):
-    """Decrypt eXeLearning XOR-146 game/checklist payloads; always drop raw %-encoded blobs."""
-    if ENCODED_BLOB.match(line) and " " not in line:
-        obj = game_data(line)
-        if not obj:
-            return []
-        # «msgs» holds the game's interface («¡Fin de la partida!»), not the resource; a statement of the template's
-        # checklist left to write is not the author's either. The title is learner-facing context in the prompt,
-        # though it is not evidence for the deterministic detector.
-        payload = {key: value for key, value in obj.items() if key != "msgs"}
-        values = list(json_content(payload))
-        if isinstance(payload.get("title"), str):
-            values.insert(0, payload["title"])
-        return [
-            item for value in values for item in text_blocks(value) if " " in item and not unwritten_statement(item)
-        ]
-    if require_space and " " not in line:
-        return []
-    return [line]
+def _game_lines(markup):
+    return [part for part in decoded_blocks(markup, include_title=True) if " " in part]

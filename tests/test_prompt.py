@@ -611,6 +611,20 @@ def test_prompt_and_report_agree_on_what_is_not_content(curriculum, html, data, 
     assert marker not in guide
 
 
+@pytest.mark.parametrize("in_json", [False, True], ids=["html-view", "json-html"])
+@pytest.mark.parametrize("hidden", [False, True], ids=["visible-question", "hidden-question"])
+def test_hidden_game_storage_is_distinct_from_hidden_content(curriculum, encode_game, in_json, hidden):
+    question = "¿Qué he aprendido?"
+    item = f"<p hidden>{question}</p>" if hidden else f"<p>{question}</p>"
+    payload = encode_game({"typeGame": "Cotejo", "levels": [{"item": item}]})
+    storage = f"<div hidden>{payload}</div>"
+    html, data = ("", json.dumps({"html": storage})) if in_json else (storage, None)
+    report, learner, _ = metacognition_prompt(curriculum, html, data, kind="checklist")
+    assert statuses(report, "OA-004") == ["REVIEW" if hidden else "PASS"]
+    assert learner.count(question) == (0 if hidden else 1)
+    assert payload not in learner
+
+
 def test_prompt_and_report_agree_on_a_visible_reflection(curriculum):
     report, learner, _ = metacognition_prompt(curriculum, "<p>¿Qué estrategias te han ayudado a aprender?</p>")
     assert statuses(report, "OA-004") == ["PASS"]

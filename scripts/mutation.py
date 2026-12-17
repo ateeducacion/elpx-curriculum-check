@@ -440,9 +440,8 @@ MUTANTS = [
     _mutant(
         "a game's decoded statements are dropped",
         "rules.py",
-        "                    decoded += [part for part in _author_units(value, advice=False) if "
-        "not unwritten_statement(part)]",
-        "                    decoded += []",
+        "                        decoded.append(part)",
+        "                        pass",
         RULES,
     ),
     _mutant(
@@ -906,10 +905,9 @@ MUTANTS = [
     ),
     _mutant(
         "the template checklist's statements left to write go into the prompt",
-        "prompt.py",
-        '            item for value in values for item in text_blocks(value) if " " in item and '
-        "not unwritten_statement(item)",
-        '            item for value in values for item in text_blocks(value) if " " in item',
+        "rules.py",
+        "                    if not unwritten_statement(part):",
+        "                    if True:",
         "tests/test_prompt.py",
     ),
     # site.py

@@ -476,7 +476,7 @@ def _metacognition(package):
             or bool(SELF_OR_PEER.search(folded))
             or bool(KNOWLEDGE_ACTIVITY.search(folded))
         )
-        instruction = any(INSTRUCTION.search(_fold(block)) for block in blocks)
+        instruction = any(SHORT_RESPONSE.fullmatch(_fold(block)) for block in blocks)
         if any(_reflects(block) for block in blocks) or (learning_named and not assessed and instruction):
             evidence.append(idevice)
     return evidence
@@ -570,15 +570,15 @@ LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
 METACOGNITION_QUESTION = re.compile(
     rf"\bqué\s+{LEARNED}"
     r"|\bqué\s+estrategias\b[^.]{0,120}\baprend\w*"
-    r"|\bqué\s+dificultades\b[^.]{0,120}\b(?:he|hemos)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
+    r"|\bqué\s+dificultades\b[^.]{0,120}\b(?:he|has|hemos|hab[eé]is)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
     r"|\bcómo\s+(?:lo\s+)?(?:he|has|ha|hemos|han)\s+aprendido\b"
     r"|\bqué\s+cambiarías en tu manera de aprender\b"
 )
 # What makes a verb's object a reflection on learning, not just a text about strategies or difficulties.
 LEARNING_CONTEXT = (
-    r"(?:\b(?:tu|mi|nuestro|vuestro|el)\s+(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b"
+    r"(?:\b(?:tu|mi|nuestro|vuestro)\s+(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b"
     r"|\bestrategias\b[^.]{0,80}\baprend\w*"
-    r"|\b(?:he|hemos)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
+    r"|\b(?:he|has|hemos|hab[eé]is)\b[^.]{0,60}\bsuper\w*\s+(?:mis|tus|nuestras|vuestras) dificultades\b"
     r"|\bcómo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b)"
 )
 # An instruction that asks the learner to reflect, on folded text.
@@ -597,9 +597,10 @@ LEARNING_NAME = re.compile(
     r"\b(?:que (?:he|has|hemos|han) aprendido|metacogni|(?:mi|tu|nuestro|vuestro) (?:proceso de )?aprendizaje"
     r"|diario de aprendizaje)"
 )
-INSTRUCTION = re.compile(
-    r"\b(?:escribe|anota|responde|completa|piensa|reflexiona|valora|identifica|explica|describe|compara|dibuja|"
-    r"crea|elabora|justifica|señala|marca|ordena|clasifica|relaciona|argumenta|propone|propón|enumera|resume)\b"
+# Only an open response can rely on the heading for its subject.
+SHORT_RESPONSE = re.compile(
+    r"(?:escribe|anota|enumera|resume) (?:una |dos |tres |\d+ |tus? )?(?:ideas?|reflexiones|reflexion|aprendizajes?)"
+    r"(?: clave| principales)?[.!]?"
 )
 # An activity that asks for knowledge, not for a reflection on how it was learned.
 KNOWLEDGE_ACTIVITY = re.compile(r"\b(?:cuestionario|test|examen|prueba|quiz|comprueba|recuerda|repasa)\b")
@@ -705,17 +706,24 @@ def _author_units(value, *, advice, skip_hidden=False):
     return [unit for unit in units if not (advice and advice_template_text(unit))]
 
 
-def _decoded(lines):
-    """Texts of the eXeLearning XOR-146 games and checklists encoded in the given lines."""
+def decoded_blocks(markup, *, include_title=False):
+    """Read payloads even in hidden containers, but only visible text inside each decoded activity."""
     decoded = []
-    for line in lines:
+    for line in text_blocks(markup):
         for token in line.split():
             if not ENCODED_BLOB.match(token):
                 continue
             game = game_data(token)
-            if game:
-                for value in json_content({key: item for key, item in game.items() if key != "msgs"}):
-                    decoded += [part for part in _author_units(value, advice=False) if not unwritten_statement(part)]
+            if not game:
+                continue
+            values = list(json_content(game))
+            # The title provides context in the prompt but is not evidence of reflection.
+            if include_title and isinstance(game.get("title"), str):
+                values.insert(0, game["title"])
+            for value in values:
+                for part in text_blocks(value, skip_hidden=True):
+                    if not unwritten_statement(part):
+                        decoded.append(part)
     return decoded
 
 
@@ -726,7 +734,7 @@ def _readable_blocks(idevice):
     advice = is_teacher_advice(idevice)
     blocks = _author_units(idevice.html_view, advice=advice, skip_hidden=True)
     # A game's payload often sits in a hidden element: decode what the HTML carries, hidden or not.
-    blocks += _decoded(text_blocks(idevice.html_view))
+    blocks += decoded_blocks(idevice.html_view)
     try:
         data = load_json(idevice.json_properties or "null")
     except ValueError:
@@ -734,7 +742,7 @@ def _readable_blocks(idevice):
     for value in json_content(data):
         units = _author_units(value, advice=advice, skip_hidden=True)
         blocks += units
-        blocks += _decoded(units)
+        blocks += decoded_blocks(value)
     return blocks
 
 
@@ -744,7 +752,9 @@ def _without_negations(text):
     kept = []
     for piece in pieces:
         folded = _fold(piece)
-        if NEGATION.search(folded) and NEGATED_TERM.search(folded):
+        # A difficulty may itself be negated («lo que no has entendido»).
+        negation = NEGATION.search(folded)
+        if negation and NEGATED_TERM.search(folded, negation.end()):
             continue
         kept.append(piece)
     return " ".join(kept)

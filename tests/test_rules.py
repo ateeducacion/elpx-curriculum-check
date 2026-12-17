@@ -2377,6 +2377,8 @@ def test_a_reflection_activity_need_not_use_the_template_names():
         "¿Qué estrategias utilizó Napoleón?",
         "¿Qué dificultades afrontaron los primeros pobladores?",
         "Explica las estrategias de reproducción de los animales.",
+        "Explica el aprendizaje de los animales.",
+        "Describe cómo has superado el nivel del juego.",
         "Clasifica los conceptos que has aprendido.",
         "No escribas qué estrategias utilizaste.",
         "¿Qué estrategias utilizó Napoleón para superar las dificultades de la campaña?",
@@ -2409,6 +2411,9 @@ def test_a_page_title_about_animal_learning_does_not_contextualize_zoology():
     [
         "¿Qué he aprendido?",
         "¿Cómo lo he aprendido?",
+        "¿Qué dificultades has encontrado y cómo las has superado?",
+        "¿Qué dificultades habéis encontrado y cómo las habéis superado?",
+        "Reflexiona sobre lo que no has entendido de tu aprendizaje.",
         "Reflexiona sobre tu propio aprendizaje.",
         "Escribe qué estrategias te han ayudado a aprender.",
         "Piensa en lo que has aprendido.",
@@ -2434,6 +2439,21 @@ def test_a_reflection_title_does_not_make_expository_text_metacognition(page, bl
     package = metacognition_package(html, page_name=page, block_name=block)
     for resource, rule in REFLECTION_RULES:
         assert metacognition_result(package, resource, rule)["status"] == "REVIEW", (resource, page)
+
+
+@pytest.mark.parametrize(
+    "instruction",
+    [
+        "Clasifica las rocas según su origen.",
+        "Escribe las capitales de Europa.",
+        "Escribe tres ideas sobre los volcanes.",
+        "No explica cómo ha aprendido.",
+    ],
+)
+def test_a_learning_heading_cannot_override_the_subject_of_an_instruction(instruction):
+    package = metacognition_package(f"<p>{instruction}</p>", page_name="¿Qué he aprendido?")
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
 
 
 def test_an_informative_subpage_under_a_metacognitive_parent_is_not_enough():
