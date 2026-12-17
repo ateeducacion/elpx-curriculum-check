@@ -1129,18 +1129,28 @@ def test_a_tool_named_only_for_self_assessment_does_not_count():
     assert sa(check(package, two_subjects(), resource_type="sa"))["SA-004"]["status"] == "REVIEW"
 
 
-def test_the_words_of_a_checklist_or_rubric_for_learners_name_no_teachers_tool():
-    # The first is the text eXeLearning puts in every new checklist.
-    for kind, text in (
+@pytest.mark.parametrize(
+    ("kind", "text"),
+    [
+        # eXeLearning puts this instruction in every new checklist.
         ("checklist", "Completa la lista de cotejo marcando las casillas de las actividades terminadas."),
         ("rubric", "Revisa tu trabajo con esta rúbrica."),
-    ):
-        base = sa_package("<p>Guía.</p>")
-        own = Idevice("p5", "Actividades", "b9", "c", kind, None, True, f"<p>{text}</p>")
-        for idevice, expected in ((own, "REVIEW"), (replace(own, type="text"), "PASS")):
-            package = Package(base.sha256, [*base.idevices, idevice], base.properties, base.pages)
-            report = check(package, two_subjects(), resource_type="sa")
-            assert sa(report)["SA-004"]["status"] == expected, (kind, idevice.type)
+    ],
+    ids=["checklist", "rubric"],
+)
+@pytest.mark.parametrize(
+    ("as_text", "target", "status"),
+    [(False, None, "REVIEW"), (True, "herramienta", "PASS")],
+    ids=["learner-tool", "plain-text"],
+)
+def test_tool_mentions_in_learner_idevices_and_plain_text(kind, text, as_text, target, status):
+    base = sa_package("<p>Guía.</p>")
+    idevice = Idevice("p5", "Actividades", "b9", "c", "text" if as_text else kind, None, True, f"<p>{text}</p>")
+    package = replace(base, idevices=[*base.idevices, idevice])
+    rules = sa(check(package, two_subjects(), resource_type="sa"))
+    assert rules["SA-003"]["status"] == "REVIEW"
+    assert rules["SA-003"]["target"] == target
+    assert rules["SA-004"]["status"] == status
 
 
 def test_self_and_peer_assessment_are_not_instruments():
