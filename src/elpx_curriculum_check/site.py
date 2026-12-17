@@ -19,7 +19,7 @@ WEB = ROOT / "web"
 PACKAGE = Path(__file__).resolve().parent
 CACHE = ROOT / ".cache/sources"
 # Modules the browser needs; sources, site and the CLI download files or run commands, so they stay out.
-BROWSER_MODULES = ("__init__", "elpx", "curriculum", "rules", "markdown", "prompt")
+BROWSER_MODULES = ("__init__", "elpx", "curriculum", "rules", "html_text", "markdown", "prompt")
 PYODIDE_FILES = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
 # Corpus cases offered as examples: one that passes and one with things to fix.
 EXAMPLES = {"bien": "valid/lomloe-with-quiz", "mal": "edge/lomloe-stale-text"}

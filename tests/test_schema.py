@@ -68,5 +68,7 @@ def test_the_schema_lists_exactly_the_implemented_rules():
 def test_a_typed_report_with_a_suggestion_is_valid(corpus, curriculum_path, capsys):
     root, _ = corpus
     data = output(capsys, root / "valid/lomloe-with-quiz.elpx", "--curriculum", curriculum_path, "--type", "oa")
+    # No rule gives SUGGESTION since #73, but the state stays in the contract. Mark one to validate its shape.
+    next(r for r in data["results"] if r["rule"] == "OA-004")["status"] = "SUGGESTION"
     assert "SUGGESTION" in {r["status"] for r in data["results"]}
     validator.validate(data)

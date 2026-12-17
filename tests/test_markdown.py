@@ -159,6 +159,30 @@ def test_the_general_vocabulary_names_the_assessment_columns_by_their_function()
     assert "Lo que produce el alumnado" in text
 
 
+def test_a_metacognition_review_is_a_finding_not_a_suggestion():
+    report = {
+        "package": {"sha256": "0" * 64},
+        "curriculum": {"version": "1.1.5", "sha256": "0" * 64},
+        "scope": [],
+        "results": [
+            {
+                "rule": "OA-004",
+                "status": "REVIEW",
+                "target": None,
+                "message": "No se identifica un momento visible de reflexión sobre el propio aprendizaje.",
+                "location": None,
+                "evidence": [],
+            }
+        ],
+        "limitations": [],
+    }
+    text = render(report)
+    assert "| Para revisar | 1 |" in text
+    assert "| Sugerencias | 0 |" in text
+    assert "## Para revisar" in text
+    assert "## Sugerencias" not in text
+
+
 def test_suggestions_have_their_own_section_and_are_not_findings():
     report = {
         "package": {"sha256": "0" * 64},
