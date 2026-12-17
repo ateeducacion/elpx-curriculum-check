@@ -576,6 +576,115 @@
         "target": null,
         "status": "REVIEW"
       }
+    ],
+    "fixed": [
+      {
+        "rule": "SA-003",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-005",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-006",
+        "target": null,
+        "status": "NOT_APPLICABLE"
+      },
+      {
+        "rule": "SA-009",
+        "target": null,
+        "status": "NOT_APPLICABLE"
+      }
+    ]
+  },
+  {
+    "id": "mut/sa-idevice-instrumento",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "options": {
+      "resourceType": "sa"
+    },
+    "mutation": {
+      "description": "Declarada como SA, la guía usa como instrumento el cuestionario interactivo de la página «Comprueba lo aprendido».",
+      "add": [
+        {
+          "page": "Guía didáctica",
+          "teacher": true,
+          "html": "<p>Instrumento: cuestionario de la página «Comprueba lo aprendido»</p>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "SA-009",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-006",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ],
+    "fixed": [
+      {
+        "rule": "SA-003",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-005",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-006",
+        "target": null,
+        "status": "NOT_APPLICABLE"
+      },
+      {
+        "rule": "SA-009",
+        "target": null,
+        "status": "NOT_APPLICABLE"
+      }
+    ]
+  },
+  {
+    "id": "mut/portada-otra-area",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/lomloe-with-quiz",
+      "sha256": "136a818291ad12801cbde9f0c212515e8c54b139a343a41942f00be9f6341218",
+      "scope": [
+        "SBIG01"
+      ]
+    },
+    "mutation": {
+      "description": "La portada nombra Matemáticas y 1.º ESO, pero la fundamentación curricular declara Biología y Geología de 1.º ESO.",
+      "add": [
+        {
+          "page": "Portada",
+          "html": "<p>Matemáticas · 1.º ESO</p>"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "CUR-006",
+        "target": null,
+        "status": "REVIEW"
+      }
     ]
   }
 ]
