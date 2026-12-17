@@ -565,21 +565,38 @@ CONTEXT = re.compile(r"\bcontextualizacion\b|\bsituacion de partida\b|\bcontexto
 CHALLENGE = re.compile(r"\breto\b|\bpregunta guia\b|\bpregunta motriz\b|\bdesafio\b|\bproblema\s*:")
 PRODUCT = re.compile(r"\bproducto final\b|\bproduccion final\b|\bproducto\s*:")
 # A moment of reflection on the learning process.
-LEARNED = r"(?:he|has|ha|hemos|hab[eé]is|han) aprendido\b"
+# «Ha(n) aprendido» can address usted(es) or refer to a third party. An explicit subject
+# such as «el protagonista» after the verb is not evidence about the learner.
+LEARNED = (
+    r"(?:(?:he|has|hemos|hab[eé]is) aprendido\b"
+    r"|han? aprendido\b(?=$|[?!.:,;]|\s+(?:usted(?:es)?|hoy|en|durante|con|de|al|esta|este|y)\b))"
+)
+LEARNER = r"(?:me|te|nos|os|les?)"
+STRATEGIES = (
+    rf"\bestrategias\s+(?:que\s+)?(?:{LEARNER} (?:han ayudado|han servido|ayudaron)"
+    r"|(?:he|has|hemos|hab[eé]is) (?:usado|utilizado|aplicado)\b[^.?!]{0,80}\baprend\w*"
+    r"|(?:us|utiliz|aplic)(?:o|as|amos|[aá]is|aste|asteis|aron(?: ustedes)?) para aprender)\b"
+)
+# Remove only the knowledge check, leaving any reflection that follows it in the same paragraph.
+KNOWLEDGE_PROMPT = re.compile(
+    rf"\b(?:comprueba|comprueben|recuerda|recuerden|repasa|repasen|"
+    rf"demuestra|demuestren|verifica|verifiquen)\s+qué\s+{LEARNED}"
+)
 # A question about the learning process, on text that keeps its accents: «qué» asks, «que» relates.
 METACOGNITION_QUESTION = re.compile(
     rf"\bqué\s+{LEARNED}"
-    r"|\bqué\s+estrategias\b[^.]{0,120}\baprend\w*"
+    rf"|\bqué\s+{STRATEGIES}"
+    rf"|\bqué (?:es lo que )?(?:más )?{LEARNER} ha (?:costado (?:más )?|ayudado a )aprender\b"
     r"|\bqué\s+dificultades\b[^.]{0,120}\b(?:he|has|hemos|hab[eé]is)\b[^.]{0,60}\bsuper(?:ado|ó|ar)\w*"
-    r"|\bcómo\s+(?:lo\s+)?(?:he|has|ha|hemos|han)\s+aprendido\b"
+    rf"|\bcómo\s+(?:lo\s+)?{LEARNED}"
     r"|\bqué\s+cambiarías en tu manera de aprender\b"
 )
 # What makes a verb's object a reflection on learning, not just a text about strategies or difficulties.
 LEARNING_CONTEXT = (
     r"(?:\b(?:tu|mi|nuestro|vuestro)\s+(?:propio\s+)?(?:proceso de\s+)?aprendizaje\b"
-    r"|\bestrategias\b[^.]{0,80}\baprend\w*"
+    rf"|{STRATEGIES}"
     r"|\b(?:he|has|hemos|hab[eé]is)\b[^.]{0,60}\bsuper\w*\s+(?:mis|tus|nuestras|vuestras) dificultades\b"
-    r"|\bcómo (?:lo )?(?:he|has|ha|hemos|han) aprendido\b)"
+    r")"
 )
 # An instruction that asks the learner to reflect, on folded text.
 METACOGNITION_INSTRUCTION = re.compile(
@@ -590,7 +607,7 @@ METACOGNITION_INSTRUCTION = re.compile(
     r"propone|proponer|propón|enumera|enumerar|resume|resumir)\b"
     rf"[^.]{{0,120}}{LEARNING_CONTEXT}"
     r"|\b(?:reflexiona|reflexionar|piens\w*|pens\w*|escribe|escribir|identifica|identificar|valora|valorar|analiza|"
-    r"analizar|justifica|justificar)\w*[^.]{0,120}\b(?:lo aprendido|lo que (?:he|has|ha|hemos|han) aprendido)\b"
+    rf"analizar|justifica|justificar)\w*[^.]{{0,120}}\b(?:lo aprendido|lo que {LEARNED})\b"
 )
 # A heading about the learner's own learning helps interpret an instruction below, never on its own.
 LEARNING_NAME = re.compile(
@@ -763,8 +780,8 @@ def _without_negations(text):
 def _reflects(text):
     """Whether a plain text invites reflection on the learning process, rather than merely mentioning it."""
     text = _without_negations(" ".join((text or "").split()))
-    folded = _fold(text)
-    nfc = unicodedata.normalize("NFC", text).casefold()
+    nfc = KNOWLEDGE_PROMPT.sub("", unicodedata.normalize("NFC", text).casefold())
+    folded = _fold(nfc)
     return bool(METACOGNITION_QUESTION.search(nfc) or METACOGNITION_INSTRUCTION.search(folded))
 
 

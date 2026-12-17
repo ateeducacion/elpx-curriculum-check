@@ -2378,6 +2378,11 @@ def test_a_reflection_activity_need_not_use_the_template_names():
         "¿Qué dificultades afrontaron los primeros pobladores?",
         "Explica las estrategias de reproducción de los animales.",
         "Explica el aprendizaje de los animales.",
+        "¿Qué ha aprendido el protagonista del cuento?",
+        "¿Cómo han aprendido los animales a sobrevivir?",
+        "¿Qué estrategias utilizan los delfines para aprender a cazar?",
+        "Explica qué estrategias utilizan los delfines para aprender a cazar.",
+        "Analiza lo que ha aprendido la protagonista.",
         "Describe cómo has superado el nivel del juego.",
         "Clasifica los conceptos que has aprendido.",
         "No escribas qué estrategias utilizaste.",
@@ -2411,6 +2416,17 @@ def test_a_page_title_about_animal_learning_does_not_contextualize_zoology():
     [
         "¿Qué he aprendido?",
         "¿Cómo lo he aprendido?",
+        "¿Cómo habéis aprendido?",
+        "¿Qué han aprendido ustedes hoy?",
+        "¿Cómo lo han aprendido?",
+        "¿Qué estrategias me han ayudado?",
+        "¿Qué estrategias te han ayudado?",
+        "¿Qué estrategias utilizaste para aprender?",
+        "¿Qué estrategias utilizaron ustedes para aprender?",
+        "¿Qué estrategias usasteis para aprender?",
+        "¿Qué es lo que más te ha costado aprender?",
+        "¿Qué me ha ayudado a aprender?",
+        "¿Qué les ha ayudado a aprender?",
         "¿Qué dificultades has encontrado y cómo las has superado?",
         "¿Qué dificultades habéis encontrado y cómo las habéis superado?",
         "Reflexiona sobre lo que no has entendido de tu aprendizaje.",
@@ -2548,6 +2564,8 @@ def test_a_knowledge_check_or_a_negation_does_not_hide_another_reflection():
         "<p>Comprueba lo que has aprendido resolviendo estos ejercicios.</p><p>Después, reflexiona sobre tu "
         "propio aprendizaje e identifica las estrategias que te han ayudado.</p>",
         "<p>Comprueba lo que has aprendido y después reflexiona sobre tu propio aprendizaje.</p>",
+        "<p>Comprueba qué has aprendido con este test y después reflexiona sobre tu aprendizaje.</p>",
+        "<p>Comprueba qué has aprendido con este test. ¿Cómo lo has aprendido?</p>",
         "<p>Reflexiona sobre tu propio aprendizaje.</p><p>Comprueba lo que has aprendido.</p>",
         "<p>No hay reflexión sobre el proceso de aprendizaje.</p>"
         "<p>Escribe qué estrategias te han ayudado a aprender.</p>",
@@ -2556,6 +2574,13 @@ def test_a_knowledge_check_or_a_negation_does_not_hide_another_reflection():
         package = metacognition_package(html)
         for resource, rule in REFLECTION_RULES:
             assert metacognition_result(package, resource, rule)["status"] == "PASS", (resource, html)
+
+
+@pytest.mark.parametrize("kind", ["text", "quick-questions"])
+def test_a_quiz_instruction_with_an_indirect_question_is_not_reflection(kind):
+    package = metacognition_package("<p>Comprueba qué has aprendido con este test.</p>", kind=kind)
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "REVIEW"
 
 
 def test_a_knowledge_check_without_reflection_is_not_metacognition():
