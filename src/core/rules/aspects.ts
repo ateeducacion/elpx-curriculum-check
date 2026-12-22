@@ -1,0 +1,147 @@
+/**
+ * Aspects of a work or of who does it that a criterion seldom describes (#77): punctuality, neatness, handwriting,
+ * presentation, behaviour, attitude, attendance and spelling. On lowercase text without accents.
+ *
+ * ponytail: families of words, not meaning; what they miss is for the person and the prompt. Grow them with the false
+ * positives and negatives that real tools show.
+ */
+import { collapse, fold, rx, strip, whole } from "../py.ts";
+import { clauses } from "./text.ts";
+
+/** What is handed in, whose look is not learning. */
+const WORK =
+  "(?:trabajo|cuaderno|libreta|texto|escrito|redaccion|informe|documento|tarea|ficha|mural|maqueta|entrega|letra" +
+  "|actividad)(?:e?s)?";
+const THE = "(?:(?:el|la|los|las|su|sus|un|una) )?";
+const CLASS = "(?:clases?|aula|sesion(?:es)?|grupo|equipo|taller|laboratorio)";
+
+interface Family {
+  /** The name of a row, or one of those it joins: «Limpieza», but not «Limpieza de playas». */
+  name?: string;
+  /** Within any text. */
+  phrase: string;
+  /** How a criterion includes it. Wider on purpose: when in doubt, the aspect is the criterion's. */
+  criterion: string;
+}
+
+const FAMILIES = {
+  // «Un error puntual» is an isolated one.
+  puntualidad: {
+    phrase:
+      "\\bpuntualidad\\b|\\b(?:entreg|lleg|asist|acud|present)\\w* (?:\\w+ ){0,4}?(?:puntual(?:es|mente)?|tarde)\\b" +
+      "|\\b(?:entreg|termin|acab|lleg|present)\\w* (?:\\w+ ){0,5}?(?:a tiempo\\b(?! (?:real|parcial|completo))" +
+      "|(?:en|dentro del?|fuera del?) (?:el |los )?plazos?\\b|en (?:la )?fecha\\b|con retraso\\b)" +
+      "|\\b(?:cumpl|respet)\\w* (?:\\w+ ){0,3}?plazos?\\b|\\b(?:plazos?|fechas?) de entrega\\b",
+    criterion: "\\bpuntualidad\\b|(?<!\\b(?:largo|medio|corto) )\\bplazos?\\b|\\ba tiempo\\b",
+  },
+  limpieza: {
+    name: "(?:orden y )?limpieza|pulcritud",
+    phrase:
+      `\\blimpieza (?:en|del?) ${THE}${WORK}\\b|\\b${WORK} (?:\\w+ ){0,3}?limpi[oa]s?\\b|\\bpulcr\\w*` +
+      "|\\bcon (?:\\w+ ){0,3}?limpieza\\b(?! del?\\b)|\\b(?:tachones|borrones)\\b",
+    criterion: "\\blimpieza\\b|\\bpulcr",
+  },
+  letra: {
+    name: "letra|grafia",
+    // «La letra de la canción», «una carta».
+    phrase:
+      "\\bcaligrafi\\w*|\\b(?:buena|mala|bonita) letra\\b" +
+      "|\\bletra (?:\\w+ ){0,2}?(?:i?legible|clara|cuidada|descuidada|bonita|limpia|ordenada)\\b",
+    criterion: "\\bcaligrafi|\\bletras?\\b|\\bgrafias?\\b|\\bi?legib",
+  },
+  presentacion: {
+    name: `(?:buena )?presentacion(?: (?:formal|estetica|cuidada|limpia))?(?: del? ${THE}${WORK})?`,
+    phrase:
+      "\\b(?:buena|mala|correcta|cuidada|limpia|adecuada|impecable|esmerada|descuidada) presentacion\\b" +
+      "(?! (?:oral|digital|multimedia|publica|interactiva|audiovisual|de|ante|en)\\b)" +
+      "|\\bpresentacion (?:\\w+ ){0,2}?(?:cuidada|descuidada|limpia|ordenada|impecable|esmerada|pulcra)\\b" +
+      `|\\bcuida\\w* (?:\\w+ ){0,2}?presentacion\\b(?! (?:oral|digital))|\\bpresentacion del? ${THE}${WORK}\\b(?! (?:a|ante|al|en)\\b)`,
+    criterion: "\\bpresentacion(?:es)?\\b",
+  },
+  comportamiento: {
+    name: "(?:buen )?comportamiento|(?:buena )?conducta",
+    // «El comportamiento de los materiales».
+    phrase:
+      "\\b(?:buen|mal|correcto|adecuado|inadecuado) comportamiento\\b(?! del?\\b)" +
+      `|\\b(?:comportamiento|conducta) (?:\\w+ )?(?:en|durante) ${THE}${CLASS}\\b` +
+      "|\\bse (?:porta|comporta) (?:\\w+ )?(?:bien|mal|correctamente|adecuadamente)\\b",
+    criterion: "\\bcomportamiento|\\bconductas?\\b|\\bconvivencia\\b",
+  },
+  actitud: {
+    name: "(?:buena )?actitud(?: (?:positiva|participativa|general|personal))?",
+    // «Actitud crítica», «actitud científica».
+    phrase:
+      "\\b(?:buena|mala|mejor) actitud\\b(?! (?:critica|cientifica))" +
+      "|\\bactitud (?:positiva|negativa|pasiva|participativa|correcta|incorrecta|adecuada|inadecuada)\\b" +
+      `|\\bactitud (?:en|ante|hacia|durante|frente a) ${THE}(?:${CLASS}|trabajo|tareas?|asignatura|materia|area)\\b`,
+    criterion: "\\bactitud",
+  },
+  asistencia: {
+    name: "asistencia",
+    // «Asistencia sanitaria».
+    phrase: `\\basist\\w+ (?:\\w+ ){0,2}?a (?:todas )?${THE}${CLASS}\\b|\\bfaltas? (?:\\w+ )?(?:de asistencia|a clase)\\b`,
+    criterion: "\\basistencia\\b",
+  },
+  ortografia: {
+    phrase: "\\bortografi\\w*|\\btildes?\\b|\\bsin faltas\\b",
+    criterion:
+      "\\bortografi|\\bnormas (?:\\w+ ){0,3}?(?:gramaticales|linguisticas|de la lengua|de escritura)\\b" +
+      // The correctness of a text or a language, not «la corrección matemática» nor «medidas de corrección».
+      "|\\bcorreccion (?:\\w+ ){0,2}?(?:gramatical|linguistica|idiomatica|expresiva|textos?|lenguas?)\\b" +
+      "|\\b(?:fluidez|adecuacion|cohesion|eficacia|lexica)\\b[^.]{0,40}\\bcorreccion\\b",
+  },
+} satisfies Record<string, Family>;
+
+export type Aspect = keyof typeof FAMILIES;
+const ASPECTS = Object.entries(FAMILIES as Record<string, Family>).map(([aspect, { name, phrase, criterion }]) => ({
+  aspect: aspect as Aspect,
+  name: name ? rx(whole(`(?:el |la )?(?:${name})`)) : null,
+  phrase: rx(phrase),
+  criterion: rx(criterion),
+}));
+
+/** «No se valora la presentación», «la ortografía no cuenta»: not «no entrega a tiempo», which does value it. */
+const NOT_VALUED = rx(
+  "\\b(?:no|sin|ni) (?:se )?(?:(?:valor|calific|evalu|penaliz|import|puntu(?!al)|consider)\\w*|cuentan?\\b(?! con\\b)" +
+    "|(?:tien|ten)\\w* en cuenta\\b)",
+);
+const EDGES = rx("^[\\W\\d_]+|[\\W\\d_]+(?![\\s\\S])", "g");
+/** A row is named in a few words; a descriptor is a sentence. The length keeps the trimming of an edge linear. */
+const MAX_NAME_WORDS = 8;
+const MAX_NAME_LENGTH = 120;
+const GROUPS = rx("[^\\w\\s]+");
+const AND = rx("\\s+[ye]\\s+");
+
+/** The names a row joins, «Orden, limpieza y presentación», unless they share what they are about: «y cuidado de…». */
+function namesIn(text: string): string[] {
+  if (text.length > MAX_NAME_LENGTH || text.split(" ").length > MAX_NAME_WORDS) return [];
+  return text.split(GROUPS).flatMap((group) => {
+    const names = group.split(AND).map((name) => collapse(name.replace(EDGES, "")));
+    const last = names.at(-1)!;
+    const shares = names.length > 1 && / del? /.test(last) && !rx(` del? ${THE}${WORK}$`).test(last);
+    return shares ? [] : names;
+  });
+}
+
+/** The first aspect, of those not allowed, that a row or a descriptor values. */
+export function unrelatedAspect(text: string, allowed: ReadonlySet<Aspect>): Aspect | null {
+  for (const clause of clauses(text)) {
+    const folded = strip(collapse(fold(clause)));
+    if (NOT_VALUED.test(folded)) continue;
+    const names = namesIn(folded);
+    const found = ASPECTS.find(
+      ({ aspect, name, phrase }) =>
+        !allowed.has(aspect) && (phrase.test(folded) || (name && names.some((each) => name.test(each)))),
+    );
+    if (found) return found.aspect;
+  }
+  return null;
+}
+
+/** The aspects a criterion includes, by its official text or by the descriptors of its official rubric. */
+export function aspectsOf(definition: string, descriptors: readonly string[] = []): Set<Aspect> {
+  const text = collapse(fold(definition));
+  const valued = collapse(fold(descriptors.join(" ")));
+  const included = ASPECTS.filter(({ criterion, phrase }) => criterion.test(text) || phrase.test(valued));
+  return new Set(included.map(({ aspect }) => aspect));
+}

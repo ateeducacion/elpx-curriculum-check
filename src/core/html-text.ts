@@ -21,6 +21,12 @@ export interface TagHandler {
   text?: (text: string) => void;
 }
 
+interface VisibleHandler {
+  start: (tag: string) => void;
+  end: (tag: string) => void;
+  text: (text: string) => void;
+}
+
 /** Goes through the tags and text of a fragment without building a tree. */
 export function scanHtml(markup: string, handler: TagHandler): void {
   for (let rest: string | null = markup; rest !== null;) rest = scanToCdata(rest, handler);
@@ -69,28 +75,14 @@ export interface TextOptions {
   splitBreaks?: boolean;
 }
 
-/** Visible text of an HTML fragment, one string per paragraph, heading, cell or line. */
-export function textBlocks(
-  markup: string | null,
-  { skipHidden = false, splitBreaks = false }: TextOptions = {},
-): string[] {
-  const blocks: string[] = [];
-  let block = "";
+/** Goes through what a reader can see: every tag, and the text outside scripts and hidden elements. */
+function scanVisible(markup: string | null, skipHidden: boolean, handler: VisibleHandler): void {
   let skipping = 0;
   let hidden = 0;
   const open: { tag: string; hides: boolean }[] = [];
-  function next() {
-    blocks.push(block);
-    block = "";
-  }
   scanHtml(markup ?? "", {
     start(tag, attributes, selfClosing) {
-      if (tag === "br") {
-        block += " ";
-        if (splitBreaks) next();
-        return;
-      }
-      if (BLOCKS.has(tag)) next();
+      handler.start(tag);
       if (selfClosing) return;
       if (SKIP.has(tag)) skipping++;
       if (VOID.has(tag)) return;
@@ -104,17 +96,94 @@ export function textBlocks(
     },
     end(tag) {
       if (SKIP.has(tag)) skipping = Math.max(skipping - 1, 0);
-      else if (BLOCKS.has(tag)) next();
+      handler.end(tag);
       // The nearest open element with this tag, and the unclosed ones it holds.
       const index = open.findLastIndex((element) => element.tag === tag);
       if (index >= 0) for (const { hides } of open.splice(index)) if (hides) hidden--;
     },
     text(text) {
-      if (!skipping && !hidden) block += text;
+      if (!skipping && !hidden) handler.text(text);
+    },
+  });
+}
+
+/** Visible text of an HTML fragment, one string per paragraph, heading, cell or line. */
+export function textBlocks(
+  markup: string | null,
+  { skipHidden = false, splitBreaks = false }: TextOptions = {},
+): string[] {
+  const blocks: string[] = [];
+  let block = "";
+  function next() {
+    blocks.push(block);
+    block = "";
+  }
+  scanVisible(markup, skipHidden, {
+    start(tag) {
+      if (tag === "br") block += " ";
+      if (BLOCKS.has(tag) || (tag === "br" && splitBreaks)) next();
+    },
+    end(tag) {
+      if (BLOCKS.has(tag)) next();
+    },
+    text(text) {
+      block += text;
     },
   });
   next();
   return blocks.map(collapse).filter(Boolean);
+}
+
+export interface Table {
+  /** The last text before it: often its title. */
+  heading: string;
+  caption: string;
+  /** As written: a merged cell is one cell, and an empty one counts. */
+  rows: string[][];
+}
+
+/** The tables of an HTML fragment that a reader can see. One inside another is text of its cell. */
+export function tables(markup: string | null): Table[] {
+  const found: Table[] = [];
+  let table: Table | null = null;
+  let depth = 0;
+  let text = "";
+  let heading = "";
+  /** Where the text goes when its cell, its caption or, outside a table, its paragraph ends. */
+  let into: "cell" | "caption" | null = null;
+  function flush() {
+    const all = collapse(text);
+    text = "";
+    if (table && into === "cell") (table.rows.at(-1) ?? table.rows[table.rows.push([]) - 1]!).push(all);
+    else if (table && into === "caption") table.caption = all;
+    else if (!table && all) heading = all;
+    into = null;
+  }
+  scanVisible(markup, true, {
+    start(tag) {
+      if (tag === "table" && depth++ === 0) {
+        flush();
+        table = { heading, caption: "", rows: [] };
+        heading = "";
+      } else if (depth === 1 && ["tr", "td", "th", "caption"].includes(tag)) {
+        flush();
+        if (tag === "tr") table?.rows.push([]);
+        else into = tag === "caption" ? "caption" : "cell";
+      } else if (!depth && BLOCKS.has(tag)) flush();
+      else text += BLOCKS.has(tag) || tag === "br" ? " " : "";
+    },
+    end(tag) {
+      if (tag === "table" && depth && --depth === 0) {
+        flush();
+        if (table?.rows.some((row) => row.some(Boolean))) found.push(table);
+        table = null;
+      } else if (depth === 1 ? ["td", "th", "caption"].includes(tag) : !depth && BLOCKS.has(tag)) flush();
+    },
+    text(more) {
+      text += more;
+    },
+  });
+  return found;
 }
 
 /** Visible text of an HTML fragment as one string. */

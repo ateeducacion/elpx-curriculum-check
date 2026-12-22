@@ -17,6 +17,10 @@ const ACTIVITY = new Set([
   ...["mathematicaloperations", "mathproblems"],
 ]);
 export const TOOL_OR_SELF = new Set(["checklist", "rubric"]);
+/** What teachers use to value what learners produce, on lowercase text without accents. */
+const TOOL_NAMES = "\\brubricas?\\b|\\blistas? de cotejo\\b|\\bescalas? de valoracion\\b|\\bdianas?\\b";
+export const TOOLS = rx(TOOL_NAMES);
+export const TOOL_FIRST = rx(`^(?:${TOOL_NAMES})`);
 const INFORMATIVE = new Set([
   // Information and presentation (except casestudy)
   ...["digcompedu", "download-source-file", "example", "external-website", "file-attachment", "image-gallery"],
@@ -82,15 +86,20 @@ export function isTeacherAdvice(idevice: Idevice): boolean {
 
 const SPACE_BEFORE_DOTS = rx("\\s+\\.\\.\\.", "g");
 
-/** A text unit normalized for comparing it with the template's known units. */
-function adviceKey(unit: string): string {
-  const text = collapse(fold(unit))
+/** One kind of quotes, dashes and ellipses, and no final period. */
+export function plainPunctuation(unit: string): string {
+  const text = unit
     .replaceAll("…", "...")
     .replace(SPACE_BEFORE_DOTS, "...")
     .replace(/[«»“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[–—]/g, "-");
   return text.endsWith(".") && !text.endsWith("...") ? strip(text.slice(0, -1)) : text;
+}
+
+/** A text unit normalized for comparing it with the template's known units. */
+function adviceKey(unit: string): string {
+  return plainPunctuation(collapse(fold(unit)));
 }
 
 /** Whether a text unit is the template's own: an indication, a note to delete or a placeholder unchanged. */
@@ -211,6 +220,10 @@ export function* jsonContent(data: unknown, key = ""): Generator<string> {
 /** Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15". */
 export const ENCODED_BLOB = /^(?:%[0-9A-Fa-f]{2}){2}/;
 const MAX_GAME_CHARACTERS = 60_000;
+/** A rubric is saved twice, whole, and each official row takes some 7,000 characters. */
+const MAX_RUBRIC_CHARACTERS = 240_000;
+/** How «{» starts a payload that eXeLearning only escapes: with the key, it starts otherwise. */
+const PLAIN_JSON = /^%7B/i;
 /**
  * The template's «Lista de comprobación» as it comes: statements to write, «Sé ... (aprendizaje 1 del bloque).», and
  * one it brings written, «Sé explicar cómo lo he conseguido.». On folded text, spaces collapsed.
@@ -219,20 +232,22 @@ const UNWRITTEN = "se (?:\\.{3}|…) \\(aprendizaje \\d+ del bloque\\)\\.?";
 const UNWRITTEN_STATEMENT = rx(whole(UNWRITTEN));
 const TEMPLATE_STATEMENT = rx(whole(`${UNWRITTEN}|se explicar como lo he conseguido\\.?`));
 
-/** What eXeLearning's decrypt() gives: JavaScript's unescape(), with each unit XOR 146. */
+/** What eXeLearning's decrypt() gives: JavaScript's unescape(), with each unit XOR 146. A rubric has no key. */
 function gameText(encoded: string): string {
-  if (length(encoded) > MAX_GAME_CHARACTERS) return "";
+  const isPlain = PLAIN_JSON.test(encoded);
+  if (length(encoded) > (isPlain ? MAX_RUBRIC_CHARACTERS : MAX_GAME_CHARACTERS)) return "";
+  const key = isPlain ? 0 : 146;
   return encoded
     .replace(/%u([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})|[^]/gu, (character, long?: string, short?: string) => {
       const code = long ?? short;
-      return String.fromCodePoint((code ? Number.parseInt(code, 16) : character.codePointAt(0)!) ^ 146);
+      return String.fromCodePoint((code ? Number.parseInt(code, 16) : character.codePointAt(0)!) ^ key);
     })
     .toWellFormed();
 }
 
 /**
- * Data of a game or checklist, which eXeLearning saves encoded in the HTML. Null when it is not one. Padlock games
- * («candado») have no typeGame: their keys say what they are.
+ * Data of a game, checklist or rubric, which eXeLearning saves encoded in the HTML. Null when it is not one. Padlock
+ * games («candado») have no typeGame: their keys say what they are.
  */
 export function gameData(encoded: string): Record<string, unknown> | null {
   let data: unknown;
@@ -242,11 +257,27 @@ export function gameData(encoded: string): Record<string, unknown> | null {
     return null;
   }
   if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-  const isGame = Object.keys(data).some((key) => key === "typeGame" || key.startsWith("candado"));
-  return isGame ? (data as Record<string, unknown>) : null;
+  const game = data as Record<string, unknown>;
+  if (PLAIN_JSON.test(encoded)) return rubricTable(game) ? game : null;
+  return Object.keys(game).some((key) => key === "typeGame" || key.startsWith("candado")) ? game : null;
 }
 
-function* gamesIn(text: string): Generator<Record<string, unknown>> {
+export interface RubricTable {
+  title: unknown;
+  /** Names of the rows and of the columns, and a descriptor {text, weight} for each. */
+  categories: unknown[];
+  scores: unknown[];
+  descriptions: unknown[];
+}
+
+/** The table of a rubric: under «table», or in the data itself in older versions. Null when it is not a rubric. */
+export function rubricTable(game: Record<string, unknown>): RubricTable | null {
+  const table = (typeof game["table"] === "object" && game["table"] ? game["table"] : game) as Record<string, unknown>;
+  const isTable = ["categories", "scores", "descriptions"].every((key) => Array.isArray(table[key]));
+  return isTable ? (table as unknown as RubricTable) : null;
+}
+
+export function* gamesIn(text: string): Generator<Record<string, unknown>> {
   for (const token of split(text)) {
     const game = ENCODED_BLOB.test(token) ? gameData(token) : null;
     if (game) yield game;
@@ -260,6 +291,8 @@ export function decodedBlocks(markup: string | null, { includeTitle = false } = 
   const decoded: string[] = [];
   for (const line of textBlocks(markup)) {
     for (const game of gamesIn(line)) {
+      // A rubric values what learners do; its rows are neither an activity nor a reflection. See tools.ts.
+      if (rubricTable(game)) continue;
       const values = [...jsonContent(game)];
       // The title provides context in the prompt but is not evidence of reflection.
       if (includeTitle && typeof game["title"] === "string") values.unshift(game["title"]);
@@ -330,6 +363,8 @@ export function paragraphs({ idevices }: Package): Paragraph[] {
     }
     for (const part of (idevice.htmlView ?? "").split(PARAGRAPH_END)) {
       const text = plainText(part);
+      // The «%20» of an encoded payload are no percentages.
+      if (ENCODED_BLOB.test(text) && !text.includes(" ")) continue;
       if (text && !TEMPLATE_HINT.test(fold(text))) found.push([idevice, text]);
     }
   }

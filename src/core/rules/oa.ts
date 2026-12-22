@@ -180,7 +180,7 @@ function checkActivities({ visible, uninterpreted }: Activities): Result {
 
 function checkGrades({ idevices }: Package, evaluated: boolean): Result {
   if (evaluated) {
-    const message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007 y SA-009.";
+    const message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007, SA-009 y SA-010.";
     return result("OA-003", "NOT_APPLICABLE", null, message);
   }
   const graded = idevices.filter((i) => i.learnerVisible && GRADES.test(fold(ownText(i)).replace(NO_GRADE, "")));

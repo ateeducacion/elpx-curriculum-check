@@ -73,10 +73,22 @@ export const MUTANTS: Record<string, Mutant[]> = {
       "decoded",
     ],
     // Games and checklists, which eXeLearning saves encoded
-    ["a game longer than the limit is decoded", 'if (length(encoded) > MAX_GAME_CHARACTERS) return "";', ""],
+    [
+      "a game longer than the limit is decoded",
+      'if (length(encoded) > (isPlain ? MAX_RUBRIC_CHARACTERS : MAX_GAME_CHARACTERS)) return "";',
+      "",
+    ],
+    ["a rubric, saved without the key, is read with it", "isPlain ? 0 : 146", "146"],
+    ["any JSON that is only escaped is a rubric", "return rubricTable(game) ? game : null;", "return game;"],
+    ["a rubric is content of an activity", "      if (rubricTable(game)) continue;\n", ""],
+    [
+      "the escapes of an encoded payload are percentages",
+      '      if (ENCODED_BLOB.test(text) && !text.includes(" ")) continue;\n',
+      "",
+    ],
     ["a padlock game is no game", ' || key.startsWith("candado")', ""],
     ["a padlock game's own fields are not content", ' || (name.startsWith("candado") && !name.includes("msg"))', ""],
-    ["a game is decoded with another key", "^ 146)", "^ 147)"],
+    ["a game is decoded with another key", "isPlain ? 0 : 146", "isPlain ? 0 : 147"],
     ["half an emoji in a game reaches the text", ".toWellFormed()", ""],
     ["a %uXXXX escape in a game is not read", "%u([0-9A-Fa-f]{4})", "%U([0-9A-Fa-f]{4})"],
     ["a game's decoded statements are dropped", "  return decoded;", "  return [];"],
@@ -219,8 +231,8 @@ export const MUTANTS: Record<string, Mutant[]> = {
   "core/rules/sa.ts": [
     [
       "the variety of instruments is required in an OA with assessment",
-      '"SA-005", "SA-007", "SA-009"]',
-      '"SA-005", "SA-006", "SA-007", "SA-009"]',
+      '"SA-005", "SA-007", "SA-009", "SA-010"]',
+      '"SA-005", "SA-006", "SA-007", "SA-009", "SA-010"]',
     ],
     ["self-assessment is an instrument", " || SELF_OR_PEER.test(name)) continue;", ") continue;"],
     ["a rubric called an instrument is an instrument", 'TOOL_FIRST.test(name.replace(ARTICLE, "")) || ', ""],
@@ -277,6 +289,67 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["a page without a name is named by any instrument", "if (!strip(fold(name))) continue;", ""],
     ["self-assessment is never noted", SELF_NOTE, '""'],
     ["self-assessment is noted in every resource", SELF_NOTE, "SELF_OR_PEER_NOTE"],
+  ],
+  "core/rules/aspects.ts": [
+    ["an aspect the criterion includes is unrelated", "!allowed.has(aspect) && (phrase", "(phrase"],
+    ["an aspect of the official descriptors is unrelated", " || phrase.test(valued)", ""],
+    ["what is said not to be valued is valued", "if (NOT_VALUED.test(folded)) continue;", ""],
+    ["«limpieza y conservación de la playa» is a neat work", "return shares ? [] : names;", "return names;"],
+    ["an oral presentation is the look of a work", "(?! (?:oral|digital|multimedia", "(?! (?:multimedia"],
+    ["spelling is unrelated to the correctness of a text", '"|\\\\b(?:fluidez|adecuacion', '"|\\\\b(?:soltura'],
+  ],
+  "core/rules/tools.ts": [
+    [
+      "a tool that learners see is read",
+      "if (!idevice.teacherOnly && (isTool || !isGuide)) continue;",
+      "if (!idevice.teacherOnly && !isTool && !isGuide) continue;",
+    ],
+    [
+      "a tool of peer assessment in teacher mode is read",
+      "if (mentionsSelfOrPeer(`${tool.title}. ${idevice.blockName}`)) {",
+      "if (!tool) {",
+    ],
+    ["the note about self-assessment is lost", "(hasFormative ? SELF_OR_PEER_NOTE : note)", '""'],
+    ["a tool inside teacher recommendations is read", " || isTeacherAdvice(idevice)", ""],
+    [
+      "any table of the guide is a tool",
+      "if (!hasLevels && !title && !TOOL_OR_SELF.has(idevice.type)) return null;",
+      "",
+    ],
+    ["one official row makes the whole rubric official", "matches.every(", "matches.some("],
+    ["a level may have the descriptor of another", "ordered[index] = descriptorKey", "ordered[n] = descriptorKey"],
+    [
+      "a title that says LOMLOE is enough",
+      "if (matched.length) parts.push(OFFICIAL_TEXT);",
+      'if (isClaimed) status = "PASS";',
+    ],
+    ["a false official rubric is any other", "parts.push(hasOfficial ? DIFFERS : NOT_COMPARED)", "parts.push(OWN)"],
+    [
+      "a rubric differs from an official one nobody has",
+      "parts.push(hasOfficial ? DIFFERS : NOT_COMPARED)",
+      "parts.push(DIFFERS)",
+    ],
+    ["a denied official rubric is claimed", "(before) => !NOT_OFFICIAL.test(before)", "() => true"],
+    ["an own rubric beside the official one is a false one", ".filter((code) => !proven.has(code))", ""],
+    ["the first criterion is the one of an ambiguous tool", "isAmbiguous: codes.length > 1", "isAmbiguous: false"],
+    ["the criterion the guide says is not read", "told.size ? [...told] : [...criteria]", "[...criteria]"],
+    ["an official rubric with an unrelated row passes", "if (quotes.size) {", "if (quotes.size && !matched.length) {"],
+    [
+      "outside Canarias its rubrics are compared",
+      'glossary === "canarias" ? context.rubrics : null',
+      "context.rubrics",
+    ],
+    [
+      "an aspect is unrelated to a criterion whose text is not known",
+      "isKnown ? words.unrelated : words.unknown",
+      "words.unrelated",
+    ],
+    ["a tool that cannot be read is not there", "if (isTool && !count &&", "if (isTool && count &&"],
+    [
+      "a report has a result for each of thousands of tables",
+      "if (tools.length === MAX_TOOLS)",
+      "if (tools.length < 0)",
+    ],
   ],
   "core/rules/assessment.ts": [
     ["a self-assessment said to be missing is noted", DENIED, "return true;"],
@@ -405,6 +478,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
   "core/html-text.ts": [
     ["text inside a script is visible", "if (!skipping && !hidden)", "if (!hidden)"],
     ["text in a hidden element is visible", "if (!skipping && !hidden)", "if (!skipping)"],
+    ["a table inside a cell is another table", "depth++ === 0", "depth++ >= 0"],
   ],
   "core/py.ts": [
     [

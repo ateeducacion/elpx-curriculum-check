@@ -131,6 +131,31 @@ const ADVICE = {
     what: "Los iDevices suelen ser actividades formativas. Si lo usas como instrumento, servirá para decidir la calificación del criterio.",
     todo: "Comprueba que es la producción con la que quieres valorar el criterio.",
   },
+  "SA-010 REVIEW": {
+    title: "La herramienta es propia: comprueba qué valora",
+    what: "Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio.",
+    todo: "Comprueba que cada fila valora el criterio, o usa la rúbrica oficial.",
+  },
+  "SA-010 REVIEW ajenos": {
+    title: "La herramienta valora aspectos que no están en el criterio",
+    what: "Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio. Aspectos como la puntualidad o la presentación no forman parte de él.",
+    todo: "Quita esas filas o usa la rúbrica oficial del criterio.",
+  },
+  "SA-010 REVIEW oficial": {
+    title: "La rúbrica no coincide con la oficial del criterio",
+    what: "Se dice que es la rúbrica LOMLOE Canarias u oficial, pero sus descriptores son otros.",
+    todo: "Copia los descriptores de la rúbrica oficial del criterio o indica que la rúbrica es propia.",
+  },
+  "SA-010 REVIEW oficial ajenos": {
+    title: "La rúbrica no es la oficial y valora aspectos ajenos al criterio",
+    what: "Se dice que es la rúbrica LOMLOE Canarias u oficial, pero sus descriptores son otros. Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio.",
+    todo: "Usa la rúbrica oficial del criterio, o quita esas filas e indica que la rúbrica es propia.",
+  },
+  "SA-010 UNKNOWN": {
+    title: "No se ha podido comparar la herramienta de evaluación",
+    what: "No es un error: al revisor le falta un dato para saber si valora lo que describe el criterio.",
+    todo: "Compárala tú con el criterio y con su rúbrica oficial.",
+  },
   "SA-008 REVIEW": {
     title: "No se identifica un momento de metacognición",
     what: "No se encuentra un momento visible en el que el alumnado reflexione sobre su propio aprendizaje. Una autoevaluación o una coevaluación solo cuentan si invitan de verdad a esa reflexión.",
@@ -165,6 +190,21 @@ const ADVICE = {
 
 // With the general vocabulary each element is named by its function: elsewhere a rubric is often an instrument.
 const ADVICE_GENERAL = {
+  "SA-010 REVIEW": {
+    title: "Comprueba qué valora la rúbrica o lista de cotejo",
+    what: "Aquello con lo que se califica solo debe valorar los aprendizajes que describe el criterio.",
+    todo: "Comprueba que cada fila valora el criterio.",
+  },
+  "SA-010 REVIEW ajenos": {
+    title: "La rúbrica o lista de cotejo valora aspectos que no están en el criterio",
+    what: "Aquello con lo que se califica solo debe valorar los aprendizajes que describe el criterio. Aspectos como la puntualidad o la presentación no suelen formar parte de él.",
+    todo: "Quita esas filas, si el criterio no las incluye.",
+  },
+  "SA-010 UNKNOWN": {
+    title: "No se ha podido comparar la rúbrica o lista de cotejo",
+    what: "No es un error: al revisor le falta un dato para saber si valora lo que describe el criterio.",
+    todo: "Compárala tú con el criterio.",
+  },
   "SA-009 REVIEW": {
     title: "Una actividad del recurso sirve para valorar el criterio",
     what: "Las actividades del recurso suelen ser formativas. Si una sirve para valorar el criterio, decidirá su calificación.",
@@ -235,6 +275,7 @@ const FINE = {
   "SA-007": "No se puntúan ni ponderan los instrumentos",
   "SA-008": "Hay un momento de reflexión sobre el aprendizaje",
   "SA-009": "Ningún iDevice se usa como instrumento de evaluación",
+  "SA-010": "La herramienta es la rúbrica oficial del criterio",
   "TERM-001": "La terminología de evaluación es la del marco de Canarias",
   "TPL-001": "No quedan indicaciones de la plantilla",
   "CUR-006": "La portada coincide con la fundamentación curricular",
@@ -851,7 +892,9 @@ function finding(result, details) {
       ? " competencias"
       : result.rule === "TPL-001" && !result.message.includes("sin borrar")
         ? " recomendaciones"
-        : "";
+        : result.rule === "SA-010"
+          ? `${result.message.includes("no coincide con la oficial") ? " oficial" : ""}${/ valora aspectos .*: «/.test(result.message) ? " ajenos" : ""}`
+          : "";
   const texts = state.general ? { ...ADVICE, ...ADVICE_GENERAL } : ADVICE;
   const advice = texts[`${result.rule} ${result.status} ${result.target}`] ?? texts[`${result.rule} ${result.status}${variant}`];
   const code = result.target?.replace(/^(crit|sb):/, "");
@@ -881,6 +924,9 @@ function evidenceLine(result) {
   if (result.rule === "SA-009") {
     return el("p", { class: "muted" }, "Páginas: ", result.message.slice(result.message.indexOf(": ") + 2, -1));
   }
+  if (result.rule === "SA-010") {
+    return el("p", { class: "muted" }, "Página: ", `«${result.evidence[0].page_name}»`);
+  }
   return el("p", { class: "muted" }, "Actividades: ", result.evidence.map((e) => `«${e.page_name}»`).join(", "));
 }
 
@@ -898,6 +944,13 @@ function whatFor(result, advice, info) {
   }
   if (result.rule === "CUR-002" && info?.subject) {
     return `Es de ${info.subject}, no de la materia y el curso que has indicado.`;
+  }
+  // The message has the quotes, the criterion that is missing and the tool's name; the title may start like it.
+  if (result.rule === "SA-010") {
+    const said = result.message.startsWith(advice.title)
+      ? result.message.slice(advice.title.length).replace(/^[.:] */, "")
+      : result.message;
+    return `${said} ${advice.what}`;
   }
   if (["SA-003", "SA-006"].includes(result.rule)) {
     const note = result.message.indexOf(SELF_NOTE);
