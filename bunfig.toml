@@ -1,6 +1,6 @@
 [test]
 root = "tests"
-# bun test measures lines and functions, not branches: scripts/mutation.py covers what that misses.
+# bun test measures lines and functions, not branches: scripts/mutation.ts covers what that misses.
 coverageThreshold = { lines = 0.9, functions = 0.9 }
 
 [fmt]

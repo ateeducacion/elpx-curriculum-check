@@ -3,7 +3,7 @@
 [![CI](https://github.com/ateeducacion/elpx-curriculum-check/actions/workflows/ci.yml/badge.svg)](https://github.com/ateeducacion/elpx-curriculum-check/actions/workflows/ci.yml)
 [![Web](https://img.shields.io/github/deployments/ateeducacion/elpx-curriculum-check/github-pages?label=web&logo=github)](https://ateeducacion.github.io/elpx-curriculum-check/)
 [![Coverage](https://codecov.io/gh/ateeducacion/elpx-curriculum-check/graph/badge.svg)](https://codecov.io/gh/ateeducacion/elpx-curriculum-check)
-[![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776ab?logo=python&logoColor=white)](pyproject.toml)
+[![Bun](https://img.shields.io/badge/bun-1.5-14151a?logo=bun&logoColor=white)](package.json)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 ![Estado: experimental](https://img.shields.io/badge/estado-experimental-orange)
 
@@ -44,7 +44,7 @@ flowchart TD
 
 | Capa | Propósito |
 | --- | --- |
-| Python y JSON Schema | Extracción, normalización, integridad, trazabilidad y cobertura declarada. |
+| TypeScript y JSON Schema | Extracción, normalización, integridad, trazabilidad y cobertura declarada. |
 | IA generativa | Proponer correspondencias entre actividades, criterios y saberes, con evidencias localizables. |
 | Z3 | Experimentar con restricciones incompatibles, viabilidad y cobertura bajo restricciones. |
 | Lean 4 | Experimentar con demostraciones de propiedades generales del modelo y los algoritmos formalizados. |
@@ -57,13 +57,14 @@ Lean y Z3 son líneas de experimentación, no requisitos del validador básico. 
 
 **En la línea de órdenes:**
 
-Requiere Python 3.12 o posterior y [uv](https://docs.astral.sh/uv/). No tiene dependencias en ejecución.
+Requiere [Bun](https://bun.sh/) 1.5 o posterior. En ejecución solo depende de [parse5](https://github.com/inikulin/parse5), para leer el HTML.
 
 ```bash
-uv run elpx-curriculum-check recurso.elpx --scope SBIG01 > informe.json
+bun install --frozen-lockfile
+bun src/cli/main.ts recurso.elpx --scope SBIG01 > informe.json
 ```
 
-La primera vez descarga el currículo fijado en [`sources.json`](sources.json) y comprueba su SHA-256; con `--curriculum curriculo.json` se usa una copia local. `--scope` declara la materia y el curso a los que va dirigido el recurso, con el código del currículo (`SBIG01`: Biología y Geología de 1.º de ESO); se repite para un recurso interdisciplinar. Sin `--scope`, las reglas de materia y curso no se aplican: el alcance no se deduce de las declaraciones. `--type oa` o `--type sa` declara si el recurso es un Objeto de Aprendizaje o una Situación de Aprendizaje (con `--includes-evaluation` si el OA incluye evaluación); sin `--type`, el revisor intenta detectarlo y la regla `TIP-001` avisa si no lo consigue. `--glossary canarias|general` elige la terminología de evaluación: por defecto la de Canarias (instrumento, técnica, herramienta) si el archivo usa su currículo, y la general (cada elemento por su función) si no. Con `--format markdown` el informe sale legible para el docente: resumen por estado, lo que hay que corregir primero, las evidencias y las limitaciones. El JSON sigue siendo el formato por defecto. El código de salida es 0 si ninguna regla da FAIL, 1 si alguna lo da y 2 si el paquete no se puede leer.
+La primera vez descarga el currículo fijado en [`sources.json`](sources.json) y comprueba su SHA-256; con `--curriculum curriculo.json` se usa una copia local. `--scope` declara la materia y el curso a los que va dirigido el recurso, con el código del currículo (`SBIG01`: Biología y Geología de 1.º de ESO); se repite para un recurso interdisciplinar. Sin `--scope`, las reglas de materia y curso no se aplican: el alcance no se deduce de las declaraciones. `--type oa` o `--type sa` declara si el recurso es un Objeto de Aprendizaje o una Situación de Aprendizaje (con `--includes-evaluation` si el OA incluye evaluación); sin `--type`, el revisor intenta detectarlo y la regla `TIP-001` avisa si no lo consigue. `--glossary canarias|general` elige la terminología de evaluación: por defecto la de Canarias (instrumento, técnica, herramienta) si el archivo usa su currículo, y la general (cada elemento por su función) si no. Con `--format markdown` el informe sale legible para el docente: resumen por estado, lo que hay que corregir primero, las evidencias y las limitaciones. El JSON sigue siendo el formato por defecto. El código de salida es 0 si ninguna regla da FAIL, 1 si alguna lo da y 2 si el paquete no se puede leer, falta un archivo o la orden está mal escrita.
 
 Hoy se aplican (véase [arquitectura](docs/arquitectura.md#qué-está-implementado)):
 
@@ -81,7 +82,7 @@ Ninguna regla de tipología da FAIL: como mucho, REVIEW. El informe sigue el esq
 Pruebas, sobre el [corpus de pruebas ELPX](https://github.com/ateeducacion/elpx-test-corpus) en la versión fijada (se descarga y verifica igual que el currículo):
 
 ```bash
-uv run pytest
+bun run test
 ```
 
 ## Documentación

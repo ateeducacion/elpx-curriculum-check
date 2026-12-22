@@ -67,21 +67,15 @@ Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/loml
 | `sa-un-instrumento` | De los tres instrumentos solo queda uno. | `SA-006` REVIEW |
 
 - **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Pueden cambiar el `jsonProperties` del iDevice `lomloe` (`set`, `replace`), eliminar u ocultar iDevices por tipo (`drop`, `hide`), cambiar o retirar un texto de una página, en el HTML y en su copia de `jsonProperties` (`edit`), y añadir textos en una página (`add`). Un `edit` cuyo texto no aparece exactamente una vez es un error, para que un cambio del corpus no deje la mutación sin efecto. Con `options` se fijan la tipología, la evaluación de un OA y el marco terminológico, para el recurso base y para la mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
-- **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Los que el recurso base ya daba y desaparecen con la mutación se declaran en `fixed`, para que ningún cambio lateral quede oculto. También comprueba que ninguna mutación introduce un hallazgo que el base ya tuviera, que no cambia el tipo declarado, el tipo efectivo ni `includesEvaluation`. Sin `options.resourceType`, el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` da REVIEW y `OA-005`, REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
+- **Qué comprueba el test.** `tests/evaluation.test.ts` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Los que el recurso base ya daba y desaparecen con la mutación se declaran en `fixed`, para que ningún cambio lateral quede oculto. También comprueba que ninguna mutación introduce un hallazgo que el base ya tuviera, que no cambia el tipo declarado, el tipo efectivo ni `includesEvaluation`. Sin `options.resourceType`, el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` da REVIEW y `OA-005`, REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
 - **Qué falta.**
   - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
   - El etiquetado de tipología de recursos reales y la medición del acierto dependen de las etiquetas docentes de #3 y #15.
-- **Casos de OA y SA.** `scripts/dev_corpus.py` comprueba los seis casos del #39 y la variante de portada contra una copia local del corpus (v0.5.0 o posterior), sin descargarlo ni tocar `sources.json`:
-
-  ```bash
-  uv run python scripts/dev_corpus.py /ruta/elpx-test-corpus/corpus
-  ```
-
-  En TypeScript lo comprueba `tests/corpus.test.ts` con el corpus fijado, también en la CI.
+- **Casos de OA y SA.** `tests/corpus.test.ts` comprueba con el corpus fijado los seis casos del #39 y la variante de portada.
 
 ## Cómo añadir un recurso
 
 1. Comprobar la licencia y que no tenga datos personales.
 2. Calcular su SHA-256 (`shasum -a 256 recurso.elpx`) y asignar el `split`.
 3. Recoger las etiquetas de los dos revisores y resolver los desacuerdos.
-4. Añadir la entrada a `evaluation/resources.json` (se crea con el primer recurso) y ejecutar `uv run pytest`. El test valida contra el esquema todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.
+4. Añadir la entrada a `evaluation/resources.json` (se crea con el primer recurso) y ejecutar `bun run test`. El test valida contra el esquema todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.

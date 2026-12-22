@@ -35,7 +35,6 @@ jobs:
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      # They include what Python answered to its own tests.
       - run: bun run test
       # The curriculum and the examples come from sources.json and are checked by SHA-256.
       - run: bun scripts/build-site.ts _site

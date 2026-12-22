@@ -7,7 +7,7 @@ Este repositorio es un laboratorio experimental de alineación curricular de arc
 ## Principios de diseño
 
 - Mantener separados el lector ELPX, el modelo curricular, las reglas deterministas, el análisis semántico y los experimentos formales.
-- Priorizar Python, biblioteca estándar, pytest y JSON Schema para el núcleo; justificar cada dependencia adicional. Python 3.12 es la base propuesta, pendiente de implementación.
+- Priorizar TypeScript, las API estándar de la web, `bun test` y JSON Schema para el núcleo; justificar cada dependencia adicional. `src/core` se ejecuta en el navegador y en Bun: no usa archivos, red ni API propias de Bun, Node o el DOM.
 - Usar identificadores curriculares estables del corpus de origen. Fijar versión y comprobar SHA-256; no descargar silenciosamente la última versión ni corregir aquí el currículo.
 - Consultar la especificación ELPX y muestras reales autorizadas antes de definir el lector. No inventar campos curriculares ni suponer que los metadatos están presentes.
 - No exigir que un REA cubra todos los criterios de una materia salvo que el alcance de validación lo establezca expresamente.

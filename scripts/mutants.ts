@@ -466,7 +466,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
 };
 
 /** Modules without logic to mutate. */
-export const EXEMPT = ["core/engine.ts", "core/errors.ts", "core/norms.ts", "core/prompt-text.ts", "web/worker.ts"];
+export const EXEMPT = ["core/errors.ts", "core/norms.ts", "core/prompt-text.ts", "web/worker.ts"];
 
 /** What makes the gate unsound before anything runs. */
 export async function problems(mutants: Record<string, Mutant[]> = MUTANTS, exempt = EXEMPT): Promise<string[]> {
