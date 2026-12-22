@@ -360,6 +360,41 @@ describe("which tools", () => {
       ]);
     }
   });
+  const FREQUENCY = ["Nunca", "A veces", "Casi siempre", "Siempre"];
+  const quoted = (html: string) => only([idevice({ htmlView: html, ...inGuide })], { codes: [B] });
+  test("a row whose descriptors are names of levels is a row, not another header", () => {
+    const [status, message] = quoted(
+      `<p>Rúbrica LOMLOE Canarias del criterio ${B}</p>${table(["", ...LEVELS], ["Puntualidad en la entrega", ...FREQUENCY])}`,
+    );
+    expect(status).toBe(`REVIEW crit:${B}`);
+    expect(message).toContain("no coincide con la oficial");
+    expect(message).toContain("«Puntualidad en la entrega»");
+    for (const html of [
+      table(["Aspecto", ...LEVELS], ["Conceptos", ...FREQUENCY], ["Limpieza", ...FREQUENCY], ["Letra", ...FREQUENCY]),
+      table(["Indicador", "Sí", "No"], ["Conceptos", "Sí", "No"], ["Limpieza", "No", "Sí"], ["Letra", "Sí", "No"]),
+      `<p>Rúbrica</p>${table(["Aspecto", "4", "3", "2", "1"], ["Limpieza", ...FREQUENCY], ["Letra", ...FREQUENCY])}`,
+    ]) {
+      expect([html, quoted(html)[1]]).toEqual([html, expect.stringContaining("«Limpieza», «Letra»")]);
+    }
+  });
+  test("a header may be repeated, with the same levels or, under an empty corner, with others", () => {
+    const official = table(LEVELS, [...officialOf(A)], LEVELS, [...officialOf(B)]);
+    expect(only([idevice({ htmlView: official })], { codes: [A, B] })[0]).toBe("PASS null");
+    const others = table(
+      ["", ...LEVELS],
+      [A, ...officialOf(A)],
+      ["", ...reversed],
+      [B, ...[...officialOf(B)].reverse()],
+    );
+    expect(only([idevice({ htmlView: others })], { codes: [A, B] })[0]).toBe("PASS null");
+  });
+  test("one with no rows left cannot be read: it is not absent", () => {
+    for (const html of [table(["Aspecto", ...LEVELS]), `<p>Rúbrica</p>${table(["Aspecto", "Valor"])}`]) {
+      expect([html, quoted(html)[0]]).toEqual([html, "UNKNOWN null"]);
+    }
+    const formative = `<p>Rúbrica de coevaluación</p>${table(["Aspecto", ...LEVELS])}`;
+    expect(quoted(formative)[0]).toBe("NOT_APPLICABLE null");
+  });
   test("but not the other tables, nor those of a page for learners or hidden", () => {
     const levels = table(["Aspecto", "Excelente", "Bueno"], ["Limpieza", "a", "b"]);
     for (const changes of [

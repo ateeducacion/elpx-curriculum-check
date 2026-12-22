@@ -345,7 +345,10 @@ export const MUTANTS: Record<string, Mutant[]> = {
       "isKnown ? words.unrelated : words.unknown",
       "words.unrelated",
     ],
-    ["a tool that cannot be read is not there", "if (isTool && !count &&", "if (isTool && count &&"],
+    ["a row whose descriptors are names of levels is a header", "return isSame || !cells[0];", "return true;"],
+    ["a repeated header is a row", "return isSame || !cells[0];", "return false;"],
+    ["a table left with no rows is not there", "(isEmpty || (isTool && !isRead))", "(isTool && !isRead)"],
+    ["a tool that cannot be read is not there", "(isEmpty || (isTool && !isRead))", "isEmpty"],
     [
       "a report has a result for each of thousands of tables",
       "if (tools.length === MAX_TOOLS)",

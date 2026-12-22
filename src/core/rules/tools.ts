@@ -80,15 +80,36 @@ function rubricRows({ categories, scores, descriptions }: RubricTable): Row[] {
   }));
 }
 
-/** Rows of a table: one that names the levels heads those below it; one with a single cell names the next one. */
+/** Where the header is: the first row of levels, unless it names what it values and the row above heads it. */
+function headerIndex(rows: readonly string[][]): number {
+  const first = rows.findIndex(isLevelRow);
+  const [row, above] = [rows[first], rows[first - 1]];
+  return row?.[0] && !LEVEL.test(bare(row[0])) && above?.length === row.length ? first - 1 : first;
+}
+
+/**
+ * Whether a row is the header again: the same levels, or others under an empty corner. A row that names something is
+ * not, though its descriptors be names of levels too: «Puntualidad | Nunca | A veces | Siempre».
+ */
+function isHeaderAgain(cells: readonly string[], levels: readonly string[]): boolean {
+  if (!isLevelRow(cells)) return false;
+  const isSame = cells.length === levels.length && cells.every((cell, n) => bare(cell) === bare(levels[n]!));
+  return isSame || !cells[0];
+}
+
+/** Rows of a table: the header names the levels of those below it; a row with a single cell names the next one. */
 function tableRows({ rows }: Table): { rows: Row[]; over: string[] } {
   const found: Row[] = [];
   const over: string[] = [];
-  const first = rows.findIndex(isLevelRow);
+  const first = headerIndex(rows);
   let levels: readonly string[] = [];
   let title = "";
   for (const [n, cells] of rows.entries()) {
-    if (isLevelRow(cells) || (first < 0 && n === 0 && cells.length > 1)) {
+    if (
+      n === first ||
+      (n > first && first >= 0 && isHeaderAgain(cells, levels)) ||
+      (first < 0 && n === 0 && cells.length > 1)
+    ) {
       levels = cells;
     } else if (cells.length === 1 && first >= 0) {
       title = cells[0]!;
@@ -170,19 +191,23 @@ export function gradingTools(pkg: Package): {
     const isTool = TOOL_OR_SELF.has(idevice.type);
     if (!idevice.teacherOnly && (isTool || !isGuide)) continue;
     if (idevice.type === "lomloe" || isTeacherAdvice(idevice) || isTemplateGuidance(idevice)) continue;
-    let count = 0;
+    let isRead = false;
+    let isEmpty = false;
     for (const { rows, ...tool } of toolsOf(idevice)) {
       const written = rows.filter(isWritten);
-      if (!written.length) continue;
-      count++;
+      isRead = true;
       if (mentionsSelfOrPeer(`${tool.title}. ${idevice.blockName}`)) {
         hasFormative = true;
+        continue;
+      }
+      if (!written.length) {
+        isEmpty = true;
         continue;
       }
       if (tools.length === MAX_TOOLS) return { tools, unreadable, hasFormative, isCut: true };
       tools.push({ ...tool, rows: written });
     }
-    if (isTool && !count && unreadable.length < MAX_TOOLS) unreadable.push(idevice);
+    if ((isEmpty || (isTool && !isRead)) && unreadable.length < MAX_TOOLS) unreadable.push(idevice);
   }
   return { tools, unreadable, hasFormative, isCut: false };
 }
