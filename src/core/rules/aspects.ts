@@ -15,6 +15,10 @@ const WORK =
 const THE = "(?:(?:el|la|los|las|su|sus|un|una) )?";
 const CLASS = "(?:clases?|aula|sesion(?:es)?|grupo|equipo|taller|laboratorio)";
 
+/** «Actitud positiva hacia la conservación del entorno» is learning; «hacia la asignatura» is not. */
+const TOWARDS_LEARNING = `(?! (?:hacia|ante|por|con|frente a) (?!${THE}(?:${CLASS}|trabajo|tareas?|asignatura|materia|area|companer\\w+)\\b))`;
+const TO_CLASS = `(?! a (?!${THE}${CLASS}\\b))`;
+
 interface Family {
   /** The name of a row, or one of those it joins: «Limpieza», but not «Limpieza de playas». */
   name?: string;
@@ -27,18 +31,22 @@ interface Family {
 const FAMILIES = {
   // «Un error puntual» is an isolated one.
   puntualidad: {
+    name: "(?:(?:no )?es (?:\\w+ )?)?puntual(?:es)?",
+    // «Presenta los hechos en la fecha en que ocurrieron», «llega a tiempo a la pelota», «las tareas de la tarde».
     phrase:
-      "\\bpuntualidad\\b|\\b(?:entreg|lleg|asist|acud|present)\\w* (?:\\w+ ){0,4}?(?:puntual(?:es|mente)?|tarde)\\b" +
-      "|\\b(?:entreg|termin|acab|lleg|present)\\w* (?:\\w+ ){0,5}?(?:a tiempo\\b(?! (?:real|parcial|completo))" +
-      "|(?:en|dentro del?|fuera del?) (?:el |los )?plazos?\\b|en (?:la )?fecha\\b|con retraso\\b)" +
-      "|\\b(?:cumpl|respet)\\w* (?:\\w+ ){0,3}?plazos?\\b|\\b(?:plazos?|fechas?) de entrega\\b",
+      `\\bpuntualidad\\b|\\b(?:entreg\\w*|present\\w* ${THE}${WORK}) (?:\\w+ ){0,4}?(?:puntual(?:es|mente)?|(?<!\\bla )tarde)\\b` +
+      `|\\b(?:entreg\\w*|(?:present|termin|acab)\\w* ${THE}${WORK}) (?:\\w+ ){0,5}?(?:a tiempo\\b(?! (?:real|parcial|completo))` +
+      "|(?:en|dentro del?|fuera del?) (?:el |los )?plazos?\\b|en (?:la )?fecha\\b(?! en\\b)|con retraso\\b)" +
+      `|\\b(?:lleg|asist|acud)\\w* (?:\\w+ )?(?:puntual(?:es|mente)?|tarde|a tiempo|con retraso)\\b(?! real\\b)${TO_CLASS}` +
+      "|\\b(?:cumpl|respet)\\w* (?:\\w+ ){0,3}?(?:plazos?|fechas? limite)\\b" +
+      "|\\b(?:plazos?|fechas?) de entrega\\b|\\bentregas? tardias?\\b",
     criterion: "\\bpuntualidad\\b|(?<!\\b(?:largo|medio|corto) )\\bplazos?\\b|\\ba tiempo\\b",
   },
   limpieza: {
     name: "(?:orden y )?limpieza|pulcritud",
     phrase:
-      `\\blimpieza (?:en|del?) ${THE}${WORK}\\b|\\b${WORK} (?:\\w+ ){0,3}?limpi[oa]s?\\b|\\bpulcr\\w*` +
-      "|\\bcon (?:\\w+ ){0,3}?limpieza\\b(?! del?\\b)|\\b(?:tachones|borrones)\\b",
+      `\\blimpieza (?:en|del?) ${THE}${WORK}\\b|\\b${WORK} (?:\\w+ ){0,3}?(?:limpi|asead)[oa]s?\\b|\\bpulcr\\w*` +
+      "|\\b(?:present|entreg|escrib)\\w* (?:\\w+ ){0,4}?con (?:\\w+ ){0,3}?limpieza\\b(?! del?\\b)|\\b(?:tachones|borrones)\\b",
     criterion: "\\blimpieza\\b|\\bpulcr",
   },
   letra: {
@@ -53,33 +61,33 @@ const FAMILIES = {
     name: `(?:buena )?presentacion(?: (?:formal|estetica|cuidada|limpia))?(?: del? ${THE}${WORK})?`,
     phrase:
       "\\b(?:buena|mala|correcta|cuidada|limpia|adecuada|impecable|esmerada|descuidada) presentacion\\b" +
-      "(?! (?:oral|digital|multimedia|publica|interactiva|audiovisual|de|ante|en)\\b)" +
-      "|\\bpresentacion (?:\\w+ ){0,2}?(?:cuidada|descuidada|limpia|ordenada|impecable|esmerada|pulcra)\\b" +
-      `|\\bcuida\\w* (?:\\w+ ){0,2}?presentacion\\b(?! (?:oral|digital))|\\bpresentacion del? ${THE}${WORK}\\b(?! (?:a|ante|al|en)\\b)`,
+      "(?! (?:oral|digital|multimedia|publica|interactiva|audiovisual|de|ante|en|y)\\b)" +
+      "|\\bpresentacion (?:\\w+ ){0,2}?(?:cuidada|descuidada|limpia|ordenada|impecable|esmerada|pulcra)\\b(?! del?\\b)" +
+      `|\\bcuida\\w* (?:\\w+ ){0,2}?presentacion\\b(?! (?:oral|digital))|\\bpresentacion del? ${THE}${WORK}\\b(?! (?:a|ante|al|en|oral|digital)\\b)`,
     criterion: "\\bpresentacion(?:es)?\\b",
   },
   comportamiento: {
-    name: "(?:buen )?comportamiento|(?:buena )?conducta",
+    name: "(?:buen )?comportamiento(?: respetuoso)?|(?:buena )?conducta",
     // «El comportamiento de los materiales».
     phrase:
-      "\\b(?:buen|mal|correcto|adecuado|inadecuado) comportamiento\\b(?! del?\\b)" +
+      "\\b(?:buen|mal|correcto|adecuado|inadecuado) comportamiento\\b(?! (?:del?|\\w+ic[oa]|estructural|ambiental)\\b)" +
       `|\\b(?:comportamiento|conducta) (?:\\w+ )?(?:en|durante) ${THE}${CLASS}\\b` +
       "|\\bse (?:porta|comporta) (?:\\w+ )?(?:bien|mal|correctamente|adecuadamente)\\b",
     criterion: "\\bcomportamiento|\\bconductas?\\b|\\bconvivencia\\b",
   },
   actitud: {
-    name: "(?:buena )?actitud(?: (?:positiva|participativa|general|personal))?",
+    name: "(?:buena )?actitud(?: (?:positiva|participativa|respetuosa|general|personal))?",
     // «Actitud crítica», «actitud científica».
     phrase:
-      "\\b(?:buena|mala|mejor) actitud\\b(?! (?:critica|cientifica))" +
-      "|\\bactitud (?:positiva|negativa|pasiva|participativa|correcta|incorrecta|adecuada|inadecuada)\\b" +
+      `\\b(?:buena|mala|mejor) actitud\\b(?! (?:critica|cientifica))${TOWARDS_LEARNING}` +
+      `|\\bactitud (?:positiva|negativa|pasiva|participativa|correcta|incorrecta|adecuada|inadecuada)\\b${TOWARDS_LEARNING}` +
       `|\\bactitud (?:en|ante|hacia|durante|frente a) ${THE}(?:${CLASS}|trabajo|tareas?|asignatura|materia|area)\\b`,
     criterion: "\\bactitud",
   },
   asistencia: {
     name: "asistencia",
-    // «Asistencia sanitaria».
-    phrase: `\\basist\\w+ (?:\\w+ ){0,2}?a (?:todas )?${THE}${CLASS}\\b|\\bfaltas? (?:\\w+ )?(?:de asistencia|a clase)\\b`,
+    // «Asistencia sanitaria», «asiste a un grupo de personas mayores».
+    phrase: `\\basist\\w+ (?:\\w+ ){0,2}?(?:al|a(?: tod[ao]s)?(?: (?:las?|los|sus?))?) (?:clases?|aula|taller(?:es)?|sesion(?:es)?)\\b|\\basist\\w+ (?:regularmente|con regularidad)\\b${TO_CLASS}|\\bfaltas? (?:\\w+ )?(?:de asistencia|a clase)\\b`,
     criterion: "\\basistencia\\b",
   },
   // «Tarea» alone is what learners do in class, and «derechos y deberes» are the citizens'.
@@ -93,6 +101,7 @@ const FAMILIES = {
     criterion: "\\btrabajo diario\\b|\\bdeberes\\b|\\btareas (?:para|de) casa\\b",
   },
   ortografia: {
+    name: "(?:no )?comete (?:\\w+ )?faltas",
     phrase: "\\bortografi\\w*|\\btildes?\\b|\\bsin faltas\\b",
     criterion:
       "\\bortografi|\\bnormas (?:\\w+ ){0,3}?(?:gramaticales|linguisticas|de la lengua|de escritura)\\b" +

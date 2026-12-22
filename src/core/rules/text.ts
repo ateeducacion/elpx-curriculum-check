@@ -18,7 +18,9 @@ const ACTIVITY = new Set([
 ]);
 export const TOOL_OR_SELF = new Set(["checklist", "rubric"]);
 /** What teachers use to value what learners produce, on lowercase text without accents. */
-const TOOL_NAMES = "\\brubricas?\\b|\\blistas? de cotejo\\b|\\bescalas? de valoracion\\b|\\bdianas?\\b";
+const OTHER_TOOL_NAMES = "\\blistas? de cotejo\\b|\\bescalas? de valoracion\\b|\\bdianas?\\b";
+export const TOOL_NAMES = `\\brubricas?\\b|${OTHER_TOOL_NAMES}`;
+export const OTHER_TOOLS = rx(OTHER_TOOL_NAMES);
 export const TOOLS = rx(TOOL_NAMES);
 export const TOOL_FIRST = rx(`^(?:${TOOL_NAMES})`);
 const INFORMATIVE = new Set([

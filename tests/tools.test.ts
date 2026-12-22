@@ -95,6 +95,10 @@ function only(idevices: Idevice[], given?: Given): [string, string] {
   return [`${first!.status} ${first!.target}`, first!.message];
 }
 
+const table = (head: readonly string[], ...rows: (readonly string[])[]) =>
+  `<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead>${rows
+    .map((row) => `<tr>${row.map((c) => `<td>${c}</td>`).join("")}</tr>`)
+    .join("")}</table>`;
 const reversed = [...LEVELS].reverse();
 const OFFICIAL_ROW = { "Criterio 6.1": officialOf(A) };
 
@@ -133,6 +137,17 @@ describe("the official rubric of the criterion", () => {
     const [status, message] = only([tool]);
     expect(status).toBe(`PASS crit:${A}`);
     expect(message).toStartWith("Es la rúbrica oficial del criterio.");
+  });
+
+  test("passes under its criterion, and not with text that nobody compared", () => {
+    const over = (cell: string) => only([idevice({ htmlView: table([cell], LEVELS, officialOf(A)) })]);
+    for (const cell of [`Criterio ${A}`, `6.1. ${DEFINITIONS[A]}`, "Rúbrica LOMLOE Canarias"]) {
+      expect([cell, over(cell)[0]]).toEqual([cell, `PASS crit:${A}`]);
+    }
+    const [status, message] = over("Se resta un punto si no participa");
+    expect(status).toBe(`REVIEW crit:${A}`);
+    expect(message).not.toContain("Es la rúbrica oficial");
+    expect(message).toContain("otro texto que no se ha comparado: «Se resta un punto si no participa»");
   });
 
   const swapped = [officialOf(A)[1]!, officialOf(A)[0]!, ...officialOf(A).slice(2)];
@@ -184,10 +199,33 @@ describe("a tool said to be official", () => {
       "Rúbrica propia. Currículo LOMLOE",
       "La rúbrica y el currículo LOMLOE",
       "Un ejemplo con descriptores sintéticos.",
+      "Puedes consultar las rúbricas oficiales de la Consejería en su web.",
+      "Rúbrica propia, distinta de la rúbrica LOMLOE.",
+      "Esta rúbrica sustituye a la rúbrica oficial.",
+      "La rúbrica está alineada con la LOMLOE.",
+      "Lista que concreta la rúbrica oficial",
     ]) {
       expect([text, claimsOfficial(text)]).toEqual([text, false]);
     }
     expect(only([guide("No es la rúbrica oficial."), mine])[1]).toStartWith("Es una herramienta propia");
+  });
+  test("with the official text in another layout is not said to differ", () => {
+    const [low, pass, good, best] = officialOf(A) as [string, string, string, string];
+    for (const html of [
+      table(["Criterio", ...LEVELS, "Peso"], ["6.1", low, pass, good, best, "20 %"]),
+      `<p>Rúbrica</p>${table(["Nivel", "Descriptor"], ...LEVELS.map((level, n) => [level, officialOf(A)[n]!]))}`,
+      table(["", "Insuficiente", "Suficiente", "Bien", "Notable", "Sobresaliente"], ["6.1", low, "a", "b", good, best]),
+    ]) {
+      for (const idevices of [[LOMLOE_GUIDE, idevice({ htmlView: html })], [idevice({ htmlView: html })]]) {
+        const [status, message] = only(idevices);
+        expect([html, status]).toEqual([html, `REVIEW crit:${A}`]);
+        expect(message).toStartWith("Tiene descriptores de la rúbrica oficial, pero está dispuesta de otra forma");
+        expect(message).not.toContain("no coincide");
+      }
+    }
+    // With other text, it does differ, whatever its layout.
+    const other = idevice({ htmlView: table(["", "Mejorable", "Bien", "Excelente"], ["Paisaje", ...MINE.slice(1)]) });
+    expect(only([LOMLOE_GUIDE, other])[1]).toStartWith("La rúbrica no coincide con la oficial");
   });
   test("is the one that is, and not another beside it", () => {
     const official = rubric("Rúbrica del criterio", OFFICIAL_ROW);
@@ -217,6 +255,24 @@ describe("aspects that are not in the criterion", () => {
   test("beside the official rows, take the PASS away", () => {
     expect(only([rubric("Rúbrica", { Puntualidad: officialOf(A) })])[0]).toStartWith("REVIEW");
   });
+  test("are looked for in every cell, and not only in the rows", () => {
+    const late = "Puntualidad: se resta un punto por entregar tarde";
+    for (const html of [
+      table(LEVELS, officialOf(A), [late]),
+      table([late], LEVELS, officialOf(A)),
+      table([late, "x"], ["", ...LEVELS], ["Paisaje", ...MINE]),
+      table(["", ...LEVELS], ["Paisaje", ...MINE], [late]),
+      table([late, ...LEVELS], ["Paisaje", ...MINE]),
+      `<h3>Rúbrica del trabajo</h3>${table([late, "mal", "bien"], ["Paisaje", "c", "d"])}`,
+    ]) {
+      const [status, message] = only([idevice({ htmlView: html })]);
+      expect([html, status]).toEqual([html, `REVIEW crit:${A}`]);
+      expect(message).toContain(`«${late}»`);
+    }
+    const { categories, ...rest } = data("Rúbrica", OFFICIAL_ROW);
+    const surplus = { ...rest, categories: [...categories, "Limpieza"] };
+    expect(only([idevice({ type: "rubric", htmlView: payload(surplus) })])[1]).toContain("«Limpieza»");
+  });
   test("orthography is unrelated only where the criterion does not mention it", () => {
     const tool = rubric("Rúbrica", { Texto: ["Tiene faltas de ortografía.", "Alguna.", "Pocas.", "Ninguna."] });
     expect(only([tool], { codes: [LANGUAGE] })[1]).toContain("No se han encontrado aspectos ajenos");
@@ -226,20 +282,50 @@ describe("aspects that are not in the criterion", () => {
   test.each<[Aspect, string[]]>([
     [
       "puntualidad",
-      ["Puntualidad", "Entrega el trabajo a tiempo", "No entrega la tarea en el plazo fijado", "Fecha de entrega"],
+      [
+        "Puntualidad",
+        "Entrega el trabajo a tiempo",
+        "No entrega la tarea en el plazo fijado",
+        "Fecha de entrega",
+        "Puntual",
+        "Es puntual",
+        "Entrega tardía",
+        "Respeta la fecha límite",
+        "Llega tarde a clase",
+        "Presenta el trabajo con retraso",
+      ],
     ],
     [
       "limpieza",
-      ["Orden y limpieza", "Limpieza del cuaderno", "Presenta con mucha limpieza.", "El cuaderno está limpio"],
+      [
+        "Orden y limpieza",
+        "Limpieza del cuaderno",
+        "Presenta con mucha limpieza.",
+        "El cuaderno está limpio",
+        "Trabajo aseado",
+      ],
     ],
     ["letra", ["Buena letra", "La letra es muy clara", "Caligrafía", "Letra"]],
     [
       "presentacion",
       ["Presentación", "2. Presentación del trabajo (10 %)", "Cuida la presentación", "Orden, presentación"],
     ],
-    ["comportamiento", ["Comportamiento", "Buen comportamiento en la salida", "Se comporta correctamente"]],
-    ["actitud", ["Actitud", "Muestra una actitud positiva", "Actitud y trabajo en equipo", "Actitud ante el trabajo"]],
-    ["asistencia", ["Asistencia", "Asiste a todas las clases", "Asistencia y participación"]],
+    [
+      "comportamiento",
+      ["Comportamiento", "Buen comportamiento en la salida", "Se comporta correctamente", "Comportamiento respetuoso"],
+    ],
+    [
+      "actitud",
+      [
+        "Actitud",
+        "Muestra una actitud positiva",
+        "Actitud y trabajo en equipo",
+        "Actitud ante el trabajo",
+        "Actitud respetuosa",
+        "Actitud positiva hacia la materia",
+      ],
+    ],
+    ["asistencia", ["Asistencia", "Asiste a todas las clases", "Asistencia y participación", "Asiste regularmente"]],
     [
       "trabajo diario",
       [
@@ -251,7 +337,7 @@ describe("aspects that are not in the criterion", () => {
         "Deberes",
       ],
     ],
-    ["ortografia", ["Ortografía", "Escribe sin faltas", "Pone las tildes"]],
+    ["ortografia", ["Ortografía", "Escribe sin faltas", "Pone las tildes", "Comete faltas"]],
   ])("%s", (aspect, all) => {
     for (const text of all) expect([text, unrelatedAspect(text, new Set())]).toEqual([text, aspect]);
     for (const text of all) expect([text, unrelatedAspect(text, new Set([aspect]))]).toEqual([text, null]);
@@ -281,6 +367,18 @@ describe("aspects that are not in the criterion", () => {
       "Llega a conclusiones a tiempo real",
       "No se valora la presentación",
       "La ortografía no se tiene en cuenta.",
+      "Presenta los hechos en la fecha en que ocurrieron",
+      "Presenta las tareas de la tarde",
+      "Llega a tiempo a la pelota",
+      "Asiste a un grupo de personas mayores",
+      "Buen comportamiento térmico",
+      "Trabaja con limpieza en el laboratorio",
+      "Aplica con limpieza el color",
+      "Presentación ordenada de los argumentos",
+      "Buena presentación y defensa de sus conclusiones",
+      "Presentación del trabajo oral",
+      "Muestra una actitud positiva hacia la conservación del entorno",
+      "Actitud respetuosa con el medio natural",
       "",
     ]) {
       expect([text, unrelatedAspect(text, new Set())]).toEqual([text, null]);
@@ -314,6 +412,23 @@ describe("which tools", () => {
     ["a rubric that learners see", [rubric("Rúbrica", PUNCTUAL, LEVELS, formative)]],
     ["peer assessment in teacher mode", [rubric("Rúbrica de coevaluación", PUNCTUAL)]],
     ["a table of self-assessment", [rubric("Rúbrica", PUNCTUAL, LEVELS, { blockName: "Autoevaluación" })]],
+    ["a rubric on a page of self-assessment", [rubric("Rúbrica", PUNCTUAL, LEVELS, { pageName: "Autoevaluación" })]],
+    [
+      "a table under a heading of self-assessment",
+      [
+        idevice({
+          htmlView: `<h3>Autoevaluación del alumnado</h3>${table(["", "Mejorable", "Bien"], ["Limpieza", "", ""])}`,
+        }),
+      ],
+    ],
+    [
+      "a table with a caption, under a heading of peer assessment",
+      [
+        idevice({
+          htmlView: `<h3>Coevaluación</h3>${table(["", "Sí", "No"], ["Limpieza", "", ""]).replace("<thead>", "<caption>Lista de cotejo</caption><thead>")}`,
+        }),
+      ],
+    ],
   ])("%s is formative: not read, and the note says it", (_, idevices) => {
     const [status, message] = only(idevices);
     expect(status).toBe("NOT_APPLICABLE null");
@@ -333,6 +448,11 @@ describe("which tools", () => {
     }
   });
 
+  test("a page of assessment that also names self-assessment may have the teacher's", () => {
+    const tool = rubric("Rúbrica", PUNCTUAL, LEVELS, { pageName: "Evaluación y autoevaluación" });
+    expect(only([tool])[1]).toContain("«Puntualidad»");
+  });
+
   test("a teacher's checklist is one", () => {
     const list = checklist("Lista de cotejo", ["Relaciona los elementos", "Entrega a tiempo"]);
     expect(only([list])[1]).toContain("«Entrega a tiempo»");
@@ -342,15 +462,11 @@ describe("which tools", () => {
     );
   });
 
-  const table = (head: string[], ...rows: string[][]) =>
-    `<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead>${rows
-      .map((row) => `<tr>${row.map((c) => `<td>${c}</td>`).join("")}</tr>`)
-      .join("")}</table>`;
   const inGuide = { teacherOnly: false, learnerVisible: true };
   test("and the tables of the guide that name levels or a tool", () => {
     for (const html of [
       table(["Aspecto", "Excelente", "Bueno", "Regular"], ["Limpieza", "a", "b", "c"]),
-      table(["Indicador", "Sí", "No"], ["Limpieza", "", ""]),
+      `<h3>Lista de cotejo</h3>${table(["Indicador", "Sí", "No"], ["Limpieza", "", ""])}`,
       `<h3>Rúbrica del cuaderno</h3>${table(["Aspecto", "4", "3"], ["Limpieza", "a", "b"])}`,
       table(["Limpieza"], ["Relaciona"]).replace("<thead>", "<caption>Lista de cotejo</caption><thead>"),
     ]) {
@@ -371,7 +487,7 @@ describe("which tools", () => {
     expect(message).toContain("«Puntualidad en la entrega»");
     for (const html of [
       table(["Aspecto", ...LEVELS], ["Conceptos", ...FREQUENCY], ["Limpieza", ...FREQUENCY], ["Letra", ...FREQUENCY]),
-      table(["Indicador", "Sí", "No"], ["Conceptos", "Sí", "No"], ["Limpieza", "No", "Sí"], ["Letra", "Sí", "No"]),
+      `<p>Lista de cotejo</p>${table(["Indicador", "Sí", "No"], ["Conceptos", "Sí", "No"], ["Limpieza", "No", "Sí"], ["Letra", "Sí", "No"])}`,
       `<p>Rúbrica</p>${table(["Aspecto", "4", "3", "2", "1"], ["Limpieza", ...FREQUENCY], ["Letra", ...FREQUENCY])}`,
     ]) {
       expect([html, quoted(html)[1]]).toEqual([html, expect.stringContaining("«Limpieza», «Letra»")]);
@@ -401,6 +517,8 @@ describe("which tools", () => {
       { htmlView: table(["Sesión", "Tarea"], ["1", "Limpieza"]), ...inGuide },
       { htmlView: table(["Recurso", "Enlace"], ["Limpieza", "a"]), ...inGuide },
       { htmlView: `<p>Rúbrica</p>${table(["Instrumento", "Herramienta"], ["Limpieza", "Rúbrica"])}`, ...inGuide },
+      { htmlView: table(["Actividad", "Básico", "Medio", "Avanzado"], ["Limpieza", "a", "b", "c"]) },
+      { htmlView: table(["Material", "Sí", "No"], ["Limpieza", "x", ""]) },
       { htmlView: levels, ...inGuide, pageName: "Los volcanes" },
       { htmlView: `<div style="display:none">${levels}</div>`, ...inGuide },
     ]) {
@@ -457,6 +575,34 @@ describe("the criterion of a tool", () => {
     expect(only([rubric("Rúbrica", actitud)], given)[1]).not.toContain("«Actitud»");
     expect(only([rubric("Rúbrica", { Limpieza: MINE })], given)[1]).toContain("«Limpieza»");
     expect(only([rubric(`Rúbrica de ${A}`, actitud)], given)[1]).toContain("«Actitud»");
+  });
+  test("is not a declared one when it names another", () => {
+    for (const idevices of [
+      [LOMLOE_GUIDE, rubric(`Rúbrica de ${OWN}`, { x: MINE })],
+      [guide(`Herramienta: rúbrica oficial (${OWN})`), rubric("Rúbrica", { x: MINE })],
+    ]) {
+      const [status, message] = only(idevices);
+      expect(status).toBe(`REVIEW crit:${OWN}`);
+      expect(message).toStartWith(`Corresponde a un criterio que el recurso no declara (${OWN}).`);
+      expect(message).not.toContain("no coincide");
+    }
+    // With a code that is not in the curriculum there is no text to compare with.
+    const unknown = only([rubric("Rúbrica de X01CE1.1", { x: MINE })]);
+    expect(unknown[0]).toBe("REVIEW crit:X01CE1.1");
+    expect(unknown[1]).toContain("No se conoce el texto del criterio");
+    // The claim is about that one, and not about the tool of A.
+    const claim = guide(`Se usa la rúbrica oficial de ${OWN}.`);
+    expect(only([claim, rubric(`Rúbrica de ${A}`, { x: MINE })])[1]).toStartWith("Es una herramienta propia");
+  });
+  test("is not the one of a different tool of the guide", () => {
+    const given = { codes: [A, B] };
+    const maqueta = rubric("Rúbrica de la maqueta", { x: MINE });
+    const cuaderno = guide(`Herramienta: rúbrica LOMLOE del criterio y rúbrica del cuaderno (${A})`);
+    const [status, message] = only([cuaderno, maqueta], given);
+    expect(status).toBe("REVIEW null");
+    expect(message).toContain("No consta a qué criterio corresponde");
+    const both = [cuaderno, guide(`Herramienta: rúbrica de la maqueta (${B})`), maqueta];
+    expect(only(both, given)[0]).toBe(`REVIEW crit:${B}`);
   });
   test("may be several, each with its rows", () => {
     const both = rubric(`Rúbrica de ${A} y ${B}`, { [A]: officialOf(A), [B]: officialOf(B) });
@@ -556,6 +702,19 @@ test("long untrusted texts take linear time", () => {
   results([idevice({ htmlView: `<table>${cells}</table>` })]);
   expect(performance.now() - start).toBeLessThan(4000);
 });
+
+test("the guide is read once, and not for each tool", () => {
+  const text = "<p>Se valora con una rúbrica.</p>".repeat(100_000);
+  const tools = Array.from({ length: 100 }, () => rubric("Rúbrica", { x: MINE }));
+  const time = (idevices: Idevice[]) => {
+    const start = performance.now();
+    results(idevices);
+    return performance.now() - start;
+  };
+  const long = idevice({ htmlView: text });
+  const one = time([long, tools[0]!]);
+  expect(time([long, ...tools])).toBeLessThan(3 * one + 1000);
+}, 60_000);
 
 describe("the corpus", () => {
   let resource: Package;

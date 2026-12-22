@@ -136,6 +136,11 @@ const ADVICE = {
     what: "No es un error: el profesorado puede concretar la rúbrica LOMLOE Canarias en su propia herramienta. Solo debe valorar los aprendizajes que describe el criterio.",
     todo: "Si cada fila valora el criterio, no hay nada que cambiar.",
   },
+  "SA-010 REVIEW incompleta": {
+    title: "La herramienta no se ha podido comparar entera con el criterio",
+    what: "Aquello con lo que se califica solo debe valorar los aprendizajes que describe el criterio.",
+    todo: "Compárala tú con el criterio y corrige su código si no es el que has declarado.",
+  },
   "SA-010 REVIEW ajenos": {
     title: "La herramienta valora aspectos que no están en el criterio",
     what: "Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio. Aspectos como la puntualidad o la presentación no forman parte de él, y las Instrucciones de evaluación no permiten calificarlos.",
@@ -893,7 +898,9 @@ function finding(result, details) {
       : result.rule === "TPL-001" && !result.message.includes("sin borrar")
         ? " recomendaciones"
         : result.rule === "SA-010"
-          ? `${result.message.includes("no coincide con la oficial") ? " oficial" : ""}${/ valora aspectos .*: «/.test(result.message) ? " ajenos" : ""}`
+          ? /no declara|de otra forma|no se ha comparado: «/.test(result.message) && !/ valora aspectos .*: «/.test(result.message)
+            ? " incompleta"
+            : `${result.message.includes("no coincide con la oficial") ? " oficial" : ""}${/ valora aspectos .*: «/.test(result.message) ? " ajenos" : ""}`
           : "";
   const texts = state.general ? { ...ADVICE, ...ADVICE_GENERAL } : ADVICE;
   const advice = texts[`${result.rule} ${result.status} ${result.target}`] ?? texts[`${result.rule} ${result.status}${variant}`];
