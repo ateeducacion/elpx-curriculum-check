@@ -202,6 +202,7 @@ describe("XML", () => {
       "two roots": "<ode/><ode/>",
       "text after the root": "<ode/>x",
       "undefined entity": "<ode>&nbsp;</ode>",
+      "another's closing tag": "<ode><a></b></ode>",
       "loose ampersand": "<ode>a & b</ode>",
       "reference to a forbidden character": "<ode>&#0;</ode>",
       "reference to a surrogate": "<ode>&#xD800;</ode>",

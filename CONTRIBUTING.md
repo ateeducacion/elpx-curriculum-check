@@ -31,7 +31,8 @@ El código TypeScript ([#68](https://github.com/ateeducacion/elpx-curriculum-che
 ```bash
 bun install --frozen-lockfile
 bun run lint && bun run format --check && bun run typecheck
-bun run test    # falla por debajo del 90 % de líneas o funciones en cualquier archivo
+bun run test               # falla por debajo del 90 % de líneas o funciones en cualquier archivo
+bun scripts/mutation.ts    # todos los mutantes deben morir
 ```
 
 ### Mutantes de código
@@ -53,6 +54,8 @@ _mutant(
 - **El texto sustituido aparece una sola vez en su archivo.** Si alguien reformatea esa línea, el mutante se rompe (`tests/test_mutation.py` lo detecta) y hay que volver a revisarlo.
 - **Para probar solo unos pocos,** pasa parte de sus nombres: `uv run python scripts/mutation.py cover`.
 - **Antes de aplicar ningún mutante,** cada conjunto de tests que corre un mutante tiene que pasar sin mutar. Un filtro que no casa con ningún nombre falla. Un mutante mata si los tests fallan, se cuelgan o no llegan a ejecutarse (un error de importación).
+
+Los de TypeScript están en `scripts/mutants.ts` y se ejecutan con `bun scripts/mutation.ts`, varios a la vez. Cada uno pasa por todas las pruebas unitarias, así que no hace falta indicar cuáles. Solo cambia una cosa: un mutante que no se puede cargar, por un error de sintaxis o de importación, no cuenta como muerto y hay que corregirlo.
 
 No tiene que ver con las mutaciones de `evaluation/mutations.json`. Aquellas cambian el **recurso** para medir las reglas; estas cambian el **código** para medir los tests.
 

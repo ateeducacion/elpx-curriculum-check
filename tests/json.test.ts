@@ -43,3 +43,8 @@ test("a string that never closes is read in linear time", () => {
   }
   expect(loadJson(`["${'\\"'.repeat(1000)}"]`)).toEqual(['"'.repeat(1000)]);
 });
+
+test("the brackets after an escaped quote are still in the string", () => {
+  const value = `"${"[".repeat(100)}`;
+  expect(loadJson(JSON.stringify(value))).toBe(value);
+});

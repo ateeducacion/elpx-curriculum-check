@@ -141,6 +141,9 @@ test("only a game is a game", () => {
   expect(gameData(encode({ candadoText: "a" }))).toEqual({ candadoText: "a" });
   for (const data of [{ other: 1 }, [1], null, "typeGame"]) expect(gameData(encode(data))).toBeNull();
   expect(gameData("%zz")).toBeNull();
+  // %D2 is «@»; in its place, the first half of an emoji.
+  const half = encode({ typeGame: "@" }).replace("%D2", "%uD8AF");
+  expect(gameData(half)).toEqual({ typeGame: "\ufffd" });
   const long = (size: number) => encode({ typeGame: "" }) + "%B2".repeat(size);
   expect(gameData(long(100))).toEqual({ typeGame: "" });
   expect(gameData(long(20_000))).toBeNull();
