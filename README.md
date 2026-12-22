@@ -4,7 +4,7 @@
 [![Web](https://img.shields.io/github/deployments/ateeducacion/elpx-curriculum-check/github-pages?label=web&logo=github)](https://ateeducacion.github.io/elpx-curriculum-check/)
 [![Coverage](https://codecov.io/gh/ateeducacion/elpx-curriculum-check/graph/badge.svg)](https://codecov.io/gh/ateeducacion/elpx-curriculum-check)
 [![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776ab?logo=python&logoColor=white)](pyproject.toml)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
 ![Estado: experimental](https://img.shields.io/badge/estado-experimental-orange)
 
 Proyecto experimental para el análisis y la validación de la alineación curricular de recursos educativos abiertos (REA) y situaciones de aprendizaje (SA) creados con eXeLearning (.elpx), mediante inteligencia artificial y técnicas de verificación formal (Lean y Z3), utilizando el currículo LOMLOE como referencia.
@@ -106,4 +106,4 @@ uv run pytest
 
 ## Licencia
 
-Código y documentación original bajo [GNU GPL v3.0](LICENSE) (GPL-3.0-only). Los datos curriculares conservan las condiciones indicadas en su [licencia de datos](https://github.com/ateeducacion/curriculo_lomloe_canarias/blob/main/LICENCIA-DATOS.md), y los REA y demás materiales de terceros conservan sus propias licencias. No se deben redistribuir recursos sin autorización o licencia compatible.
+Código y documentación original bajo [GNU AGPL v3.0](LICENSE) o posterior (AGPL-3.0-or-later). Los datos curriculares conservan las condiciones indicadas en su [licencia de datos](https://github.com/ateeducacion/curriculo_lomloe_canarias/blob/main/LICENCIA-DATOS.md), y los REA y demás materiales de terceros conservan sus propias licencias. No se deben redistribuir recursos sin autorización o licencia compatible.

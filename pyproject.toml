@@ -3,7 +3,7 @@ name = "elpx-curriculum-check"
 version = "0.1.0"
 description = "Experimental curriculum alignment checks for eXeLearning ELPX packages"
 readme = "README.md"
-license = "GPL-3.0-only"
+license = "AGPL-3.0-or-later"
 requires-python = ">=3.12"
 dependencies = []
 
