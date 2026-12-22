@@ -15,7 +15,7 @@ El proyecto está en fase experimental. Antes de implementar una nueva regla, ab
 - Para cambios de interpretación curricular, enlazar la fuente y solicitar revisión de una persona con competencia pedagógica. No modificar el corpus de origen desde este proyecto.
 - Seguir [AGENTS.md](AGENTS.md) y [SECURITY.md](SECURITY.md).
 
-Las contribuciones originales se distribuyen bajo la licencia del proyecto (GPL-3.0-only). No incorporar material de terceros sin comprobar sus condiciones de uso.
+Las contribuciones originales se distribuyen bajo la licencia del proyecto (AGPL-3.0-or-later). No incorporar material de terceros sin comprobar sus condiciones de uso.
 
 Antes de abrir un PR, ejecutar las pruebas y el linter (necesitan [uv](https://docs.astral.sh/uv/); la primera vez descargan y verifican el currículo y el corpus fijados en `sources.json`):
 
