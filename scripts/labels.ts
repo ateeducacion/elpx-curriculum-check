@@ -184,7 +184,7 @@ function compare(label: ResourceLabel, pkg: Package, curriculum: Curriculum) {
     : `no se detecta${unsure}`;
   // The rules are measured with the type teachers gave, so that a wrong detection does not count twice.
   const declared = { resourceType: kind, includesEvaluation: value === "oa_with_evaluation" };
-  const { results } = check(pkg, curriculum, { ...declared, ...label.options, scope });
+  const { results } = check(pkg, curriculum, { ...label.options, ...declared, scope });
   const actual = new Set(results.map(findingKey));
   const reported = results.filter(({ status }) => status !== "PASS" && status !== "NOT_APPLICABLE").map(findingKey);
   const expected = label.expected?.map(findingKey);
@@ -274,17 +274,59 @@ async function readFolder(folder: string, wanted: ReadonlySet<string>): Promise<
 
 export const RESOURCES = join(import.meta.dir, "../evaluation/resources.json");
 
+/** What is wrong with the labels: what the schema says, and the contradictions it cannot express. */
+export function labelProblems(labels: unknown): string[] {
+  const errors = labelErrors(labels);
+  if (errors.length) return errors;
+  const all = labels as (Label | ResourceLabel)[];
+  const resources = all.filter((label): label is ResourceLabel => "criteria" in label);
+  const repeated = (values: string[]) => [...new Set(values.filter((each, n) => values.indexOf(each) !== n))];
+  const problems = [
+    ...repeated(all.map(({ id }) => id)).map((id) => `${id}: el id está repetido.`),
+    ...repeated(resources.map(({ source }) => source.sha256)).map((hash) => {
+      const same = resources.filter(({ source }) => source.sha256 === hash).map(({ id }) => id);
+      return `${same.join(" y ")}: son el mismo .elpx.`;
+    }),
+  ];
+  for (const { id, resource_type: type, criteria, reviewers } of resources) {
+    problems.push(...repeated(criteria.map(({ code }) => code)).map((code) => `${id}: ${code} está repetido.`));
+    const decided = [
+      { ...type, name: "tipología" },
+      ...criteria.map(({ code, worked, answers, decision }) => ({
+        ...{ name: code, value: worked, answers: answers.map(valueOf), decision: decision && valueOf(decision) },
+      })),
+    ];
+    for (const { name, value, answers, decision } of decided) {
+      const people = [...answers, ...(decision ? [decision] : [])].map(({ reviewer }) => reviewer);
+      const wrong = (message: string) => problems.push(`${id}: ${name}: ${message}`);
+      if (repeated(people).length) wrong("una misma persona responde dos veces.");
+      if (!people.every((each) => reviewers.includes(each))) wrong("responde alguien que no está en reviewers.");
+      // The schema asks for a decision in what is adjudicated, and only there.
+      if ((answers[0]!.value === answers[1]!.value) === Boolean(decision)) {
+        wrong("agreement no corresponde a las dos respuestas.");
+      }
+      if (value !== (decision ?? answers[0]!).value) wrong("el valor final no es el acordado ni el decidido.");
+    }
+  }
+  return problems;
+}
+const valueOf = ({ reviewer, worked }: WorkedAnswer) => ({ reviewer, value: worked });
+
 /** The labels of the file; none when it does not exist yet. */
 export async function readLabels(path: string): Promise<ResourceLabel[]> {
   const file = Bun.file(path);
   const labels: unknown = (await file.exists()) ? await file.json() : [];
-  const errors = labelErrors(labels);
-  if (errors.length) throw new Error(`${path} no sigue el esquema:\n${errors.join("\n")}`);
+  const errors = labelProblems(labels);
+  if (errors.length) throw new Error(`${path} no es válido: ${errors.join("; ")}`);
   return labels as ResourceLabel[];
 }
 
+/** Text for a terminal, which would obey the control characters of a package or a sheet. */
+export const printable = (lines: string[]) => lines.map((line) => line.replace(/\p{Cc}/gu, " ")).join("\n");
+
 /** The exit code. */
-export async function main(args: string[], print: (text: string) => void, path = RESOURCES): Promise<number> {
+export async function main(args: string[], write: (text: string) => void, path = RESOURCES): Promise<number> {
+  const print = (...lines: string[]) => write(printable(lines));
   const [folder, ...others] = args;
   if (!folder || others.length) {
     print("Uso: bun scripts/labels.ts CARPETA");
@@ -299,10 +341,9 @@ export async function main(args: string[], print: (text: string) => void, path =
     if (!labels.length) return 0;
     const packages = await readFolder(folder, new Set(labels.map(({ source }) => source.sha256)));
     const curriculum = await pinnedCurriculum();
-    if (teachers.length)
-      print(["# Recursos etiquetados por docentes", ...measure(teachers, packages, curriculum)].join("\n"));
+    if (teachers.length) print("# Recursos etiquetados por docentes", ...measure(teachers, packages, curriculum));
     if (synthetic.length) {
-      print(["# Recursos sintéticos: no son datos docentes", ...measure(synthetic, packages, curriculum)].join("\n"));
+      print("# Recursos sintéticos: no son datos docentes", ...measure(synthetic, packages, curriculum));
     }
     return 0;
   } catch (error) {

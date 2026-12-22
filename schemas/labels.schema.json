@@ -182,7 +182,18 @@
           "criteria",
           "reviewers",
           "resource_type"
-        ]
+        ],
+        "properties": {
+          "criteria": {
+            "minItems": 1
+          },
+          "reviewers": {
+            "minItems": 2,
+            "uniqueItems": true
+          },
+          "mutation": false,
+          "fixed": false
+        }
       }
     },
     "resource": {
@@ -389,7 +400,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "pattern": "^crit:"
+          "pattern": "^crit:[A-Z0-9]+CE\\d+\\.\\d+$"
         },
         "worked": {
           "description": "Si el recurso trabaja el criterio: la respuesta común o la de quien decide. Sin una evidencia localizable, como mucho es partial.",
@@ -436,25 +447,41 @@
       "allOf": [
         {
           "$ref": "#/$defs/agreed"
-        }
-      ],
-      "if": {
-        "properties": {
-          "worked": {
-            "const": "yes"
+        },
+        {
+          "if": {
+            "properties": {
+              "worked": {
+                "const": "yes"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "evidence"
+            ],
+            "properties": {
+              "evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "worked": {
+                "const": "no"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": false
+            }
           }
         }
-      },
-      "then": {
-        "required": [
-          "evidence"
-        ],
-        "properties": {
-          "evidence": {
-            "minItems": 1
-          }
-        }
-      }
+      ]
     },
     "agreed": {
       "description": "Acuerdo entre los dos revisores. Si no coinciden, decide una tercera persona (decision) y se conservan las dos respuestas.",

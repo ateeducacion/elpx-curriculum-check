@@ -93,6 +93,8 @@ bun scripts/labels.ts CARPETA
 
 - **Acuerdo entre revisores** en `worked`: en cuántos criterios coinciden y la kappa de Cohen, sin ponderar, para cada pareja de revisores y con las respuestas anteriores a la decisión.
 - **Tipología**, detectada sin declararla: en cuántos recursos acierta OA o SA y, en los OA, si incluyen evaluación. Una detección de confianza baja no cuenta como detección, porque las reglas tampoco la usan.
-- **Reglas**: los resultados esperados que salen, los que faltan y los que sobran, con la tipología que dieron los docentes.
+- **Reglas**: los resultados esperados que salen, los que faltan y los que sobran, con la tipología que dieron los docentes, aunque `options` diga otra.
+
+Antes de medir se comprueba que las etiquetas no se contradigan, también si se han editado a mano: respuestas y acuerdo, personas repetidas, criterios repetidos o un mismo `.elpx` con dos identificadores.
 
 La tipología y las reglas se miden aparte en `evaluation` y en `tuning`; solo la primera mide el acierto. Un recurso ficticio se marca con `source.synthetic: true`: sale en un apartado propio, nunca cuenta como dato docente y no puede estar en `evaluation/`.
