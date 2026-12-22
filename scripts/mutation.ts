@@ -42,6 +42,15 @@ async function judge(directory: string): Promise<Verdict> {
   return verdict(loaded, loaded === 0 ? await run(directory, ["test", "--bail"]) : null);
 }
 
+/** What fails in a tree without any mutant. */
+async function failures(directory: string): Promise<string[]> {
+  const child = Bun.spawn([process.execPath, "test"], { cwd: directory, stdout: "ignore", stderr: "pipe" });
+  const output = await child.stderr.text();
+  const code = await child.exited;
+  const lines = output.split("\n").filter((line) => /^(\(fail\)|error:)/.test(line));
+  return code === 0 ? [] : [`exit code ${code}`, ...lines];
+}
+
 /** A copy of what the tests need: they import the mutated copy, not the repository. */
 async function copyTree(directory: string): Promise<void> {
   for (const name of COPIED) await cp(join(ROOT, name), join(directory, name), { recursive: true });
@@ -72,12 +81,14 @@ async function main(filters: string[]): Promise<number> {
     await Promise.all(trees.map((tree) => mkdir(tree).then(() => copyTree(tree))));
     // Without a mutant they must pass, or every mutant would seem dead. All at once, as the mutants run, and again at
     // the end: a test that fails when the machine is busy would kill mutants that nothing checks.
-    const pass = async () => (await Promise.all(trees.map(judge))).every((result) => result === "SURVIVED");
-    const broken = "The tests fail without any mutant applied: no result of this gate is valid.";
-    if (!(await pass())) {
-      console.log(broken);
-      return 1;
-    }
+    const pass = async () => {
+      const outputs = await Promise.all(trees.map(failures));
+      const failing = [...new Set(outputs.flat())];
+      if (!failing.length) return true;
+      console.log(`The tests fail without any mutant applied: no result of this gate is valid.\n${failing.join("\n")}`);
+      return false;
+    };
+    if (!(await pass())) return 1;
     await Promise.all(
       trees.map(async (tree) => {
         for (const { file, mutant } of pending) {
@@ -95,10 +106,7 @@ async function main(filters: string[]): Promise<number> {
         }
       }),
     );
-    if (!(await pass())) {
-      console.log(broken);
-      return 1;
-    }
+    if (!(await pass())) return 1;
   } finally {
     await rm(temporary, { recursive: true });
   }
