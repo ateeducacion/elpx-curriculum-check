@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, firefox, type Page, webkit } from "playwright";
 import { loadCorpus } from "../tests/corpus.ts";
+import { zip } from "../tests/zip.ts";
 import { buildSite } from "./build-site.ts";
 
 const BROWSERS = { chromium, firefox, webkit };
@@ -32,6 +33,20 @@ const origin = server.url.origin;
 const corpus = await loadCorpus();
 const read = async (id: string) => Buffer.from(await corpus.read(`${id}.elpx`));
 const files = { good: await read("valid/lomloe-with-quiz"), stale: await read("edge/lomloe-stale-text") };
+
+const idevice = (type: string, html: string, json = "") =>
+  Buffer.from(
+    zip([
+      {
+        name: "content.xml",
+        data: `<ode><odeNavStructure><odePageId>p</odePageId><odePagStructure><odeComponent><odePageId>p</odePageId><odeIdeviceTypeName>${type}</odeIdeviceTypeName><htmlView>${Bun.escapeHTML(html)}</htmlView><jsonProperties>${Bun.escapeHTML(json)}</jsonProperties></odeComponent></odePagStructure></odeNavStructure></ode>`,
+      },
+    ]),
+  );
+const large = {
+  "etiquetas.elpx": idevice("text", `<p>${"Instrumento: a; ".repeat(32_000)}</p>`),
+  "parrafos.elpx": idevice("text", "", JSON.stringify({ text: "<p>a b</p>".repeat(130_000) })),
+};
 
 const choose = (page: Page, name: string, buffer: Buffer) =>
   page.locator("#file").setInputFiles({ name, mimeType: "application/zip", buffer });
@@ -96,6 +111,15 @@ async function review(page: Page): Promise<void> {
   await page.locator('input[name="kind"][value="oa"]').check();
   await report(page, "tipo.elpx");
   await isReady();
+
+  // More than a call admits in V8, and thousands of instruments in one text: small files that exhausted the memory.
+  for (const [name, buffer] of Object.entries(large)) {
+    await open();
+    await isReady();
+    await page.locator('input[name="kind"][value="sa"]').check();
+    await choose(page, name, buffer);
+    assert.match(await report(page, name), /Lo que está bien/);
+  }
 
   // A browser without what the checker needs is told so, in words a teacher understands.
   await page.addInitScript(() => Reflect.deleteProperty(Map, "groupBy"));
