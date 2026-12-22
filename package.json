@@ -1,0 +1,17 @@
+{
+  "name": "elpx-curriculum-check",
+  "version": "0.1.0",
+  "description": "Experimental curriculum alignment checks for eXeLearning ELPX packages",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "lint": "bun lint src scripts tests",
+    "format": "bun fmt 'src/**/*.ts' 'scripts/**/*.ts' 'tests/**/*.ts' package.json tsconfig.json tsconfig.core.json",
+    "typecheck": "bun check -p tsconfig.core.json && bun check -p tsconfig.json",
+    "test": "bun test --coverage"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0"
+  }
+}

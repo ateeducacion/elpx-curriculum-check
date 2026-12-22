@@ -1,0 +1,23 @@
+[test]
+root = "tests"
+# bun test measures lines and functions, not branches: scripts/mutation.py covers what that misses.
+coverageThreshold = { lines = 0.9, functions = 0.9 }
+
+[fmt]
+printWidth = 120
+
+[lint.rules]
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/consistent-type-imports" = "error"
+"eqeqeq" = ["error", "always"]
+
+# The core runs in a browser worker too: it takes bytes and data, never a runtime or the network.
+[[lint.overrides]]
+files = ["src/core/**/*.ts"]
+
+[lint.overrides.rules]
+"no-console" = "error"
+"no-restricted-imports" = ["error", { patterns = [
+  { group = ["node:*", "bun", "bun:*", "fs", "path", "os", "crypto"], message = "The core must not depend on a runtime." },
+] }]
+"no-restricted-globals" = ["error", "window", "document", "process", "Bun", "self", "location", "fetch", "XMLHttpRequest", "WebSocket"]
