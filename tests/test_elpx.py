@@ -206,6 +206,13 @@ def test_a_page_without_order_has_no_order(tmp_path):
     assert [p.order for p in read_package(package(tmp_path, {"content.xml": xml})).pages] == [None]
 
 
+@pytest.mark.parametrize("order", ["²", "-1", "9" * 5000])
+def test_an_order_that_is_not_a_plain_number_is_no_order(tmp_path, order):
+    """isdigit() accepts «²» and int() does not, nor thousands of digits: both ended in a ValueError."""
+    xml = CONTENT.replace("<odeNavStructures/>", f"<odeNavStructures>{page_xml('p', order=order)}</odeNavStructures>")
+    assert [p.order for p in read_package(package(tmp_path, {"content.xml": xml})).pages] == [None]
+
+
 def _zip_bytes(name, data=b"<x/>"):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:

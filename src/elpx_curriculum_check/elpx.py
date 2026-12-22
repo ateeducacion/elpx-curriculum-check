@@ -214,7 +214,7 @@ def _visible_pages(navs):
         if _properties(n, "odeNavStructureProperties").get("visibility") == "false"
     }
     roots = [n for n in navs if not _child_text(n, "odeParentPageId")]
-    first = _child_text(min(roots, key=lambda n: _order(n)), "odePageId") if roots else None
+    first = _child_text(min(roots, key=_sort_order), "odePageId") if roots else None
 
     def visible(page_id):
         seen = set()  # a loop, not recursion: a chain of thousands of pages would exhaust the stack
@@ -231,8 +231,14 @@ def _visible_pages(navs):
 
 
 def _order(nav):
+    """The page's order, or None. Not isdigit(), which accepts «²»; int() refuses it, and thousands of digits too."""
     order = _child_text(nav, "odeNavStructureOrder") or ""
-    return int(order) if order.isdigit() else float("inf")
+    return int(order) if order.isdecimal() and len(order) <= 15 else None
+
+
+def _sort_order(nav):
+    order = _order(nav)
+    return float("inf") if order is None else order
 
 
 def _extract(root):
@@ -244,13 +250,12 @@ def _extract(root):
     for nav in navs:
         page_id = _child_text(nav, "odePageId") or ""
         page_name = _child_text(nav, "pageName") or ""
-        order_text = _child_text(nav, "odeNavStructureOrder") or ""
         pages.append(
             Page(
                 page_id=page_id,
                 name=page_name,
                 parent_id=_child_text(nav, "odeParentPageId") or "",
-                order=int(order_text) if order_text.isdigit() else None,
+                order=_order(nav),
                 learner_visible=page_id in visible_pages,
             )
         )
