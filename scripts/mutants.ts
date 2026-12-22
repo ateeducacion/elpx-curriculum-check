@@ -418,6 +418,13 @@ export const MUTANTS: Record<string, Mutant[]> = {
   "core/curriculum.ts": [
     ["the report does not pin the curriculum's SHA-256", "sha256: await sha256(bytes)", 'sha256: ""'],
   ],
+  "core/rubrics.ts": [
+    [
+      "the rubric of a cycle is only that of its first course",
+      "for (const criterion of criterios) byCriterion",
+      "for (const criterion of criterios.slice(0, 1)) byCriterion",
+    ],
+  ],
   "core/markdown.ts": [
     ["a page name may inject Markdown links or tables", raw`.replace(/[*_[\]|#]/g, "\\$&")`, ""],
     ["a page name may inject HTML", '.replaceAll("<", "&lt;")', ""],
