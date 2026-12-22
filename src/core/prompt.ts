@@ -57,11 +57,13 @@ export function buildPrompt(
     type === "sa" || report.results.some(({ rule, status }) => rule === "SA-003" && status !== "NOT_APPLICABLE");
   // The extra instruction only when the prompt actually carries teacher recommendations.
   const hasAdvice = pkg.idevices.some((i) => (i.learnerVisible || i.teacherOnly) && adviceText(i).length);
+  const advice =
+    type === "oa" && !assessed ? texts.RULES_ADVICE : `${texts.RULES_ADVICE} ${texts.RULES_ADVICE_ASSESSMENT}`;
   const rules = [
     texts.RULES_COMMON,
     ...(type ? [type === "oa" ? texts.RULES_OA : texts.RULES_SA] : []),
     ...(assessed ? [general ? texts.RULES_ASSESSMENT_GENERAL : texts.RULES_ASSESSMENT] : []),
-    ...(hasAdvice ? [texts.RULES_ADVICE] : []),
+    ...(hasAdvice ? [advice] : []),
     texts.RULES_METACOGNITION,
   ].join("\n");
 

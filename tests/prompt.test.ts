@@ -126,24 +126,18 @@ describe("on the pinned corpus", () => {
     return asked!.replace(official, "");
   };
   const ASSESSMENT = /instrumento|t[eé]cnica|herramienta/i;
-  const ADVICE = /^Sobre las «Recomendaciones para el profesorado»:.*$/m;
 
   test("an OA without assessment is not asked about instruments, techniques or tools", async () => {
     for (const options of [{}, { resourceType: "oa" }]) {
       const request = await requestOf("valid/oa-sin-evaluacion", options);
       expect(request).toContain("Un docente ha preparado un Objeto de Aprendizaje (OA)");
       expect(request).toContain("### Propuestas"); // it goes to the end of the request
-      expect(request.replace(ADVICE, "")).not.toMatch(ASSESSMENT);
+      expect(request).toContain("Sobre las «Recomendaciones para el profesorado»:");
+      expect(request).not.toMatch(ASSESSMENT);
     }
     expect(await requestOf("valid/oa-con-evaluacion", { resourceType: "oa", includesEvaluation: true })).toMatch(
       ASSESSMENT,
     );
-  });
-
-  // A known defect: RULES_ADVICE asks to flag «una técnica o el soporte con el que se valora», whatever the type. This
-  // test fails once it is fixed: then make it a normal one, and leave out ADVICE above.
-  test.failing("nor by the rule about teacher recommendations", async () => {
-    expect(await requestOf("valid/oa-sin-evaluacion", { resourceType: "oa" })).not.toMatch(ASSESSMENT);
   });
 
   test("the leftovers of the template are not content", async () => {

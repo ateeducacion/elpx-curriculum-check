@@ -424,6 +424,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
   ],
   "core/prompt.ts": [
     ["an iDevice's JSON reaches the prompt without the depth limit", "= loadJson(", "= JSON.parse("],
+    ["an OA without assessment is asked about techniques and tools", 'type === "oa" && !assessed ?', "false ?"],
     ["teacher recommendations lose their label in the prompt", '"Recomendación para el profesorado: "', '""'],
     ["hidden text reaches the prompt as content", "textBlocks(htmlView, { skipHidden: true })", "textBlocks(htmlView)"],
     ["the template's guidance boxes go into the prompt", " || isTemplateGuidance(idevice)) continue;", ") continue;"],
