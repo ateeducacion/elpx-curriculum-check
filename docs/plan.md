@@ -5,7 +5,7 @@ El objetivo es una prueba de concepto local, reproducible y pequeña antes de in
 ## Fases
 
 - [ ] **Fase 1: fuentes y corpus de evaluación.** Fijar versiones ELPX y currículo; conseguir muestras sintéticas o autorizadas de REA y SA con casos positivos, negativos y ambiguos. Definir el protocolo de revisión docente.
-- [ ] **Fase 2: extracción segura.** Implementar lector ELPX y adaptador curricular, con CLI mínima en Python, fixtures y tests de seguridad. Registrar formatos y elementos no soportados. *Primera versión hecha ([#2](https://github.com/ateeducacion/elpx-curriculum-check/issues/2)): lector seguro con visibilidad para el alumnado, adaptador del currículo fijado, cinco reglas sobre las declaraciones `lomloe` y `EVD-003` ([#5](https://github.com/ateeducacion/elpx-curriculum-check/issues/5)). La extracción del texto queda para la fase 4, que es la que la necesita (`EVD-002`).*
+- [ ] **Fase 2: extracción segura.** Implementar lector ELPX y adaptador curricular, con CLI mínima, fixtures y tests de seguridad. Registrar formatos y elementos no soportados. *Primera versión hecha ([#2](https://github.com/ateeducacion/elpx-curriculum-check/issues/2)): lector seguro con visibilidad para el alumnado, adaptador del currículo fijado, cinco reglas sobre las declaraciones `lomloe` y `EVD-003` ([#5](https://github.com/ateeducacion/elpx-curriculum-check/issues/5)). La extracción del texto queda para la fase 4, que es la que la necesita (`EVD-002`).*
 - [ ] **Fase 3: validación determinista.** Definir esquemas JSON y reglas, alcance de cobertura explícito e informe con evidencias. Configurar CI con pruebas y sin credenciales. *Hechos la CI y el alcance explícito con `CUR-002` y `CUR-005` ([#8](https://github.com/ateeducacion/elpx-curriculum-check/issues/8)). Hecho también el JSON Schema del informe ([#10](https://github.com/ateeducacion/elpx-curriculum-check/issues/10)). Hecho también el informe legible en Markdown ([#12](https://github.com/ateeducacion/elpx-curriculum-check/issues/12)). Falta `CUR-003` (cobertura). Hechas también la tipología OA o SA y sus reglas, el marco terminológico de evaluación y el prompt por tipología (épica [#26](https://github.com/ateeducacion/elpx-curriculum-check/issues/26)); faltan los casos de prueba de OA y SA en el corpus ([#39](https://github.com/ateeducacion/elpx-curriculum-check/issues/39)).*
 - [ ] **Fase 4: análisis semántico.** Añadir adaptador opcional para LLM, con citas localizables, abstención y revisión humana; permitir ejecución local o simulada en tests.
 - [ ] **Fase 5: Z3.** Probar restricciones de cobertura y planificación cuando existan alternativas o decisiones desconocidas. Comparar con algoritmos sencillos.
@@ -40,7 +40,10 @@ Medir precisión y exhaustividad por tipo de regla, falsos positivos y negativos
 ## Organización prevista
 
 ```text
-src/elpx_curriculum_check/   # núcleo Python
+src/core/                   # núcleo: lector, currículo, reglas e informes
+src/cli/                    # línea de comandos
+src/web/                    # el núcleo en el navegador
+web/                        # página
 schemas/                    # contratos de datos e informes
 tests/                      # pruebas y fixtures sintéticos
 examples/                   # ejemplos autorizados

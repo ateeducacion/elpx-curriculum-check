@@ -39,7 +39,7 @@ async function run(directory: string, args: string[]): Promise<number | null> {
 }
 
 async function judge(directory: string): Promise<Verdict> {
-  const modules = ["./src/core/engine.ts", "./src/cli/main.ts", "./src/web/answers.ts"];
+  const modules = ["./src/cli/main.ts", "./src/web/answers.ts"];
   const loaded = await run(directory, ["-e", modules.map((path) => `await import("${path}");`).join("")]);
   return verdict(loaded, loaded === 0 ? await run(directory, ["test", "--bail"]) : null);
 }

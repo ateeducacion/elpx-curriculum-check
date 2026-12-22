@@ -16,46 +16,13 @@ concurrency:
 
 jobs:
   test:
-    name: Tests (Python ${{ matrix.python }})
+    name: Tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       # Codecov authenticates the upload with the workflow's OIDC token: no secret is stored.
       id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        # The oldest supported version (requires-python) and a current one.
-        python: ["3.12", "3.14"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: ${{ matrix.python }}
-      # The lockfile must match pyproject.toml; no secrets are used anywhere.
-      - run: uv sync --locked
-      - run: uv run ruff check src tests scripts
-      - run: uv run ruff format --check src tests scripts
-      # Downloads the curriculum and the corpus pinned in sources.json and verifies their SHA-256.
-      # Fails under 90 % coverage (pyproject.toml).
-      - run: uv run pytest --cov --cov-report=xml
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: matrix.python == '3.14'
-        with:
-          files: coverage.xml
-          disable_search: true
-          use_oidc: true
-          fail_ci_if_error: false
-
-  typescript:
-    name: TypeScript (Bun)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,39 +37,15 @@ jobs:
       - run: bun run lint
       - run: bun run format --check
       - run: bun run typecheck
+      # Downloads the curriculum and the corpus pinned in sources.json and verifies their SHA-256.
       # Fails under 90 % of lines or functions in any file (bunfig.toml).
-      - run: bun run test
-
-  parity:
-    name: Paridad entre Python y TypeScript
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bun run test --coverage-reporter=text --coverage-reporter=lcov
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.12"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.5.0
-      - run: uv sync --locked
-      - run: bun install --frozen-lockfile
-      # What Python gives for the corpus, its mutations and the fuzz packages. One part first: it downloads the corpus.
-      - run: |
-          uv run python scripts/parity.py --out .cache/parity --part 1/4
-          pids=()
-          for part in 2 3 4; do
-            uv run python scripts/parity.py --out .cache/parity --part "$part/4" & pids+=($!)
-          done
-          for pid in "${pids[@]}"; do wait "$pid"; done
-      # Any difference that docs/paridad.md does not accept fails.
-      - run: bun scripts/parity.ts .cache/parity
-      # The two command lines: the same output and exit code.
-      - run: bun scripts/parity-cli.ts
+          files: coverage/lcov.info
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: false
 
   mutation:
     name: Mutantes de código
@@ -114,28 +57,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.14"
-      - run: uv sync --locked
-      # Each mutant is an exact substitution in src; every one must make its tests fail (CONTRIBUTING.md).
-      - run: uv run python scripts/mutation.py
-
-  mutation-typescript:
-    name: Mutantes de TypeScript
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      # As above, for the TypeScript code (scripts/mutants.ts).
+      # Each mutant is an exact substitution in src; every one must make the tests fail (CONTRIBUTING.md).
       - run: bun scripts/mutation.ts
 
   fuzz:
@@ -148,29 +74,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.14"
-      - run: uv sync --locked
-      # Mutated corpus packages: the reader returns or refuses, the rules never raise (CONTRIBUTING.md).
-      # A fixed seed, so a red run is replayed with --replay 1:N.
-      - run: uv run python scripts/fuzz.py --seed 1 --cases 3000
-
-  fuzz-typescript:
-    name: Fuzz del código TypeScript
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
-      # As above, with its own random packages. A red run is replayed with --replay 1:N.
+      # Mutated and random packages: the reader returns or refuses, the rules never throw (CONTRIBUTING.md).
+      # A fixed seed, so a red run is replayed with --replay 1:N.
       - run: bun scripts/fuzz.ts --seed 1 --cases 10000
 
   web:

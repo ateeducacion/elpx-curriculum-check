@@ -1,4 +1,4 @@
-# Coverage from CI (pytest-cov, coverage.xml). pyproject.toml already fails CI under 90 % overall;
+# Coverage from CI (coverage/lcov.info). bunfig.toml already fails CI under 90 % in any file;
 # Codecov adds a status on every pull request that fails when the project drops under 90 % or the
 # changed lines are under 90 % covered.
 coverage:

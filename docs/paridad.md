@@ -1,25 +1,12 @@
 # Paridad entre Python y TypeScript
 
-El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) pasa el núcleo de Python a TypeScript con Bun. La web usa ya TypeScript. La línea de comandos existe en los dos hasta que se retire Python.
+La primera versión del comprobador era de Python. El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) la pasó a TypeScript y la usó como referencia: antes de retirarla se compararon 10.573 casos (modelo o error, informe, Markdown y prompt) y 226 líneas de comandos, sin más diferencias que las de esta página. El código de Python y los comparadores están en la etiqueta `python-final`.
 
-Python es la referencia. `scripts/parity.py` guarda lo que da para cada caso y `scripts/parity.ts` lo compara con TypeScript:
-
-```bash
-uv run python scripts/parity.py --out .cache/parity    # unos minutos; --part 1/4 … 4/4 en paralelo va más rápido
-bun scripts/parity.ts .cache/parity
-bun scripts/parity-cli.ts                              # las dos líneas de comandos
-```
-
-## Qué se compara
-
-- **Casos:** cada paquete del corpus fijado como `auto`, `oa` y `sa`, con y sin alcance; las mutaciones de `evaluation/mutations.json`; 3.000 paquetes de `scripts/fuzz.py`; 6.000 de `scripts/phrases.py`, que mezclan al azar las frases que buscan las reglas; y lo que los tests de reglas, prompt y Markdown pasan a `check()`, que tienen las frases que no hay en ningún paquete. Todos los genera Python, porque su generador aleatorio no se reproduce en JavaScript.
-- **Etapas:** el modelo leído (o el error), el informe, el Markdown y el prompt. Cada etapa parte del resultado de Python, no del de la etapa anterior en TypeScript: así un fallo del lector no oculta los de las reglas.
-- **Cómo:** igualdad exacta, también en el orden de las claves.
-- **Línea de comandos:** cada paquete del corpus en JSON y en Markdown, y cada opción. Se comparan la salida y el código.
+De aquella comparación queda `tests/fixtures/rules.jsonl.gz`, con lo que Python respondía a sus propios tests de reglas, prompt y Markdown. `tests/golden.test.ts` lo comprueba, junto con su SHA-256.
 
 ## Diferencias aceptadas
 
-Cada una necesita un motivo y un test. Cualquier otra es un fallo.
+Cada una tiene su motivo.
 
 - **Detalle de `ZIP_INVALID` y `XML_MALFORMED`:** solo se compara el código. El texto que lo acompaña viene de la librería que lee el ZIP o el XML.
 - **ZIP con BZip2, LZMA o Zstandard:** TypeScript responde `ZIP_INVALID`. El navegador solo trae Deflate y eXeLearning no usa otro método.
