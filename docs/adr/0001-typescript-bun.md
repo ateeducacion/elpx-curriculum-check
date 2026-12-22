@@ -15,9 +15,9 @@ Antes de portarlo entero se ha hecho un prototipo con lo más difícil: el lecto
 | Criterio | Resultado | ¿Se cumple? |
 |---|---|---|
 | Mismos resultados que Python, salvo lo documentado | 10.490 casos, 0 diferencias. En los tres navegadores, el lector coincide en 2.892 paquetes | Sí, en lo portado |
-| Los límites aguantan | Bomba ZIP, tamaño falso, 20.000 entradas y XML con 500.000 niveles: se rechazan o se leen en menos de 0,5 s en los tres navegadores | Sí |
+| Los límites aguantan | Bomba ZIP, tamaño falso, 20.000 entradas y XML con 500.000 niveles: se rechazan o se leen en menos de 0,5 s en los tres navegadores. Un XML de 60 MB, dentro del límite, tarda entre 0,4 y 1,6 s | Sí |
 | Motor de menos de 300 KB comprimidos | 45 KB, con `parse5`, el lector y cuatro reglas | Sí, a falta de las demás reglas |
-| El peor paquete no tarda más que hoy | Entre 2,9 y 5,3 veces más rápido en navegador; 1,8 en CLI | Sí, en lo portado |
+| El peor paquete no tarda más que hoy | Entre 3,2 y 5,3 veces más rápido en navegador; 1,8 en CLI | Sí, en lo portado |
 
 Las diferencias aceptadas están en [paridad.md](../paridad.md).
 
@@ -36,7 +36,7 @@ Los dos lenguajes leen los mismos 111 paquetes y aplican las mismas cuatro regla
 | CLI, Python 3.12 | | | 1.760 ms | 798 ms |
 | CLI, Bun 1.5.0 | | | 1.244 ms | 433 ms |
 
-Los navegadores se midieron dos veces y la tabla recoge la segunda. En la primera todo fue más lento, hasta tres veces, pero TypeScript ganó también en todas las columnas.
+Los navegadores se midieron dos veces y la tabla recoge la segunda. En la primera todo fue más lento, hasta tres veces, pero TypeScript ganó también en todas las columnas. En la CLI, Python se midió una vez y Bun dos, con resultados parecidos; la tabla recoge la segunda.
 
 | Descarga comprimida | Tamaño |
 |---|---|
