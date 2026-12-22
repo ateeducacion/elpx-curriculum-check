@@ -441,18 +441,20 @@ def _check_oa(package, curriculum, declarations, kind, activities):
     ]
 
 
+def _names(idevice, by_id):
+    """Names of the iDevice's page and block, and of the pages above it."""
+    yield from (idevice.page_name, idevice.block_name)
+    page, seen = by_id.get(idevice.page_id), {idevice.page_id}
+    while page and page.parent_id in by_id and page.parent_id not in seen:
+        page = by_id[page.parent_id]
+        seen.add(page.page_id)
+        yield page.name
+
+
 def _metacognition(package):
     """iDevices where learners can reflect on their own learning, with the same criteria for an OA and an SA."""
     by_id = {p.page_id: p for p in package.pages}
     guide = _guide_pages(package)
-
-    def names(idevice):
-        yield from (idevice.page_name, idevice.block_name)
-        page, seen = by_id.get(idevice.page_id), {idevice.page_id}
-        while page and page.parent_id in by_id and page.parent_id not in seen:
-            page = by_id[page.parent_id]
-            seen.add(page.page_id)
-            yield page.name
 
     evidence = []
     for idevice in package.idevices:
@@ -469,7 +471,7 @@ def _metacognition(package):
         if not _has_content(idevice, blocks):
             continue
         folded = _fold(" ".join(blocks))
-        learning_named = any(LEARNING_NAME.search(_fold(n)) for n in names(idevice))
+        learning_named = any(LEARNING_NAME.search(_fold(n)) for n in _names(idevice, by_id))
         # A page or block name is context, not proof: a quiz or a self-assessment named «Reflexión» still needs
         # text that invites reflection, and an expository text does not become an activity by its title.
         assessed = (
@@ -555,7 +557,13 @@ def _check_oa_justification(idevices):
 # are what teachers use to value them; techniques are how teachers gather the information.
 # Self and peer assessment inform learners and teachers, but only the teacher's assessment decides, so they are
 # neither instruments nor tools for grading a criterion.
-SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
+SELF_OR_PEER = re.compile(r"\b(?:auto|co)-?evalu")
+# What denies it, right before it: «sin», «ni ninguna», «no hay», «no se incluyen actividades de». A «no» about
+# something else («no hay examen: …», «sin embargo, …») does not.
+NO_SELF_OR_PEER = re.compile(
+    r"\b(?:sin|ni|no\s+(?:se\s+)?(?:hay|habra|hace|incluy|contempl|tien|contien|plante|propon|preve|exist|realiz|llev|us)\w*)"
+    r"(?:\s+(?:ni|la|el|las|una?|ningun|ninguna|hacer|incluir|actividad|actividades|momentos?|de))*\s*$"
+)
 # Whether the criterion provides for them is left to a person: the rules never guess it (#72).
 SELF_OR_PEER_NOTE = (
     " La autoevaluación y la coevaluación no cuentan para calificar, salvo que el criterio de evaluación lo contemple. "
@@ -772,7 +780,7 @@ def _readable_blocks(idevice):
 
 def _clauses(text):
     """Sentences of a text, split also before a contrast («pero», «sino», «aunque»)."""
-    return re.split(r"(?<=[.;])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
+    return re.split(r"(?<=[.;?!])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
 
 
 def _without_negations(text):
@@ -821,27 +829,33 @@ def _texts(package):
     return pairs
 
 
+def _mentions_self_or_peer(text):
+    """Whether a text mentions self or peer assessment without denying it. Each mention is read on its own: «sin
+    autoevaluación, con coevaluación» has one."""
+    for clause in _clauses(" ".join((text or "").split())):
+        folded, start = _fold(clause), 0
+        for match in SELF_OR_PEER.finditer(folded):
+            # Only the words right before it: a bounded slice keeps a long untrusted text linear.
+            if not NO_SELF_OR_PEER.search(folded[max(start, match.start() - 80) : match.start()]):
+                return True
+            start = match.end()
+    return False
+
+
 def _has_self_or_peer(package, texts):
-    """Whether the resource has self or peer assessment: a checklist or rubric for learners, a page or block of
-    theirs named so, or a text that mentions it without denying it first («sin autoevaluación»).
+    """Whether the resource has self or peer assessment: a checklist or rubric for learners, one of their blocks or
+    pages (or a page above it) named so, or a text that mentions it without denying it.
 
     The lomloe iDevice is left out: the official text of a criterion is not something the resource does."""
-
-    def mentions(text):
-        for clause in _clauses(_fold(text)):
-            match = SELF_OR_PEER.search(clause)
-            if match and not NEGATION.search(clause, 0, match.start()):
-                return True
-        return False
-
+    by_id = {p.page_id: p for p in package.pages}
     for idevice in package.idevices:
         if not idevice.learner_visible or idevice.type == "lomloe" or template_guidance(idevice):
             continue
         if idevice.type in TOOL_OR_SELF:
             return True
-        if mentions(idevice.block_name) or mentions(idevice.page_name):
+        if any(_mentions_self_or_peer(name) for name in _names(idevice, by_id)):
             return True
-    return any(mentions(text) for idevice, text in texts if idevice.type != "lomloe")
+    return any(_mentions_self_or_peer(text) for idevice, text in texts if idevice.type != "lomloe")
 
 
 def _declared_instruments(texts, criteria, pages):

@@ -1,4 +1,5 @@
 import json
+import time
 from dataclasses import replace
 
 import pytest
@@ -10,6 +11,7 @@ from elpx_curriculum_check.rules import (
     RULES,
     SA_RULES,
     SELF_OR_PEER_NOTE,
+    _mentions_self_or_peer,
     advice_text,
     check,
     is_teacher_advice,
@@ -1259,6 +1261,80 @@ def test_what_counts_as_self_or_peer_assessment(kind, visible, block, html, note
         package = replace(base, idevices=[replace(i, html_view=html) if i.type == kind else i for i in base.idevices])
         assert any(i.html_view == html for i in package.idevices)
     assert self_notes(package)[0] == {"SA-003": noted, "SA-006": noted}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A «no» or «sin» about something else.
+        "Sin embargo, al final habrá una autoevaluación.",
+        "No hay examen: se hace una coevaluación.",
+        "Sin nota numérica, el alumnado hace una autoevaluación.",
+        "No se califican la autoevaluación ni la coevaluación.",
+        "No hay nota en la autoevaluación.",
+        "No solo hay autoevaluación.",
+        # One is denied and the other is not.
+        "No hay autoevaluación, solo coevaluación.",
+        "Sin autoevaluación, con coevaluación.",
+        # A question or an exclamation ends the clause.
+        "¿Hay algo que no? Autoevaluación.",
+        "¡Sin! Coevaluación.",
+        # Verbs and hyphens.
+        "El alumnado se autoevalúa al terminar.",
+        "Haz la auto-evaluación.",
+    ],
+)
+def test_self_or_peer_assessment_is_found_in_a_text(text):
+    guide = f"<p>Instrumento: maqueta.</p><p>{text}</p>"
+    assert self_notes(sa_package(guide)) == ({"SA-003": True, "SA-006": True}, ["PASS", "REVIEW"])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "No hay ni autoevaluación ni coevaluación.",
+        "La propuesta no contempla la autoevaluación.",
+        "No se incluyen actividades de coevaluación.",
+        "Se trabaja sin ninguna autoevaluación.",
+    ],
+)
+def test_a_denied_self_or_peer_assessment_is_not_noted(text):
+    guide = f"<p>Instrumento: maqueta.</p><p>{text}</p>"
+    assert self_notes(sa_package(guide))[0] == {"SA-003": False, "SA-006": False}
+
+
+def test_a_hyphenated_self_assessment_is_not_an_instrument():
+    assert self_notes(sa_package("<p>Instrumento: auto-evaluación.</p>"))[1] == ["REVIEW", "NOT_APPLICABLE"]
+
+
+def test_a_block_that_tells_learners_to_assess_themselves_is_noted():
+    base = sa_package("<p>Instrumento: maqueta.</p>")
+    form = Idevice("p5", "Actividades", "b9", "c", "form", None, True, "<p>Responde.</p>", "Autoevalúate")
+    assert self_notes(replace(base, idevices=[*base.idevices, form]))[0] == {"SA-003": True, "SA-006": True}
+
+
+def test_a_subpage_of_a_self_assessment_page_is_noted():
+    package = with_page(sa_package("<p>Instrumento: maqueta.</p>"), Page("p8", "Autoevaluación", "", 8, True))
+    package = with_page(
+        package,
+        Page("p9", "Ficha 1", "p8", 9, True),
+        Idevice("p9", "Ficha 1", "b9", "q", "form", None, True, "<p>Responde.</p>"),
+    )
+    assert self_notes(package)[0] == {"SA-003": True, "SA-006": True}
+
+
+def test_a_question_with_a_denial_does_not_hide_the_reflection_after_it():
+    package = metacognition_package("<p>¿No sabes por dónde empezar? Reflexiona sobre tu aprendizaje.</p>")
+    for resource, rule in REFLECTION_RULES:
+        assert metacognition_result(package, resource, rule)["status"] == "PASS", resource
+
+
+def test_a_long_run_of_spaces_does_not_slow_the_search_for_self_assessment():
+    """Page and block names are untrusted and have no limit of their own: quadratic, this takes about 20 s."""
+    start = time.perf_counter()
+    assert not _mentions_self_or_peer("Volcanes" + " " * 100_000 + "x")
+    assert not _mentions_self_or_peer("ni " * 100_000 + "autoevaluación")
+    assert time.perf_counter() - start < 2
 
 
 def test_a_page_named_for_self_assessment_is_noted():
