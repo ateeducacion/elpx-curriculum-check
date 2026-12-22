@@ -31,7 +31,7 @@ El código TypeScript ([#68](https://github.com/ateeducacion/elpx-curriculum-che
 ```bash
 bun install --frozen-lockfile
 bun run lint && bun run format --check && bun run typecheck
-bun run test    # falla por debajo del 90 % de líneas o funciones
+bun run test    # falla por debajo del 90 % de líneas o funciones en cualquier archivo
 ```
 
 ### Mutantes de código

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { crc32 } from "node:zlib";
+import { crc32, deflateRawSync } from "node:zlib";
 import { LIMITS, readPackage, type Limits } from "../src/core/elpx.ts";
 import { ElpxError } from "../src/core/errors.ts";
 import { type Entry, zip } from "./zip.ts";
@@ -387,5 +387,52 @@ describe.if(existsSync(CORPUS))("the corpus", () => {
         expect([id, read.idevices.length, read.sha256]).toEqual([id, expected.idevices, sha256]);
       }
     }
+  });
+});
+
+describe("differences with Python that docs/paridad.md accepts", () => {
+  const property = (key: string, value: string) =>
+    `<odeProperty><key>${key}</key><value>${value}</value></odeProperty>`;
+  const properties = (...all: string[]) => `<ode><odeProperties>${all.join("")}</odeProperties></ode>`;
+
+  test("XML that Python reads and is refused here", async () => {
+    for (const xml of [
+      '\ufeff<?xml version="1.0" encoding="iso-8859-1"?><ode/>',
+      '<!DOCTYPE ode SYSTEM "content.dtd"><ode a="&nbsp;"/>',
+      '<?xml version=""?><ode/>',
+    ]) {
+      expect([xml, await code(content(xml))]).toEqual([xml, "XML_MALFORMED"]);
+    }
+  });
+
+  test("XML that Python refuses and is read here", async () => {
+    for (const xml of [
+      "<ode><ĳ/></ode>",
+      '<ode xmlns:a="http://www.w3.org/2000/xmlns/"/>',
+      '<ode xmlns:a="x}y"/>',
+      '<!DOCTYPE ode PUBLIC "é" "b"><ode/>',
+    ]) {
+      expect([xml, await code(content(xml))]).toEqual([xml, "read"]);
+    }
+  });
+
+  test("an encoding declared after a thousand characters is not looked for", async () => {
+    const far = `<?xml version="1.0"${" ".repeat(990)}encoding="iso-8859-1"?>${properties(property("a", "é"))}`;
+    expect((await readPackage(content(far))).properties).toEqual({ a: "é" });
+  });
+
+  test("properties named with a number come first", async () => {
+    const { properties: read } = await readPackage(content(properties(property("b", "1"), property("10", "2"))));
+    expect(Object.keys(read)).toEqual(["10", "b"]);
+  });
+
+  test("bytes after the compressed data are refused, and an end record inside the comment is not one", async () => {
+    const packed = Buffer.concat([deflateRawSync("<ode/>"), Buffer.from("junk")]);
+    const stored = { name: "content.xml", data: packed, method: 0, crc: crc32("<ode/>"), size: 6 };
+    const bytes = Buffer.from(zip([stored]));
+    bytes.writeUInt16LE(8, 8);
+    bytes.writeUInt16LE(8, bytes.indexOf("PK\x01\x02") + 10);
+    expect(await code(new Uint8Array(bytes))).toBe("ZIP_INVALID");
+    expect(await code(zip([{ name: "content.xml", data: "<ode/>" }], { comment: "aPK\x05\x06b" }))).toBe("read");
   });
 });

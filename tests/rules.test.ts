@@ -210,6 +210,21 @@ test("a denied self or peer assessment is not mentioned", () => {
   }
 });
 
+test("a denial is looked for in the 80 characters before, not UTF-16 units", () => {
+  expect(mentionsSelfOrPeer(`no contempl${"𝐚".repeat(40)} autoevaluación`)).toBe(false);
+});
+
+test("SA-008 is compared too: the metacognition of a learning situation", () => {
+  expect(status(pkg([idevice({ htmlView: "<p>¿Qué has aprendido hoy?</p>" })]), "SA-008")).toBe("PASS");
+});
+
+test("thousands of accents in disorder do not hang the rules", () => {
+  const started = performance.now();
+  const htmlView = `<p>e${"\u0301\u0323".repeat(100_000)}</p>`;
+  expect(status(pkg([idevice({ pageName: "Justificación", htmlView })]), "OA-005")).toBe("REVIEW");
+  expect(performance.now() - started).toBeLessThan(4000);
+});
+
 test("SA-009 asks for review only when an instrument is done in a page of the resource", () => {
   const used = (html: string, changes: Partial<Idevice> = {}) => check(sa(html, changes))["SA-009"]!;
   const review = used(

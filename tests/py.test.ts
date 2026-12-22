@@ -12,6 +12,7 @@ import {
   split,
   strip,
   whole,
+  normalize,
 } from "../src/core/py.ts";
 import tables from "./fixtures/unicode.json";
 
@@ -163,4 +164,16 @@ describe("text", () => {
     expect(decimal("٣٤")).toBe(34);
     for (const text of ["", "²", "-1", "1.5", " 1", "9".repeat(16)]) expect(decimal(text)).toBeNull();
   });
+});
+
+test("normalize() gives what the native one does, for long runs of marks in any order", () => {
+  // Marks of many classes, some that decompose (U+0344, U+0F73), starters among them (U+0903) and one astral.
+  const marks = [..."\u0301\u0323\u0334\u0345\u0344\u0f73\u0f71\u0903\u05b0\u093c\u0327\u3099\u{1d165}\u0338\u034f"];
+  let seed = 7;
+  const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let n = 0; n < 2000; n++) {
+    const run = Array.from({ length: next(90) }, () => marks[next(marks.length)]).join("");
+    const text = `a${["e", "é", "ệ", "が", "각"][next(5)]}${run}o${run.slice(0, 40)}`;
+    for (const form of ["NFC", "NFD"] as const) expect(normalize(text, form)).toBe(text.normalize(form));
+  }
 });

@@ -1,6 +1,6 @@
 /** Orientations for a learning object (OA). Never a FAIL. */
 import type { Idevice, Package } from "../elpx.ts";
-import { casefold, fold, rx, whole } from "../py.ts";
+import { casefold, fold, normalize, rx, whole } from "../py.ts";
 import { SELF_OR_PEER } from "./assessment.ts";
 import { type Result, result, where } from "./result.ts";
 import {
@@ -122,7 +122,7 @@ export function reflects(text: string): boolean {
   const kept = clauses(text)
     .filter((clause) => !isDenial(clause))
     .join(" ");
-  const composed = casefold(kept.normalize("NFC")).replace(KNOWLEDGE_PROMPT, "");
+  const composed = casefold(normalize(kept, "NFC")).replace(KNOWLEDGE_PROMPT, "");
   return METACOGNITION_QUESTION.test(composed) || METACOGNITION_INSTRUCTION.test(fold(composed));
 }
 
@@ -172,7 +172,7 @@ export function checkJustification({ idevices }: Package): Result {
     return result("OA-005", "REVIEW", null, "No se encuentra una página de justificación.");
   }
   const raw = justification.map(ownText).join(" ");
-  const text = `${fold(raw)}\n${casefold(raw.normalize("NFC"))}`;
+  const text = `${fold(raw)}\n${casefold(normalize(raw, "NFC"))}`;
   const missing = JUSTIFICATION_PARTS.filter(([, pattern]) => !pattern.test(text)).map(([part]) => part);
   const evidence = where(justification);
   if (missing.length) {

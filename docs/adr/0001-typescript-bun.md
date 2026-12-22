@@ -1,6 +1,6 @@
 # ADR 0001. Núcleo en TypeScript con Bun
 
-- **Estado:** propuesta. Falta la decisión del mantenedor.
+- **Estado:** aceptada por el mantenedor.
 - **Fecha:** 22 de diciembre de 2026.
 - **Issue:** #68.
 
@@ -18,6 +18,8 @@ Antes de portarlo entero se ha hecho un prototipo con lo más difícil: el lecto
 | Los límites aguantan | Bomba ZIP, tamaño falso, 20.000 entradas y XML con 500.000 niveles: se rechazan o se leen en menos de 0,5 s en los tres navegadores. Un XML de 60 MB, dentro del límite, tarda entre 0,4 y 1,6 s | Sí |
 | Motor de menos de 300 KB comprimidos | 45 KB, con `parse5`, el lector y cuatro reglas | Sí, a falta de las demás reglas |
 | El peor paquete no tarda más que hoy | Entre 3,2 y 5,3 veces más rápido en navegador; 1,8 en CLI | Sí, en lo portado |
+
+Una revisión independiente encontró después un fallo de límites: 20.000 acentos desordenados, en un archivo de 415 bytes, bloqueaban las reglas 12 s, porque `normalize()` tarda un tiempo cuadrático en Chromium, WebKit y Bun. Está corregido: dos millones de acentos tardan menos de 0,7 s en los tres navegadores.
 
 Las diferencias aceptadas están en [paridad.md](../paridad.md).
 
@@ -63,5 +65,4 @@ Los navegadores se midieron dos veces y la tabla recoge la segunda. En la primer
 
 ## Consecuencias
 
-- **Si se acepta:** se portan las demás reglas, y después la CLI y la web. Python se retira cuando la versión nueva lleve una semana publicada sin incidencias.
-- **Si se rechaza:** se queda Python, y se conservan las correcciones que ya se han hecho en él.
+Se portan las demás reglas, y después la CLI y la web. Python se retira cuando la versión nueva lleve una semana publicada sin incidencias.

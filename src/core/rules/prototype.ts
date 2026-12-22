@@ -14,5 +14,10 @@ export interface Context {
 export function checkPorted(pkg: Package, { glossary, declarations }: Context): Result[] {
   const codes = declarations.flatMap(({ selections }) => selections.filter(({ type }) => type === "criterio"));
   const criteria = [...new Set(codes.map(({ code }) => code))].sort(compareCodePoints);
-  return [checkMetacognition("OA-004", pkg), checkJustification(pkg), ...checkAssessment(pkg, criteria, glossary)];
+  return [
+    checkMetacognition("OA-004", pkg),
+    checkJustification(pkg),
+    checkMetacognition("SA-008", pkg),
+    ...checkAssessment(pkg, criteria, glossary),
+  ];
 }

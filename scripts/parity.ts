@@ -73,6 +73,12 @@ export function compare(expected: unknown, actual: unknown, at = "$"): Mismatch 
 
 async function readCases(dir: string): Promise<Case[]> {
   const files = (await readdir(dir)).filter((name) => /^cases-\d+-of-\d+\.jsonl$/.test(name)).sort();
+  // «cases-2-of-4.jsonl»: the four must be there, or what is missing would look like parity.
+  const parts = files.map((name) => name.match(/\d+/g)!.map(Number));
+  const total = parts[0]?.[1] ?? 0;
+  if (files.length && (files.length !== total || parts.some(([k, n]) => n !== total || k! > total))) {
+    throw new Error(`incomplete reference in ${dir}: ${files.join(", ")}`);
+  }
   const texts = await Promise.all(files.map((name) => Bun.file(join(dir, name)).text()));
   const cases = texts.flatMap((text) => text.split("\n").filter(Boolean)).map((line) => JSON.parse(line) as Case);
   if (!cases.length) throw new Error(`no cases in ${dir}: run scripts/parity.py first`);

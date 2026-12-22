@@ -25,8 +25,9 @@ export function mentionsSelfOrPeer(text: string): boolean {
     const folded = fold(clause);
     let start = 0;
     for (const match of folded.matchAll(EACH_SELF_OR_PEER)) {
-      // Only the words right before it: a bounded slice keeps a long untrusted text linear.
-      if (!NO_SELF_OR_PEER.test(folded.slice(Math.max(start, match.index - 80), match.index))) return true;
+      // Only the 80 characters before it, of one or two units: a bounded slice keeps a long untrusted text linear.
+      const before = [...folded.slice(Math.max(start, match.index - 160), match.index)].slice(-80).join("");
+      if (!NO_SELF_OR_PEER.test(before)) return true;
       start = match.index + match[0].length;
     }
     return false;

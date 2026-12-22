@@ -204,13 +204,17 @@ def main(argv=None):
     curriculum = load_curriculum(source)
     k, n = args.part
     selected = part(cases(args.fuzz), k, n)
-    with (args.out / f"cases-{k}-of-{n}.jsonl").open("w", encoding="utf-8") as lines:
+    done = args.out / f"cases-{k}-of-{n}.jsonl"
+    done.unlink(missing_ok=True)
+    writing = done.with_suffix(".tmp")  # renamed at the end: an interrupted run must not look complete
+    with writing.open("w", encoding="utf-8") as lines:
         for case in selected:
             lines.write(json.dumps(write(case, args.out, curriculum)) + "\n")
         written = part(range(args.phrases), k, n)
         lines.writelines(json.dumps(phrase_line(number, args.out, curriculum)) + "\n" for number in written)
         tests = recorded(args.out, curriculum) if args.tests and k == 1 else []
         lines.writelines(json.dumps(line) + "\n" for line in tests)
+    writing.replace(done)
     print(f"{len(selected) + len(written) + len(tests)} cases in {args.out} (part {k} of {n}).")
 
 
