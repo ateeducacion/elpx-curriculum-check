@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import type { Idevice, Package, Page } from "../src/core/elpx.ts";
-import { engine } from "../src/core/engine.ts";
 import { mentionsSelfOrPeer } from "../src/core/rules/assessment.ts";
+import { check as checkPackage } from "../src/core/rules/index.ts";
 import { reflects } from "../src/core/rules/oa.ts";
 import type { Result } from "../src/core/rules/result.ts";
 import { adviceText, decodedBlocks, gameData, guidePages, isTemplateGuidance } from "../src/core/rules/text.ts";
 
+const NO_CURRICULUM = { version: "1", sha256: "0", nodes: {} };
 const idevice = (changes: Partial<Idevice> = {}): Idevice => ({
   pageId: "p",
   pageName: "Página",
@@ -28,9 +29,17 @@ const page = (pageId: string, name: string, parentId = ""): Page => ({
 });
 const pkg = (idevices: Idevice[], pages: Page[] = []): Package => ({ sha256: "0", idevices, properties: {}, pages });
 
+/** The results of a package as an OA for the OA rules, and as an SA for the others. */
 function check(given: Package, { glossary = "canarias", codes = ["X01CE1.1"] } = {}): Record<string, Result> {
-  const declarations = [{ selections: codes.map((code) => ({ type: "criterio", code })) }];
-  const results = engine.checkPorted!(given, { glossary, declarations });
+  const lomloeSelections = codes.map((codigoCriterio) => ({ type: "criterio", codigoCriterio }));
+  const jsonProperties = JSON.stringify({ lomloeDataset: "ES-CN", lomloeSelections });
+  const declaration = idevice({ type: "lomloe", ideviceId: "lomloe", jsonProperties });
+  const pkg = { ...given, idevices: [...given.idevices, declaration] };
+  const results = (["oa", "sa"] as const).flatMap((type) =>
+    checkPackage(pkg, NO_CURRICULUM, { resourceType: type, glossary }).results.filter(
+      ({ rule }) => rule.startsWith("OA-") === (type === "oa"),
+    ),
+  );
   return Object.fromEntries(results.map((each) => [each.rule, each]));
 }
 const status = (given: Package, rule: string) => check(given)[rule]?.status;

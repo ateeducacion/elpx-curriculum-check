@@ -107,7 +107,7 @@ def check(package, curriculum, scope=(), resource_type="auto", includes_evaluati
     sa_texts = [pair for pair in texts if not is_teacher_advice(pair[0])]
     advice_texts = [pair for pair in texts if is_teacher_advice(pair[0])]
     criteria = _criteria(declarations, curriculum)[0]
-    datasets = {d["dataset"] for d in declarations} - {None}
+    datasets = [d["dataset"] for d in declarations if d["dataset"] is not None]  # any JSON: not always hashable
     if glossary not in GLOSSARIES:
         glossary = "general" if datasets and DATASET not in datasets else "canarias"
     words = SA_MESSAGES[glossary]
@@ -1442,7 +1442,7 @@ def _check_idevice(idevice, curriculum, activities, scope, rules):
     results, selections = [], []
     for n, selection in enumerate(props["lomloeSelections"]):
         kind = selection.get("type") if isinstance(selection, dict) else None
-        code = selection.get(CODE_FIELD.get(kind, "")) if kind else None
+        code = selection.get(CODE_FIELD[kind]) if isinstance(kind, str) and kind in CODE_FIELD else None
         if not isinstance(code, str) or not code:
             results.append(
                 _result(

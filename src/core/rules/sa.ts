@@ -1,9 +1,17 @@
 /** Orientations for the assessment of a learning situation (SA). Never a FAIL. */
 import type { Idevice, Package } from "../elpx.ts";
-import { collapse, escape, fold, length, rx, strip } from "../py.ts";
+import { collapse, cutAtSpace, escape, fold, length, rx, strip } from "../py.ts";
 import { hasSelfOrPeer, SELF_OR_PEER, SELF_OR_PEER_NOTE } from "./assessment.ts";
+import { checkMetacognition } from "./oa.ts";
 import { type Result, result, unique, where } from "./result.ts";
-import { guidePages, isTeacherAdvice, type Paragraph, paragraphs, visibleActivities } from "./text.ts";
+import {
+  guidePages,
+  isTeacherAdvice,
+  isUnwrittenChecklist,
+  type Paragraph,
+  TOOL_OR_SELF,
+  visibleActivities,
+} from "./text.ts";
 
 export type Glossary = "canarias" | "general";
 
@@ -13,22 +21,64 @@ export type Glossary = "canarias" | "general";
  */
 const MESSAGES = {
   canarias: {
+    declared: "Constan los instrumentos de evaluación.",
+    undeclared: "No consta qué instrumentos se usan.",
+    onlyTool: " Hay una herramienta de evaluación, pero no consta el producto que valora.",
+    tool: "Hay herramienta de evaluación.",
+    noTool: "No se encuentra ninguna herramienta de evaluación.",
+    technique: "Se indican las técnicas de evaluación.",
+    noTechnique: "No se indican las técnicas de evaluación.",
     varied: "Los instrumentos son variados.",
     one: "Solo consta un instrumento.",
     none: "No constan instrumentos.",
+    unweighted: "No se puntúan ni ponderan los instrumentos.",
+    weighted: "Se puntúa o pondera un instrumento.",
     inIdevice: "Se usa un iDevice como instrumento de evaluación: ",
     noIdevice: "Ningún iDevice se usa como instrumento de evaluación.",
   },
   general: {
+    declared: "Consta lo que produce el alumnado para aportar evidencias.",
+    undeclared: "No consta qué produce el alumnado para aportar evidencias.",
+    onlyTool: " Hay una rúbrica o lista de cotejo, pero no consta qué producción del alumnado valora.",
+    tool: "Consta con qué valora el profesorado el logro.",
+    noTool: "No consta con qué valora el profesorado el logro (rúbrica, lista de cotejo, escala, diana).",
+    technique: "Consta cómo recoge la información el profesorado.",
+    noTechnique: "No consta cómo recoge la información el profesorado.",
     varied: "Las producciones del alumnado son variadas.",
     one: "Solo consta un tipo de producción del alumnado.",
     none: "No constan producciones del alumnado.",
+    unweighted: "No se puntúan ni ponderan las producciones del alumnado.",
+    weighted: "Se puntúa o pondera una producción del alumnado.",
     inIdevice: "Una actividad del recurso sirve para valorar el criterio: ",
     noIdevice: "Ninguna actividad del recurso sirve para valorar el criterio.",
   },
 } as const;
 
-const TOOL_FIRST = rx("^(?:\\brubricas?\\b|\\blistas? de cotejo\\b|\\bescalas? de valoracion\\b|\\bdianas?\\b)");
+/**
+ * Vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools are what
+ * teachers use to value them; techniques are how teachers gather the information.
+ */
+const TOOL_NAMES = "\\brubricas?\\b|\\blistas? de cotejo\\b|\\bescalas? de valoracion\\b|\\bdianas?\\b";
+const TOOLS = rx(TOOL_NAMES);
+const TOOL_FIRST = rx(`^(?:${TOOL_NAMES})`);
+const TECHNIQUES = rx(
+  "\\banalisis de (las )?producciones\\b|\\bobservacion sistematica\\b|\\bencuestas?\\b|\\bcuestionarios?\\b" +
+    "|\\bentrevistas?\\b",
+);
+/** Section words, not everyday ones: «el producto de dos números» or «resuelve el problema» say nothing. */
+const CONTEXT = rx("\\bcontextualizacion\\b|\\bsituacion de partida\\b|\\bcontexto\\s*:");
+const CHALLENGE = rx("\\breto\\b|\\bpregunta guia\\b|\\bpregunta motriz\\b|\\bdesafio\\b|\\bproblema\\s*:");
+const PRODUCT = rx("\\bproducto final\\b|\\bproduccion final\\b|\\bproducto\\s*:");
+const WEIGHT = rx("\\bpondera|\\bpuntuacion\\b|\\d+\\s*%");
+const INSTRUMENT = rx("\\binstrumento");
+/**
+ * «Instrumento de evaluación» or «Instrumento:» followed, within eight words of the same clause, by a tool: Canarias
+ * calls that a tool (TERM-001). «·», «;» and «.» end the clause, so a later «Herramienta: rúbrica» is fine.
+ */
+const TOOL_AS_INSTRUMENT = rx(
+  "\\binstrumentos?(?: de evaluacion\\b|\\s*:)(?:[^\\w·;.]+(?!herramienta|tecnica)\\w+){0,8}?[^\\w·;.]+" +
+    "(rubrica|lista de cotejo|escala de valoracion|diana)\\b",
+);
 /** Where an instrument is done, from its own words: productions outside the resource. */
 const OUTSIDE = rx(
   "\\bexposicion|\\bmaqueta|\\bcuaderno|\\bmural|\\boral\\b|\\bdebate|\\bpresentacion|\\bportafolio|\\bporfolio" +
@@ -132,11 +182,45 @@ function instrumentParts(instrument: string): string[] {
   return fold(instrument.replace(ASIDE, " ")).split(SEPARATOR).map(collapse).filter(Boolean);
 }
 
-/** SA-006 and SA-009. The other rules about assessment will join them. */
-export function checkAssessment(pkg: Package, criteria: readonly string[], glossary: Glossary): Result[] {
+/** What the report shows for each criterion. */
+export interface AssessmentRow {
+  criterion: string;
+  instrument: string | null;
+  where: string | null;
+  technique: string | null;
+  tool: string | null;
+}
+
+/** One row per criterion and instrument. Instruments that name no criterion cover them all, if none names one. */
+function assessmentRows(declared: readonly Declared[], criteria: readonly string[]): AssessmentRow[] {
+  const linked = declared.some(({ codes }) => codes.length);
+  const empty = { instrument: null, where: null, technique: null, tool: null };
+  return criteria.flatMap((criterion) => {
+    const mine = declared.filter(({ codes }) => !linked || codes.includes(criterion)).map(({ row }) => row);
+    return (mine.length ? mine : [empty]).map((row) => ({ criterion, ...row }));
+  });
+}
+
+export const SA_RULES = Array.from({ length: 9 }, (_, n) => `SA-00${n + 1}`);
+/**
+ * Those about assessment, which also apply to an OA that includes it. SA-006 (variety of instruments) is a requirement
+ * of an SA, not of an OA with assessment.
+ */
+export const SA_ASSESSMENT = ["SA-003", "SA-004", "SA-005", "SA-007", "SA-009"];
+const PENDING = " Aparece en las recomendaciones para el profesorado: llévalo a la evaluación de la guía didáctica.";
+const PENDING_INSTRUMENTS =
+  " Las recomendaciones para el profesorado nombran instrumentos: llévalos a la evaluación de la guía didáctica.";
+
+/** SA-001 to SA-009, and what each criterion is assessed with. */
+export function checkSa(
+  pkg: Package,
+  texts: readonly Paragraph[],
+  criteria: readonly string[],
+  glossary: Glossary,
+): { results: Result[]; assessment: AssessmentRow[] } {
   const words = MESSAGES[glossary];
-  const texts = paragraphs(pkg);
-  // Recommendations are teacher context: they never declare the SA's assessment, but they warn of a wrong practice.
+  // Recommendations are teacher context: they never declare the SA's assessment. They are read only for terminology
+  // and for warnings about a wrong practice.
   const own = texts.filter(([idevice]) => !isTeacherAdvice(idevice));
   const advice = texts.filter(([idevice]) => isTeacherAdvice(idevice));
   // Pages where learners do activities, outside the guide and its subpages («Evaluación», «Recursos»).
@@ -145,23 +229,85 @@ export function checkAssessment(pkg: Package, criteria: readonly string[], gloss
   const pages = pkg.pages.filter(({ pageId }) => active.has(pageId) && !guide.has(pageId)).map(({ name }) => name);
 
   const declared = declaredInstruments(own, criteria, pages);
-  const all = [...declared, ...declaredInstruments(advice, criteria, pages)];
+  const advised = declaredInstruments(advice, criteria, pages);
+  const folded = fold(own.map(([, text]) => text).join(" "));
+  const foldedAdvice = fold(advice.map(([, text]) => text).join(" "));
   const instruments = new Set(declared.flatMap(({ row }) => instrumentParts(row.instrument)));
   const note = hasSelfOrPeer(pkg, own) ? SELF_OR_PEER_NOTE : "";
-  const variety = instruments.size
-    ? result(
-        "SA-006",
-        instruments.size > 1 ? "PASS" : "REVIEW",
-        null,
-        (instruments.size > 1 ? words.varied : words.one) + note,
-      )
-    : result("SA-006", "NOT_APPLICABLE", null, words.none + note);
 
-  // Activities are usually formative: one used as an instrument decides the grade, so the teacher confirms it.
-  const inIdevices = all.filter((each) => each.pages.length);
-  if (!all.length) return [variety, result("SA-009", "NOT_APPLICABLE", null, words.none)];
-  if (!inIdevices.length) return [variety, result("SA-009", "PASS", null, words.noIdevice)];
-  const names = new Set(inIdevices.flatMap((each) => each.pages.map((name) => `«${name}»`)));
-  const message = `${words.inIdevice}${[...names].join(", ")}.`;
-  return [variety, result("SA-009", "REVIEW", null, message, where(unique(inIdevices.map(({ idevice }) => idevice))))];
+  // Only the teacher's tools: rubrics and checklists in teacher-only mode, or named outside self or peer assessment. A
+  // tool inside a teacher-recommendations block is context, not the SA's evaluation. The words of a checklist or rubric
+  // say nothing more: eXeLearning writes «Completa la lista de cotejo…» in every new checklist for learners.
+  const teacherText = own.filter(([{ type }, text]) => !TOOL_OR_SELF.has(type) && !SELF_OR_PEER.test(fold(text)));
+  const hasTool =
+    pkg.idevices.some(
+      (i) => TOOL_OR_SELF.has(i.type) && i.teacherOnly && !isUnwrittenChecklist(i) && !isTeacherAdvice(i),
+    ) || TOOLS.test(fold(teacherText.map(([, text]) => text).join(" ")));
+  const namesTechnique = (all: readonly Declared[]) => all.some(({ row }) => row.technique);
+
+  // A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name. It is a
+  // warning about a wrong practice, so a recommendation that describes one still counts.
+  const named = [...instruments, ...advised.flatMap(({ row }) => instrumentParts(row.instrument))];
+  const weighted = [...own, ...advice].filter(([, text]) => {
+    const each = fold(text);
+    return WEIGHT.test(each) && (INSTRUMENT.test(each) || named.some((name) => each.includes(name)));
+  });
+
+  const answer = (rule: string, ok: boolean, yes: string, no: string) =>
+    result(rule, ok ? "PASS" : "REVIEW", null, ok ? yes : no);
+  const undeclared = [words.undeclared, hasTool ? words.onlyTool : "", advised.length ? PENDING_INSTRUMENTS : "", note];
+  const results = [
+    answer(
+      "SA-001",
+      CONTEXT.test(folded) && CHALLENGE.test(folded),
+      "Hay contextualización y reto o pregunta guía.",
+      "No se encuentran la contextualización y el reto o pregunta guía.",
+    ),
+    answer("SA-002", PRODUCT.test(folded), "Hay un producto final.", "No se identifica un producto final."),
+    declared.length
+      ? result("SA-003", "PASS", null, words.declared + note, where(unique(declared.map(({ idevice }) => idevice))))
+      : result("SA-003", "REVIEW", hasTool ? "herramienta" : null, undeclared.join("")),
+    answer("SA-004", hasTool, words.tool, words.noTool + (TOOLS.test(foldedAdvice) ? PENDING : "")),
+    answer(
+      "SA-005",
+      TECHNIQUES.test(folded) || namesTechnique(declared),
+      words.technique,
+      words.noTechnique + (TECHNIQUES.test(foldedAdvice) || namesTechnique(advised) ? PENDING : ""),
+    ),
+    instruments.size
+      ? answer("SA-006", instruments.size > 1, words.varied + note, words.one + note)
+      : result("SA-006", "NOT_APPLICABLE", null, words.none + note),
+    weighted.length
+      ? result("SA-007", "REVIEW", null, words.weighted, where(unique(weighted.map(([idevice]) => idevice))))
+      : result("SA-007", "PASS", null, words.unweighted),
+    // One visible reflection on the learning process is enough: the same check as OA-004.
+    checkMetacognition("SA-008", pkg),
+    checkInIdevice([...declared, ...advised], words),
+  ];
+  return { results, assessment: assessmentRows(declared, criteria) };
+}
+
+/**
+ * SA-009. Activities are usually formative: one used as an instrument decides the grade, so the teacher confirms it. A
+ * recommendation that names one is a warning too, though it declares nothing in the report.
+ */
+function checkInIdevice(all: readonly Declared[], words: (typeof MESSAGES)[Glossary]): Result {
+  if (!all.length) return result("SA-009", "NOT_APPLICABLE", null, words.none);
+  const inIdevices = all.filter(({ pages }) => pages.length);
+  if (!inIdevices.length) return result("SA-009", "PASS", null, words.noIdevice);
+  const names = new Set(inIdevices.flatMap(({ pages }) => pages.map((name) => `«${name}»`)));
+  const evidence = where(unique(inIdevices.map(({ idevice }) => idevice)));
+  return result("SA-009", "REVIEW", null, `${words.inIdevice}${[...names].join(", ")}.`, evidence);
+}
+
+/** TERM-001: a rubric, checklist, rating scale or target is a tool, not an instrument (Canarias vocabulary). */
+export function checkTerms(texts: readonly Paragraph[]): Result {
+  const found = texts.find(([, text]) => TOOL_AS_INSTRUMENT.test(fold(text)));
+  if (!found) return result("TERM-001", "PASS", null, "No se llama instrumento a una herramienta de evaluación.");
+  const [idevice, text] = found;
+  const quote = length(text) <= 160 ? text : `${cutAtSpace(text, 160)} […]`;
+  const message =
+    `«${quote}»: los instrumentos son productos del alumnado; la rúbrica, la lista de cotejo, la escala de ` +
+    "valoración y la diana son herramientas del profesorado.";
+  return result("TERM-001", "REVIEW", null, message, where([idevice]));
 }

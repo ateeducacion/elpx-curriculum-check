@@ -3042,3 +3042,17 @@ def test_a_checklist_whose_levels_are_not_a_list_has_no_statements(encode_game, 
     html = f"<div>{encode_game({'typeGame': 'x', 'levels': levels})}</div>"
     checklist = Idevice("p", "Página", "b", "i", "checklist", None, True, html)
     assert not template_guidance(checklist)
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        {"lomloeDataset": ["ES-CN"], "lomloeSelections": []},
+        {"lomloeDataset": "ES-CN", "lomloeSelections": [{"type": ["criterio"]}]},
+        {"lomloeDataset": "ES-CN", "lomloeSelections": [{"type": "otro", "": "X"}]},
+    ],
+)
+def test_a_dataset_or_type_of_another_shape_is_reported_and_does_not_crash(properties):
+    idevice = Idevice("p", "P", "b", "i", "lomloe", json.dumps(properties), True)
+    report = check(Package("0" * 64, [idevice], {}, []), Curriculum("1", "0" * 64, {}))
+    assert {r["status"] for r in report["results"] if r["rule"] in ("DEC-003", "CUR-001")} & {"FAIL", "UNKNOWN"}

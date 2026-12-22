@@ -12,7 +12,7 @@ bun scripts/parity.ts .cache/parity
 ## Qué se compara
 
 - **Casos:** cada paquete del corpus fijado como `auto`, `oa` y `sa`, con y sin alcance; las mutaciones de `evaluation/mutations.json`; 3.000 paquetes de `scripts/fuzz.py`; 6.000 de `scripts/phrases.py`, que mezclan al azar las frases que buscan las reglas; y lo que los tests de `tests/test_rules.py` pasan a `check()`, que tienen las frases que no hay en ningún paquete. Todos los genera Python, porque su generador aleatorio no se reproduce en JavaScript.
-- **Etapas:** el modelo leído (o el error), el informe, el Markdown y el prompt. Mientras no están todas las reglas, las portadas se comparan una a una («rules»). Cada etapa parte del resultado de Python, no del de la etapa anterior en TypeScript: así un fallo del lector no oculta los de las reglas.
+- **Etapas:** el modelo leído (o el error), el informe, el Markdown y el prompt. Cada etapa parte del resultado de Python, no del de la etapa anterior en TypeScript: así un fallo del lector no oculta los de las reglas.
 - **Cómo:** igualdad exacta, también en el orden de las claves.
 
 Una etapa que aún no se ha portado sale como «not compared». Que haya cero diferencias solo dice algo de las etapas comparadas.
@@ -31,6 +31,7 @@ Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 - **XML poco común:** `XML_MALFORMED` si hay marca de orden de bytes y además se declara ISO-8859-1 o US-ASCII, si un atributo usa una entidad sin definir (`&nbsp;`) o si la versión está vacía. A la inversa, TypeScript admite algunos nombres de elemento, espacios de nombres e identificadores `PUBLIC` que Python rechaza. eXeLearning no escribe nada de esto.
 - **Codificación declarada tras mil caracteres de espacios:** no se busca, para no recorrer el archivo entero.
 - **Propiedades con nombre numérico:** salen las primeras, porque JavaScript ordena así las claves de un objeto. Ninguna regla depende del orden.
+- **Dataset que es un número:** el mensaje lo escribe como JavaScript (`1`, no `1.0`).
 - **JSON con un entero de más de 4.300 cifras:** Python lo rechaza y TypeScript lo lee.
 
 ## Correcciones hechas en los dos lenguajes
@@ -38,3 +39,4 @@ Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 - **Orden de página «²» o de miles de cifras:** Python acababa en un `ValueError` en vez de leer el paquete. Ahora una página cuyo orden no es un número, o tiene más de 15 cifras, no tiene orden.
 - **Más de mil páginas anidadas:** Python acababa en un `RecursionError` al buscar las páginas de la guía. Ahora las recorre sin recursión.
 - **Lista de cotejo con `levels` que no es una lista:** Python acababa en un `TypeError`. Ahora la trata como una lista de cotejo sin elementos.
+- **`lomloeDataset` o el tipo de una selección que no son texto, o un tipo desconocido con un campo sin nombre:** Python acababa en un `TypeError` o un `KeyError`. Ahora el informe dice que no hay currículo para ese dataset o que la selección no tiene un tipo conocido.

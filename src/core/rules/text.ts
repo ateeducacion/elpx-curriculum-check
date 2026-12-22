@@ -61,13 +61,13 @@ const TEMPLATE_ADVICE_UNITS = new Set([
   "no es una prueba ni recoge calificacion",
 ]);
 /** TPL-001. Phrases only the template's indications use: they count anywhere in the text. */
-const TEMPLATE_NOTE = rx(
+export const TEMPLATE_NOTE = rx(
   "borrar antes de publicar|si la propuesta del rea lo requiere|\\(borrar\\)" +
     "|eliminar o duplicar tantas veces como sea necesario|ejemplo de redaccion \\(pulsa la papelera" +
     "|subtitulo que concreta o matiza la propuesta|\\b(?:elimina|borra)r? este mensaje\\b",
 );
 /** TPL-001. Placeholders left unchanged: they count only as a whole paragraph, cover line or block title. */
-const TEMPLATE_PLACEHOLDER = rx(
+export const TEMPLATE_PLACEHOLDER = rx(
   whole(
     "titulo de la (?:caja de informacion|actividad)(?: \\d+)?|area, materia o ambito|nivel/ciclo/curso y etapa" +
       "|escribir aqui (?:la justificacion del rea|la informacion para el (?:alumnado|profesorado)" +
@@ -114,6 +114,12 @@ export function adviceText(idevice: Idevice): string[] {
 export function ownText(idevice: Idevice): string {
   if (isTeacherAdvice(idevice)) return adviceText(idevice).join(" ");
   return isTemplateGuidance(idevice) ? "" : plainText(idevice.htmlView);
+}
+
+/** Text units of the iDevice that are the author's. */
+export function ownUnits(idevice: Idevice): string[] {
+  if (isTeacherAdvice(idevice)) return adviceText(idevice);
+  return isTemplateGuidance(idevice) ? [] : textBlocks(idevice.htmlView, { splitBreaks: true });
 }
 
 /**

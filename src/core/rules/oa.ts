@@ -1,7 +1,8 @@
 /** Orientations for a learning object (OA). Never a FAIL. */
 import type { Idevice, Package } from "../elpx.ts";
-import { casefold, fold, normalize, rx, whole } from "../py.ts";
+import { casefold, fold, normalize, repr, rx, whole } from "../py.ts";
 import { SELF_OR_PEER } from "./assessment.ts";
+import type { Activities } from "./lomloe.ts";
 import { type Result, result, where } from "./result.ts";
 import {
   activityKind,
@@ -148,6 +149,62 @@ function metacognition(pkg: Package): Idevice[] {
   });
 }
 
+export const OA_RULES = ["OA-001", "OA-002", "OA-003", "OA-004", "OA-005"] as const;
+/** A learning object works one or two criteria; three only as an exception. An orientation, not a norm. */
+const MAX_CRITERIA = 2;
+/** Grades or pass marks shown to learners; matched on lowercase text without accents. */
+const GRADES = rx("\\bsobre (10|diez|100)\\b|\\bnota minima\\b|\\bpuntuacion minima\\b|\\bcalificacion");
+/** «sin calificación», «ni recoge calificación»: what is recommended in an OA, not a grade. */
+const NO_GRADE = rx("\\b(?:sin|no|ni)\\b(?:\\s+\\w+){0,2}\\s+calificacion\\w*", "g");
+
+function checkScope(criteria: readonly string[], subjects: readonly string[]): Result {
+  if (!criteria.length) return result("OA-001", "NOT_APPLICABLE", null, "No hay criterios declarados.");
+  if (criteria.length <= MAX_CRITERIA && subjects.length <= 1) {
+    return result("OA-001", "PASS", null, `Declara ${criteria.length} criterios de una sola materia y curso.`);
+  }
+  const message =
+    `Declara ${criteria.length} criterios de ${subjects.length} materias y cursos; ` + "un OA trabaja uno o dos.";
+  return result("OA-001", "REVIEW", null, message);
+}
+
+function checkActivities({ visible, uninterpreted }: Activities): Result {
+  if (visible.length) {
+    const message = "Hay actividades interactivas visibles; el prompt valora si cada criterio y saber tiene la suya.";
+    return result("OA-002", "PASS", null, message, visible);
+  }
+  if (uninterpreted.length) {
+    return result("OA-002", "UNKNOWN", null, `No se interpretan los iDevices de tipo ${repr(uninterpreted)}.`);
+  }
+  return result("OA-002", "REVIEW", null, "No hay ninguna actividad que trabaje lo declarado.");
+}
+
+function checkGrades({ idevices }: Package, evaluated: boolean): Result {
+  if (evaluated) {
+    const message = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007 y SA-009.";
+    return result("OA-003", "NOT_APPLICABLE", null, message);
+  }
+  const graded = idevices.filter((i) => i.learnerVisible && GRADES.test(fold(ownText(i)).replace(NO_GRADE, "")));
+  if (graded.length) {
+    const message = "Hay notas o puntuaciones, pero no un apartado de evaluación.";
+    return result("OA-003", "REVIEW", null, message, where(graded));
+  }
+  return result("OA-003", "PASS", null, "No se encuentran notas ni puntuaciones dirigidas al alumnado.");
+}
+
+/** OA-001 to OA-005. */
+export function checkOa(
+  pkg: Package,
+  given: { criteria: readonly string[]; subjects: readonly string[]; activities: Activities; evaluated: boolean },
+): Result[] {
+  return [
+    checkScope(given.criteria, given.subjects),
+    checkActivities(given.activities),
+    checkGrades(pkg, given.evaluated),
+    checkMetacognition("OA-004", pkg),
+    checkJustification(pkg),
+  ];
+}
+
 /** OA-004 and SA-008: the same visible moment of reflection satisfies both; its absence is a REVIEW. */
 export function checkMetacognition(rule: "OA-004" | "SA-008", pkg: Package): Result {
   const evidence = where(metacognition(pkg));
@@ -164,7 +221,7 @@ export function checkMetacognition(rule: "OA-004" | "SA-008", pkg: Package): Res
 }
 
 /** OA-005, visible or in teacher mode: the justification says what the OA is for, whoever reads it. */
-export function checkJustification({ idevices }: Package): Result {
+function checkJustification({ idevices }: Package): Result {
   const justification = idevices.filter(
     (i) => (i.learnerVisible || i.teacherOnly) && JUSTIFICATION_NAME.test(fold(i.pageName)) && !isTemplateGuidance(i),
   );
