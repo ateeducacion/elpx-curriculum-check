@@ -77,7 +77,7 @@ Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/loml
   uv run python scripts/dev_corpus.py /ruta/elpx-test-corpus/corpus
   ```
 
-  No forma parte de la CI.
+  En TypeScript lo comprueba `tests/corpus.test.ts` con el corpus fijado, también en la CI.
 
 ## Cómo añadir un recurso
 

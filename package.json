@@ -12,7 +12,8 @@
     "test": "bun test --coverage"
   },
   "devDependencies": {
-    "@types/bun": "1.5.0"
+    "@types/bun": "1.5.0",
+    "ajv": "8.20.0"
   },
   "dependencies": {
     "parse5": "8.1.1"

@@ -33,6 +33,7 @@ bun install --frozen-lockfile
 bun run lint && bun run format --check && bun run typecheck
 bun run test               # falla por debajo del 90 % de líneas o funciones en cualquier archivo
 bun scripts/mutation.ts    # todos los mutantes deben morir
+bun scripts/fuzz.ts        # ningún paquete mutado rompe el contrato
 ```
 
 ### Mutantes de código
@@ -78,6 +79,8 @@ Para cada caso comprueba un contrato:
 - El caso termina en menos de 20 s.
 
 Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guarda con `--replay SEMILLA:N --save caso.elpx` (`--save` solo vale con `--replay`). El límite de tiempo usa `SIGALRM`, así que el fuzz solo funciona en sistemas POSIX (Linux, macOS). Después se escribe un test de regresión mínimo con ese fallo (sin subir el archivo), se arregla y se añade su mutante.
+
+`scripts/fuzz.ts` hace lo mismo con el código TypeScript: mismas mutaciones, paquetes al azar propios y las mismas opciones. Reparte los casos entre varios procesos y corta el que pase de 20 s, así que funciona en cualquier sistema. Los tests de TypeScript también descargan y verifican el corpus y el currículo la primera vez.
 
 Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica Pyodide):
 
