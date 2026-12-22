@@ -1,11 +1,19 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import type { Idevice, Package, Page } from "../src/core/elpx.ts";
-import { engine } from "../src/core/engine.ts";
 import { mentionsSelfOrPeer } from "../src/core/rules/assessment.ts";
+import { check as checkPackage } from "../src/core/rules/index.ts";
 import { reflects } from "../src/core/rules/oa.ts";
 import type { Result } from "../src/core/rules/result.ts";
-import { adviceText, decodedBlocks, gameData, guidePages, isTemplateGuidance } from "../src/core/rules/text.ts";
+import {
+  adviceText,
+  decodedBlocks,
+  gameData,
+  guidePages,
+  isTemplateGuidance,
+  readableBlocks,
+} from "../src/core/rules/text.ts";
 
+const NO_CURRICULUM = { version: "1", sha256: "0", nodes: {} };
 const idevice = (changes: Partial<Idevice> = {}): Idevice => ({
   pageId: "p",
   pageName: "Página",
@@ -28,9 +36,17 @@ const page = (pageId: string, name: string, parentId = ""): Page => ({
 });
 const pkg = (idevices: Idevice[], pages: Page[] = []): Package => ({ sha256: "0", idevices, properties: {}, pages });
 
+/** The results of a package as an OA for the OA rules, and as an SA for the others. */
 function check(given: Package, { glossary = "canarias", codes = ["X01CE1.1"] } = {}): Record<string, Result> {
-  const declarations = [{ selections: codes.map((code) => ({ type: "criterio", code })) }];
-  const results = engine.checkPorted!(given, { glossary, declarations });
+  const lomloeSelections = codes.map((codigoCriterio) => ({ type: "criterio", codigoCriterio }));
+  const jsonProperties = JSON.stringify({ lomloeDataset: "ES-CN", lomloeSelections });
+  const declaration = idevice({ type: "lomloe", ideviceId: "lomloe", jsonProperties });
+  const pkg = { ...given, idevices: [...given.idevices, declaration] };
+  const results = (["oa", "sa"] as const).flatMap((type) =>
+    checkPackage(pkg, NO_CURRICULUM, { resourceType: type, glossary }).results.filter(
+      ({ rule }) => rule.startsWith("OA-") === (type === "oa"),
+    ),
+  );
   return Object.fromEntries(results.map((each) => [each.rule, each]));
 }
 const status = (given: Package, rule: string) => check(given)[rule]?.status;
@@ -216,6 +232,49 @@ test("a denial is looked for in the 80 characters before, not UTF-16 units", () 
 
 test("SA-008 is compared too: the metacognition of a learning situation", () => {
   expect(status(pkg([idevice({ htmlView: "<p>¿Qué has aprendido hoy?</p>" })]), "SA-008")).toBe("PASS");
+});
+
+test("a combining iota before a label hides it: in JavaScript, without case, it is a letter", () => {
+  expect(status(sa("<p>\u0345instrumento: maqueta</p>"), "SA-003")).toBe("REVIEW");
+});
+
+test("a text is read once, however many instruments it declares", () => {
+  // Reading it again for each one took minutes and gigabytes with a package of 1.4 KB.
+  const count = (labels: number) => {
+    let bytes = 0;
+    const native = JSON.stringify;
+    const spy = spyOn(JSON, "stringify").mockImplementation(((value: unknown) => {
+      const text = native(value);
+      bytes += text.length;
+      return text;
+    }) as typeof JSON.stringify);
+    try {
+      const learning = sa(`<p>${"Instrumento: a; ".repeat(labels)}</p>`);
+      expect(status(learning, "SA-003")).toBe("PASS");
+    } finally {
+      spy.mockRestore();
+    }
+    return bytes / labels;
+  };
+  expect(count(2000)).toBeLessThan(count(200) * 2);
+});
+
+test("a declaration or a text with more elements than a call admits is still reviewed", () => {
+  // V8, in Chromium, admits some 120,000 arguments: push(...array) failed there, though not in Bun. Here, 1,000.
+  const many = 2000;
+  const native = Array.prototype.push;
+  const spy = spyOn(Array.prototype, "push").mockImplementation(function (this: unknown[], ...items: unknown[]) {
+    if (items.length > 1000) throw new RangeError("Maximum call stack size exceeded");
+    return native.apply(this, items);
+  });
+  try {
+    const jsonProperties = `{"lomloeDataset":"ES-CN","lomloeSelections":[${"1,".repeat(many)}1]}`;
+    expect(() => checkPackage(pkg([idevice({ type: "lomloe", jsonProperties })]), NO_CURRICULUM)).not.toThrow();
+    const text = idevice({ jsonProperties: `{"text":"${"<p>a b</p>".repeat(many)}"}` });
+    expect(readableBlocks(text)).toHaveLength(many);
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test("thousands of accents in disorder do not hang the rules", () => {

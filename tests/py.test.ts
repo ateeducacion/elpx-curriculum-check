@@ -2,11 +2,13 @@ import { describe, expect, spyOn, test } from "bun:test";
 import {
   casefold,
   compareCodePoints,
+  cutAtSpace,
   decimal,
   escape,
   fold,
   length,
   norm,
+  repr,
   rx,
   slice,
   split,
@@ -192,4 +194,15 @@ test("the native normalization, quadratic in some browsers, never gets a long ru
   }
   expect(given.length).toBeGreaterThan(0);
   expect(given.filter((text) => text.includes("\u0301\u0323"))).toEqual([]);
+});
+
+test("repr() is Python's", () => {
+  const value = { a: [1, true, false, null], "it's": 'say "hi"', b: "l\n\u200b\u{e0001}\x01 é", "c'\"": {} };
+  expect(repr(value)).toBe(
+    `{'a': [1, True, False, None], "it's": 'say "hi"', 'b': 'l\\n\\u200b\\U000e0001\\x01 é', 'c\\'"': {}}`,
+  );
+});
+
+test("cutAtSpace() does not cut a word", () => {
+  expect(["ab cd ef", "abcdef"].map((text) => cutAtSpace(text, 4))).toEqual(["ab", "abcd"]);
 });

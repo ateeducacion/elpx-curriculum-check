@@ -215,6 +215,13 @@ export function slice(text: string, count: number): string {
   return text.slice(0, units);
 }
 
+/** The first characters of a text, without a word cut in half: text[:count].rsplit(" ", 1)[0] */
+export function cutAtSpace(text: string, count: number): string {
+  const start = slice(text, count);
+  const space = start.lastIndexOf(" ");
+  return space < 0 ? start : start.slice(0, space);
+}
+
 /** The order of sorted() on str. */
 export function compareCodePoints(a: string, b: string): number {
   for (let n = 0; n < a.length && n < b.length; n++) {
@@ -239,4 +246,32 @@ export function decimal(text: string): number | null {
     value = value * 10 + ((point - start) % 10);
   }
   return value;
+}
+
+const ESCAPES: Record<string, string> = { "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" };
+
+function quote(text: string): string {
+  const mark = text.includes("'") && !text.includes('"') ? '"' : "'";
+  const body = text.replace(/[\\\p{C}\p{Z}]|'/gu, (character) => {
+    if (character === " ") return character;
+    if (character === "'") return mark === "'" ? "\\'" : character;
+    const known = ESCAPES[character];
+    if (known) return known;
+    const code = character.codePointAt(0)!.toString(16);
+    if (code.length <= 2) return `\\x${code.padStart(2, "0")}`;
+    return code.length <= 4 ? `\\u${code.padStart(4, "0")}` : `\\U${code.padStart(8, "0")}`;
+  });
+  return mark + body + mark;
+}
+
+/** repr() of what JSON can hold: a text goes between quotes, with what cannot be printed escaped. */
+export function repr(value: unknown): string {
+  if (typeof value === "string") return quote(value);
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (typeof value === "number") return String(value);
+  if (Array.isArray(value)) return `[${value.map(repr).join(", ")}]`;
+  if (typeof value !== "object" || value === null) return "None";
+  return `{${Object.entries(value)
+    .map(([key, each]) => `${quote(key)}: ${repr(each)}`)
+    .join(", ")}}`;
 }

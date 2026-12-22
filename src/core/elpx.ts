@@ -5,7 +5,7 @@
  * refused, and only the structure needed by the checks is extracted. Its JSON is read with loadJson.
  */
 import { ElpxError } from "./errors.ts";
-import { decimal } from "./py.ts";
+import { decimal, repr } from "./py.ts";
 import { type Element, parseXml, walk } from "./xml.ts";
 import { type Entry, listEntries, readEntry } from "./zip.ts";
 
@@ -48,15 +48,19 @@ export interface Package {
   pages: Page[];
 }
 
+/** In hexadecimal. */
+export async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 /** Throws ElpxError for a package it refuses. */
 export async function readPackage(bytes: Uint8Array<ArrayBuffer>, limits: Readonly<Limits> = LIMITS): Promise<Package> {
   if (bytes.length > limits.packageBytes) {
     throw new ElpxError("PACKAGE_TOO_LARGE", `the package is larger than ${limits.packageBytes} bytes`);
   }
   const root = parse(await contentXml(bytes, limits, false));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return { sha256, ...extract(root) };
+  return { sha256: await sha256(bytes), ...extract(root) };
 }
 
 async function contentXml(
@@ -66,7 +70,7 @@ async function contentXml(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const entries = listEntries(bytes, limits.entries);
   const unsafe = entries.find(({ name }) => isUnsafe(name));
-  if (unsafe) throw new ElpxError("UNSAFE_PATH", `entry outside the package: ${quote(unsafe.name)}`);
+  if (unsafe) throw new ElpxError("UNSAFE_PATH", `entry outside the package: ${repr(unsafe.name)}`);
 
   const [content, another] = entries.filter(({ name }) => name === "content.xml");
   // Which one is the project depends on the reader.
@@ -94,23 +98,6 @@ function isUnsafe(name: string): boolean {
     if (depth < 0) return true;
   }
   return false;
-}
-
-const ESCAPES: Record<string, string> = { "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" };
-
-/** The name between quotes with what cannot be printed escaped, as Python's repr. */
-function quote(name: string): string {
-  const mark = name.includes("'") && !name.includes('"') ? '"' : "'";
-  const body = name.replace(/[\\\p{C}\p{Z}]|'/gu, (character) => {
-    if (character === " ") return character;
-    if (character === "'") return mark === "'" ? "\\'" : character;
-    const known = ESCAPES[character];
-    if (known) return known;
-    const code = character.codePointAt(0)!.toString(16);
-    if (code.length <= 2) return `\\x${code.padStart(2, "0")}`;
-    return code.length <= 4 ? `\\u${code.padStart(4, "0")}` : `\\U${code.padStart(8, "0")}`;
-  });
-  return mark + body + mark;
 }
 
 function parse(xml: Uint8Array): Element {
