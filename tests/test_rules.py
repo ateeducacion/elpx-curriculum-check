@@ -2142,6 +2142,53 @@ def test_an_interactive_questionnaire_named_with_a_page_is_done_in_it():
     assert rows[0]["where"] == "iDevice de la página «Actividades»"
 
 
+@pytest.mark.parametrize(
+    ("instrument", "page"),
+    [
+        # The page shares its name with the topic: the instrument is about it, not done in it.
+        ("exposición oral sobre los volcanes", "Los volcanes"),
+        ("mural sobre el agua", "El agua"),
+        # A page without a name, or named with signs only, is never named by an instrument.
+        ("exposición oral (X01CE1.1)", ""),
+        ("exposición oral (X01CE1.1)", "¿?"),
+    ],
+)
+def test_an_instrument_outside_the_resource_is_not_done_in_a_page_it_does_not_call_a_page(instrument, page):
+    package = with_page(
+        sa_package(f"<p>Instrumento: {instrument}</p>"),
+        Page("p6", page, "", 6, True),
+        Idevice("p6", page, "b6", "e", "form", None, True),
+    )
+    assert sa_009(package)["status"] == "PASS"
+    rows = check(package, two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso"
+
+
+@pytest.mark.parametrize("page", ["", "¿?"])
+def test_a_page_without_a_name_is_not_where_a_described_task_is_done(page):
+    package = with_page(
+        sa_package("<p>Instrumento: informe escrito (X01CE1.1)</p>"),
+        Page("p6", page, "", 6, True),
+        Idevice("p6", page, "b6", "e", "form", None, True),
+    )
+    assert sa_009(package)["status"] == "PASS"
+    rows = check(package, two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "tarea descrita en un texto"
+
+
+@pytest.mark.parametrize(
+    "instrument",
+    [
+        "cuestionario de la página «Actividades» explicado en la guía didáctica",
+        "cuestionario de «Actividades» referido al criterio",
+    ],
+)
+def test_a_questionnaire_explained_elsewhere_is_still_done_in_its_page(instrument):
+    result = sa_009(sa_package(f"<p>Instrumento: {instrument}</p>", activities=("form",)))
+    assert result["status"] == "REVIEW"
+    assert result["message"].endswith(": «Actividades».")
+
+
 def test_without_instruments_sa_009_does_not_apply():
     assert sa_009(sa_package("<p>Contexto: volcanes.</p>"))["status"] == "NOT_APPLICABLE"
 

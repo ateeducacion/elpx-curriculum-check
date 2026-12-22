@@ -1,8 +1,7 @@
-"""Check the unpublished corpus of elpx-test-corpus#3 against the statuses agreed in #39.
+"""Check the OA and SA cases of elpx-test-corpus (v0.5.0 or later) against the statuses agreed in #39.
 
-The corpus is not pinned in sources.json while its pedagogical review is pending, so this script
-is deliberately outside CI: it runs only when someone passes a local checkout. It never downloads
-the corpus and never rewrites sources.json.
+It runs only when someone passes a local copy of the corpus, outside CI. It never downloads the
+corpus and never rewrites sources.json.
 
     uv run python scripts/dev_corpus.py /path/to/elpx-test-corpus/corpus
 """

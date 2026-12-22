@@ -66,15 +66,15 @@ Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`,
 - **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Los que el recurso base ya daba y desaparecen con la mutación se declaran en `fixed`, para que ningún cambio lateral quede oculto. También comprueba que ninguna mutación introduce un hallazgo que el base ya tuviera, que no cambia el tipo declarado, el tipo efectivo ni `includesEvaluation`. Sin `options.resourceType`, el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` da REVIEW y `OA-005`, REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
 - **Qué falta.**
   - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
-  - Las mutaciones que necesitan los casos nuevos de [elpx-test-corpus#3](https://github.com/ateeducacion/elpx-test-corpus/pull/3) quedan pendientes de su publicación: retirar la única metacognición de un OA o de una SA, declarar instrumentos para después retirarlos y reducir una SA con varios instrumentos a uno solo. Mientras el corpus no se publique, no se fijan URLs ni hashes mutables en `sources.json`.
+  - Las mutaciones que necesitan los casos nuevos de [elpx-test-corpus#3](https://github.com/ateeducacion/elpx-test-corpus/pull/3) (publicados en la v0.5.0) quedan pendientes: retirar la única metacognición de un OA o de una SA, declarar instrumentos para después retirarlos y reducir una SA con varios instrumentos a uno solo.
   - El etiquetado de tipología de recursos reales y la medición del acierto dependen de las etiquetas docentes de #3 y #15.
-- **Corpus en desarrollo.** Mientras el corpus del #39 no tenga una release revisada, `scripts/dev_corpus.py` comprueba los seis casos y la variante de portada contra un checkout local, sin descargarlo ni tocar `sources.json`:
+- **Casos de OA y SA.** `scripts/dev_corpus.py` comprueba los seis casos del #39 y la variante de portada contra una copia local del corpus (v0.5.0 o posterior), sin descargarlo ni tocar `sources.json`:
 
   ```bash
   uv run python scripts/dev_corpus.py /ruta/elpx-test-corpus/corpus
   ```
 
-  No forma parte de la CI: la ejecución normal sigue usando solo las fuentes publicadas y fijadas.
+  No forma parte de la CI.
 
 ## Cómo añadir un recurso
 

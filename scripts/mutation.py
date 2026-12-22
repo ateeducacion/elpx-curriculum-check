@@ -558,7 +558,7 @@ MUTANTS = [
     _mutant(
         "an oral presentation is done in an iDevice",
         "rules.py",
-        'if OUTSIDE.search(re.sub(r"\\0\\d+\\0", " ", part)):',
+        "if OUTSIDE.search(words):",
         "if False:",
         RULES,
     ),
@@ -579,15 +579,29 @@ MUTANTS = [
     _mutant(
         "a page said to describe an instrument is where it is done",
         "rules.py",
-        '        if mine and DESCRIBED.search(re.sub(r"\\0\\d+\\0", " ", part)):',
-        "        if False:",
+        "            if not DESCRIBED.search(words):",
+        "            if True:",
         RULES,
     ),
     _mutant(
         "an instrument named with a page loses the page when it is also outside",
         "rules.py",
-        '            places.append("fuera del recurso")\n            places += mine',
-        '            places.append("fuera del recurso")',
+        "                places += [named[int(n)] for n in CALLED_PAGE.findall(part)]",
+        "                pass",
+        RULES,
+    ),
+    _mutant(
+        "an instrument outside the resource is done in a page that shares its topic",
+        "rules.py",
+        "places += [named[int(n)] for n in CALLED_PAGE.findall(part)]",
+        "places += mine",
+        RULES,
+    ),
+    _mutant(
+        "a page without a name is named by any instrument",
+        "rules.py",
+        "continue  # a page without a name would match anywhere",
+        "pass",
         RULES,
     ),
     _mutant(
