@@ -71,14 +71,14 @@ test("a code that does not exist brings neither markers nor orders of its own li
 });
 
 test("a resource with more lines than a call admits has its prompt", () => {
-  // V8, in Chromium, admits some 120,000 arguments: push(...array) failed there, though not in Bun.
+  // V8, in Chromium, admits some 120,000 arguments: push(...array) failed there, though not in Bun. Here, 1,000.
   const native = Array.prototype.push;
   const spy = spyOn(Array.prototype, "push").mockImplementation(function (this: unknown[], ...items: unknown[]) {
-    if (items.length > 100_000) throw new RangeError("Maximum call stack size exceeded");
+    if (items.length > 1000) throw new RangeError("Maximum call stack size exceeded");
     return native.apply(this, items);
   });
   try {
-    const lines = "<p>a b</p>".repeat(130_000);
+    const lines = "<p>a b</p>".repeat(2000);
     const jsonProperties = JSON.stringify({ text: lines });
     expect(prompt(pkg(lines, { jsonProperties }))).toContain("a b");
   } finally {
