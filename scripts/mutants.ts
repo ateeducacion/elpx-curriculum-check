@@ -345,6 +345,9 @@ export const MUTANTS: Record<string, Mutant[]> = {
       "isKnown ? words.unrelated : words.unknown",
       "words.unrelated",
     ],
+    ["the number of another criterion is nobody's", "!number || number === numberOf(code)", "true"],
+    ["the criterion's number is text of its descriptors", "key: key.slice(start.length)", "key"],
+    ["invisible spaces are text", 'text.replace(INVISIBLE, "")', "text"],
     ["a merged cell is not looked at", "...tool.rest.map((text) => [text])", ""],
     [
       "an official rubric passes with a text nobody compared",

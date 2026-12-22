@@ -307,8 +307,20 @@ export function claimsOfficial(text: string): boolean {
   });
 }
 
-/** A descriptor without what the editor or a copy changes and nobody reads: case, spaces, quotes, final period. */
-const descriptorKey = (text: string) => plainPunctuation(casefold(norm(text)));
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
+/** The number of a criterion in its subject and course: «6.1» in SBIG01CE6.1. */
+const numberOf = (code: string) => code.slice(code.lastIndexOf("CE") + 2);
+
+/**
+ * A descriptor without what the editor or a copy changes and nobody reads: case, spaces, quotes and final period. Apart,
+ * the number that some official rubrics write before each one: it only counts for nothing if it is the criterion's own.
+ */
+function descriptorKey(text: string): { key: string; number: string } {
+  const key = plainPunctuation(casefold(norm(text.replace(INVISIBLE, ""))));
+  const [start = "", number = ""] = /^(\d+\.\d+)(?:\.(?!\d))? ?/.exec(key) ?? [];
+  return { key: key.slice(start.length), number };
+}
+const isOwn = (number: string, code: string) => !number || number === numberOf(code);
 
 /** Which official level a column is, by its name or its number from 1 to 4; -1 when it says neither. */
 function levelIndex(label: string, official: readonly string[]): number {
@@ -321,23 +333,24 @@ function levelIndex(label: string, official: readonly string[]): number {
   return number && Number(number) <= official.length ? Number(number) - 1 : -1;
 }
 
-/** The descriptors of a row in the order of the official levels, whatever the order of its columns. */
-function rowKey({ levels, cells }: Row, official: readonly string[]): string | null {
+/** The descriptors of a row in the order of the official levels, whatever the order of its columns, and their numbers. */
+function rowKey({ levels, cells }: Row, official: readonly string[]): { key: string; numbers: string[] } | null {
   if (cells.length !== official.length || levels.length !== official.length) return null;
-  const ordered: string[] = [];
+  const ordered: { key: string; number: string }[] = [];
   for (const [n, label] of levels.entries()) {
     const index = levelIndex(label, official);
     if (index < 0 || ordered[index] !== undefined) return null;
     ordered[index] = descriptorKey(cells[n]!);
   }
-  return JSON.stringify(ordered);
+  return { key: JSON.stringify(ordered.map(({ key }) => key)), numbers: ordered.map(({ number }) => number) };
 }
 
 /** Whether it has the descriptors of an official rubric, or most, in columns that cannot be told: a weight, no levels. */
-function isLaidOutOtherwise({ rows, rest }: Tool, { levels, descriptors }: Rubric): boolean {
+function isLaidOutOtherwise({ rows, rest }: Tool, code: string, { levels, descriptors }: Rubric): boolean {
   if (rows.every((row) => rowKey(row, levels) !== null)) return false;
-  const texts = new Set([...rest, ...rows.flatMap(({ cells }) => cells)].map(descriptorKey));
-  return descriptors.filter((descriptor) => texts.has(descriptorKey(descriptor))).length > descriptors.length / 2;
+  const all = [...rest, ...rows.flatMap(({ cells }) => cells)].map(descriptorKey);
+  const texts = new Set(all.filter(({ number }) => isOwn(number, code)).map(({ key }) => key));
+  return descriptors.filter((text) => texts.has(descriptorKey(text).key)).length > descriptors.length / 2;
 }
 
 /** By their start: an official table says «adoptando» where the curriculum says «adoptar». */
@@ -472,7 +485,11 @@ export function checkTools(pkg: Package, texts: readonly Paragraph[], context: T
         claims.some((said) =>
           said.length ? said.some((code) => codes.includes(code) && !proven.has(code)) : !proven.size,
         ));
-    const isOtherwise = isComparable && !matched.length && ofCodes.some((rubric) => isLaidOutOtherwise(tool, rubric));
+    const isOtherwise =
+      isComparable &&
+      !matched.length &&
+      hasOfficial &&
+      codes.some((code, n) => isLaidOutOtherwise(tool, code, ofCodes[n]!));
     const beside = matched.length ? textBeside(tool, codes, ofCodes, nodes) : undefined;
 
     const parts: string[] = [];
@@ -520,8 +537,14 @@ function officialRows(criteria: readonly string[], rubrics: Rubrics | null) {
     const rubric = rubrics?.byCriterion.get(`crit:${code}`);
     if (!rubric) continue;
     levels = rubric.levels;
-    const key = JSON.stringify(rubric.descriptors.map(descriptorKey));
+    const key = JSON.stringify(rubric.descriptors.map((text) => descriptorKey(text).key));
     byKey.set(key, [...(byKey.get(key) ?? []), code]);
   }
-  return { match: (row: Row) => (byKey.size && byKey.get(rowKey(row, levels) ?? "")) || [] };
+  return {
+    match(row: Row): string[] {
+      const read = byKey.size ? rowKey(row, levels) : null;
+      if (!read) return [];
+      return (byKey.get(read.key) ?? []).filter((code) => read.numbers.every((number) => isOwn(number, code)));
+    },
+  };
 }

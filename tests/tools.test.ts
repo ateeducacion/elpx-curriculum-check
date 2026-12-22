@@ -154,6 +154,31 @@ describe("the official rubric of the criterion", () => {
     expect(message).toContain("otro texto que no se ha comparado: «Se resta un punto si no participa»");
   });
 
+  test("passes with the number of the criterion or without it, on either side, and with invisible spaces", () => {
+    const written = (code: string, change: (text: string) => string): Rubrics => {
+      const rubric = rubrics.byCriterion.get(`crit:${code}`)!;
+      const descriptors = rubric.descriptors.map(change);
+      return { ...rubrics, byCriterion: new Map([[`crit:${code}`, { ...rubric, descriptors }]]) };
+    };
+    const as = (change: (text: string) => string) => rubric("Rúbrica", { x: officialOf(A).map(change) });
+    const same = (text: string) => text;
+    const spaced = (text: string) => text.replace(" ", "\u2003").replace(/$/, "\u200B").normalize("NFD");
+    for (const number of ["6.1 ", "6.1. ", "6.1."]) {
+      const numbered = (text: string) => number + text;
+      for (const [tool, official] of [
+        [as(numbered), rubrics],
+        [as(same), written(A, numbered)],
+        [as(spaced), written(A, numbered)],
+        [as(numbered), written(A, spaced)],
+      ] as const) {
+        expect([number, only([tool], { rubrics: official })[0]]).toEqual([number, `PASS crit:${A}`]);
+      }
+    }
+    // The number of another criterion, or a longer one, is text of the descriptor.
+    for (const number of ["1.1 ", "6.10 ", "6 "]) {
+      expect([number, only([as((text) => number + text)])[0]]).toEqual([number, `REVIEW crit:${A}`]);
+    }
+  });
   /** Two tables of the official documents: the first criterion of a competence comes under the competence. */
   const REAL: [code: string, title: string, subject: string, ...[string, string, string, string]][] = [
     [
