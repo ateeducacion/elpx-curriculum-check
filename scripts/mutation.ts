@@ -16,6 +16,7 @@
 import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadCorpus, pinnedCurriculum } from "../tests/corpus.ts";
 import { MUTANTS, problems, type Verdict, verdict } from "./mutants.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -56,7 +57,7 @@ async function copyTree(directory: string): Promise<void> {
   for (const name of COPIED) await cp(join(ROOT, name), join(directory, name), { recursive: true });
   // It checks the text of the mutants, so it would fail with any of them applied and kill them all.
   await rm(join(directory, "tests/mutation.test.ts"));
-  for (const name of LINKED) await symlink(join(ROOT, name), join(directory, name));
+  for (const name of [...LINKED, ".cache"]) await symlink(join(ROOT, name), join(directory, name));
 }
 
 async function main(filters: string[]): Promise<number> {
@@ -72,6 +73,8 @@ async function main(filters: string[]): Promise<number> {
     console.log(`No mutant contains ${filters.join(" or ")}.`);
     return 1;
   }
+  // Once, into the folder that every copy links.
+  await Promise.all([loadCorpus(), pinnedCurriculum()]);
   const temporary = await mkdtemp(join(tmpdir(), "elpx-mutation-"));
   const failed: string[] = [];
   try {

@@ -1,9 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 import { LIMITS, readPackage, type Limits } from "../src/core/elpx.ts";
 import { ElpxError } from "../src/core/errors.ts";
+import { type Corpus, DOWNLOAD_TIMEOUT, loadCorpus } from "./corpus.ts";
 import { type Entry, zip } from "./zip.ts";
 
 const CONTENT = `<?xml version="1.0" encoding="UTF-8"?>
@@ -349,15 +348,7 @@ describe("the project", () => {
   });
 });
 
-/** The pinned corpus, extracted by the Python tests or scripts/parity.py: `uv run pytest tests/test_elpx.py`. */
-const CORPUS = join(import.meta.dir, "../.cache/corpus-3f92b9ad78ce0451/corpus");
-describe.if(existsSync(CORPUS))("the corpus", () => {
-  interface Case {
-    id: string;
-    file: string;
-    sha256: string;
-    expected: { errors: string[]; idevices: number };
-  }
+describe("the corpus", () => {
   const FATAL = [
     "ZIP_INVALID",
     "UNSAFE_PATH",
@@ -373,14 +364,14 @@ describe.if(existsSync(CORPUS))("the corpus", () => {
     "invalid/encoding-mismatch": "XML_MALFORMED",
     "invalid/external-entity": "XML_ENTITY",
   };
-  let cases: Case[];
+  let corpus: Corpus;
   beforeAll(async () => {
-    cases = ((await Bun.file(join(CORPUS, "index.json")).json()) as { cases: Case[] }).cases;
-  });
+    corpus = await loadCorpus();
+  }, DOWNLOAD_TIMEOUT);
 
   test("each case is read, or refused with the code it expects", async () => {
-    for (const { id, file, sha256, expected } of cases) {
-      const bytes = await Bun.file(join(CORPUS, file)).bytes();
+    for (const { id, file, sha256, expected } of corpus.cases) {
+      const bytes = await corpus.read(file);
       const refused = REFUSED_AS[id] ? [REFUSED_AS[id]] : expected.errors.filter((error) => FATAL.includes(error));
       if (refused.length) expect([id, refused]).toEqual([id, expect.arrayContaining([await code(bytes)])]);
       else {

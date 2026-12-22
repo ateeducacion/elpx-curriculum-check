@@ -103,8 +103,6 @@ jobs:
       - run: bun scripts/parity.ts .cache/parity
       # The two command lines: the same output and exit code.
       - run: bun scripts/parity-cli.ts
-      # The reader's tests, now with the corpus in place.
-      - run: bun test tests/elpx.test.ts
 
   mutation:
     name: Mutantes de código
@@ -157,3 +155,20 @@ jobs:
       # Mutated corpus packages: the reader returns or refuses, the rules never raise (CONTRIBUTING.md).
       # A fixed seed, so a red run is replayed with --replay 1:N.
       - run: uv run python scripts/fuzz.py --seed 1 --cases 3000
+
+  fuzz-typescript:
+    name: Fuzz del código TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      # As above, with its own random packages. A red run is replayed with --replay 1:N.
+      - run: bun scripts/fuzz.ts --seed 1 --cases 10000
