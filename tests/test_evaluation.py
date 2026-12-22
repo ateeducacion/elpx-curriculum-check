@@ -9,7 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from elpx_curriculum_check.curriculum import load_curriculum
-from elpx_curriculum_check.elpx import Idevice, read_package
+from elpx_curriculum_check.elpx import Idevice, Package, read_package
 from elpx_curriculum_check.rules import RULES, check, effective_type
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,8 +22,27 @@ def curriculum(curriculum_path):
     return load_curriculum(curriculum_path)
 
 
+def edit_text(idevice, old, new):
+    """Edit a text where eXeLearning saves it: the HTML and its copy in jsonProperties, which the rules also read."""
+
+    def edited(value):
+        if isinstance(value, str):
+            return value.replace(old, new)
+        if isinstance(value, list):
+            return [edited(v) for v in value]
+        return {k: edited(v) for k, v in value.items()} if isinstance(value, dict) else value
+
+    props = idevice.json_properties
+    return dataclasses.replace(
+        idevice,
+        html_view=idevice.html_view.replace(old, new),
+        json_properties=json.dumps(edited(json.loads(props))) if props else props,
+    )
+
+
 def mutate(package, mutation):
-    """Apply a label's mutation to a package: JSON edits on the lomloe iDevice, dropped or hidden iDevice types."""
+    """Apply a label's mutation to a package: JSON edits on the lomloe iDevice, dropped or hidden iDevice types, and
+    edited or added texts."""
     idevices = []
     for idevice in package.idevices:
         if idevice.type in mutation.get("drop", []):
@@ -42,6 +61,13 @@ def mutate(package, mutation):
                 props[edit["field"]] = props[edit["field"]].replace(edit["old"], edit["new"])
             idevice = dataclasses.replace(idevice, json_properties=json.dumps(props))
         idevices.append(idevice)
+    for edit in mutation.get("edit", []):
+        found = [
+            n for n, i in enumerate(idevices) if i.page_name == edit["page"] and edit["old"] in (i.html_view or "")
+        ]
+        if len(found) != 1 or idevices[found[0]].html_view.count(edit["old"]) != 1:
+            raise ValueError(f"The text must appear once in «{edit['page']}»: {edit['old']}")
+        idevices[found[0]] = edit_text(idevices[found[0]], edit["old"], edit["new"])
     pages = {i.page_name: i.page_id for i in package.idevices}
     for n, text in enumerate(mutation.get("add", [])):
         page_id = pages.get(text["page"], f"added-page-{n}")
@@ -139,6 +165,23 @@ def test_each_mutation_fires_exactly_the_expected_rules(corpus, curriculum, labe
     assert base["resourceType"]["declared"] == mutated["resourceType"]["declared"], label["id"]
     assert effective_type(base["resourceType"]) == effective_type(mutated["resourceType"]), label["id"]
     assert base["resourceType"]["includesEvaluation"] == mutated["resourceType"]["includesEvaluation"], label["id"]
+
+
+@pytest.mark.parametrize(
+    ("page", "old"),
+    [("Otra", "<p>Uno.</p>"), ("Guía", "<p>Tres.</p>"), ("Guía", "<p>Dos.</p>")],
+    ids=["another-page", "missing", "repeated"],
+)
+def test_an_edit_that_does_not_match_once_is_an_error(page, old):
+    """A mutation whose text changed in the corpus must fail, not leave the package as it was."""
+    html = "<p>Uno.</p><p>Dos.</p><p>Dos.</p>"
+    props = json.dumps({"textTextarea": html})
+    package = Package("0" * 64, [Idevice("p1", "Guía", "b1", "g", "text", props, True, html)])
+    changed = mutate(package, {"edit": [{"page": "Guía", "old": "<p>Uno.</p>", "new": ""}]})
+    assert changed.idevices[0].html_view == "<p>Dos.</p><p>Dos.</p>"
+    assert json.loads(changed.idevices[0].json_properties) == {"textTextarea": "<p>Dos.</p><p>Dos.</p>"}
+    with pytest.raises(ValueError, match="once"):
+        mutate(package, {"edit": [{"page": page, "old": old, "new": ""}]})
 
 
 RESOURCE = {
