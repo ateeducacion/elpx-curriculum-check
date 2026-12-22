@@ -58,7 +58,7 @@ const found = async (changes: Partial<Engine>) =>
 test("an engine that answers the same has no differences, and every stage is counted", async () => {
   const { differences, compared } = await run(await reference(), engine());
   expect(differences).toEqual([]);
-  expect(compared).toEqual({ model: 1, error: 1, report: 2, markdown: 2, prompt: 2 });
+  expect(compared).toEqual({ model: 1, error: 1, rules: 0, report: 2, markdown: 2, prompt: 2 });
 });
 
 test("a changed status is a difference, with its place", async () => {
@@ -100,7 +100,7 @@ test("a stage that is not ported is not compared, and says so with a count of ze
   const reader = { readPackage: engine().readPackage } as Engine;
   const { differences, compared } = await run(await reference(), reader);
   expect(differences).toEqual([]);
-  expect(compared).toEqual({ model: 1, error: 1, report: 0, markdown: 0, prompt: 0 });
+  expect(compared).toEqual({ model: 1, error: 1, rules: 0, report: 0, markdown: 0, prompt: 0 });
 });
 
 test("a folder without cases is an error: comparing nothing must not look like parity", async () => {

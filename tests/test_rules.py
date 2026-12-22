@@ -3020,3 +3020,25 @@ def test_the_unwritten_checklist_in_teacher_mode_is_no_teachers_tool(encode_game
 )
 def test_the_cover_may_name_the_area_by_its_official_acronym(curriculum, cover, criterion, status):
     assert cover_status(cover, criterion, curriculum=curriculum) == status
+
+
+def test_a_chain_of_thousands_of_pages_does_not_exhaust_the_stack():
+    """The guide's subpages were searched with recursion: a chain of 1,000 pages ended in a RecursionError."""
+    pages = [Page(f"p{n}", "Guía" if n == 0 else "Página", f"p{n - 1}" if n else "", n, True) for n in range(3000)]
+    reflection = Idevice("p2999", "Página", "b", "i", "text", None, True, "<p>¿Qué has aprendido hoy?</p>")
+    started = time.perf_counter()
+    in_guide = check(Package("0" * 64, [reflection], {}, pages), Curriculum("test", "0" * 64, {}), resource_type="oa")
+    assert statuses(in_guide, "OA-004") == ["REVIEW"]
+    outside = check(
+        Package("0" * 64, [reflection], {}, pages[1:]), Curriculum("test", "0" * 64, {}), resource_type="oa"
+    )
+    assert statuses(outside, "OA-004") == ["PASS"]
+    assert time.perf_counter() - started < 10
+
+
+@pytest.mark.parametrize("levels", [5, True, "abc", {"item": "x"}, None])
+def test_a_checklist_whose_levels_are_not_a_list_has_no_statements(encode_game, levels):
+    """A number there ended in a TypeError."""
+    html = f"<div>{encode_game({'typeGame': 'x', 'levels': levels})}</div>"
+    checklist = Idevice("p", "Página", "b", "i", "checklist", None, True, html)
+    assert not template_guidance(checklist)

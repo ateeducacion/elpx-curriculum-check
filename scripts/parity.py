@@ -1,12 +1,12 @@
 """Write what the Python checker gives for many packages, for scripts/parity.ts to compare the TypeScript port (#68).
 
 The cases are the pinned corpus with each resource type, with and without a scope; the mutations of
-evaluation/mutations.json; and packages of scripts/fuzz.py. Python makes them all: its random generator is not
-JavaScript's. In the folder:
+evaluation/mutations.json; packages of scripts/fuzz.py and scripts/phrases.py; and what tests/test_rules.py gives to
+check(). Python makes them all: its random generator is not JavaScript's. In the folder:
 
 - packages/SHA.elpx: the bytes to read, once each;
 - models/SHA.json: the package as read, or as a mutation left it;
-- cases-K-of-N.jsonl: options and result of each case, or the reader's error;
+- cases-K-of-N.jsonl: options and result of each case, or the reader's error. The first part has those of the tests;
 - manifest.json: where the pinned curriculum is.
 
     uv run python scripts/parity.py --out .cache/parity --part 1/4
@@ -17,12 +17,16 @@ import copy
 import dataclasses
 import hashlib
 import json
+import os
 from collections.abc import Callable
 from pathlib import Path
 
 import fuzz
 import labels
+import phrases
+import pytest
 
+from elpx_curriculum_check import rules
 from elpx_curriculum_check.curriculum import load_curriculum
 from elpx_curriculum_check.elpx import ElpxError, read_package
 from elpx_curriculum_check.markdown import render
@@ -104,6 +108,61 @@ def camel(value):
     return out
 
 
+def _write_model(package, out):
+    model = json.dumps(camel(dataclasses.asdict(package)))
+    name = hashlib.sha256(model.encode()).hexdigest()
+    (out / f"models/{name}.json").write_text(model, encoding="utf-8")
+    return name
+
+
+def _line(name, package, curriculum, options, out):
+    report = check(
+        package,
+        curriculum,
+        options["scope"],
+        options["resourceType"],
+        includes_evaluation=options["includesEvaluation"],
+        glossary=options["glossary"],
+    )
+    expected = {"report": report, "markdown": render(report), "prompt": build(package, report, curriculum)}
+    return {
+        "id": name,
+        "package": None,
+        "model": _write_model(package, out),
+        "options": options,
+        "expected": expected,
+    }
+
+
+def phrase_line(number, out, curriculum):
+    package, options = phrases.package(SEED, number)
+    return _line(f"phrases/{SEED}:{number}", package, curriculum, _options(**options), out)
+
+
+def recorded(out, pinned):
+    """A line for each call the tests of the rules make to check(): they have the wordings no package of the corpus
+    has. Most bring a small curriculum of their own, which goes in the line."""
+    lines = []
+
+    def record(package, curriculum, scope=(), resource_type="auto", includes_evaluation=False, glossary=None):
+        test = os.environ["PYTEST_CURRENT_TEST"].split("::", 1)[1].removesuffix(" (call)")
+        options = _options(scope, resource_type, includes_evaluation, glossary)
+        line = _line(f"test/{test}#{len(lines)}", package, curriculum, options, out)
+        if curriculum.sha256 != pinned.sha256:
+            line["curriculum"] = dataclasses.asdict(curriculum)
+        lines.append(line)
+        return line["expected"]["report"]
+
+    rules.check = record  # before pytest imports the tests, which take it by name
+    try:
+        failed = pytest.main(["-q", "-p", "no:cacheprovider", str(ROOT / "tests/test_rules.py")])
+    finally:
+        rules.check = check
+    if failed:
+        raise SystemExit("tests/test_rules.py fails: its cases are no reference")
+    return lines
+
+
 def write(case, out, curriculum):
     """The case as a line of cases-K-of-N.jsonl; its package and its model go to their folders."""
     data, options = case.make()
@@ -118,19 +177,7 @@ def write(case, out, curriculum):
         return line | {"expected": {"error": {"code": error.code, "message": str(error)}}}
     if case.mutation:
         package = labels.mutate(copy.deepcopy(package), case.mutation)
-    model = json.dumps(camel(dataclasses.asdict(package)))
-    line["model"] = hashlib.sha256(model.encode()).hexdigest()
-    (out / f"models/{line['model']}.json").write_text(model, encoding="utf-8")
-    report = check(
-        package,
-        curriculum,
-        options["scope"],
-        options["resourceType"],
-        includes_evaluation=options["includesEvaluation"],
-        glossary=options["glossary"],
-    )
-    prompt = build(package, report, curriculum)
-    return line | {"expected": {"report": report, "markdown": render(report), "prompt": prompt}}
+    return line | _line(case.id, package, curriculum, options, out) | {"package": line["package"]}
 
 
 def _part(text):
@@ -145,6 +192,10 @@ def main(argv=None):
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--fuzz", type=int, default=3000, help="number of cases of scripts/fuzz.py")
     parser.add_argument("--part", type=_part, default=(1, 1), metavar="K/N", help="run one of N parts")
+    parser.add_argument("--phrases", type=int, default=6000, help="number of packages of scripts/phrases.py")
+    parser.add_argument(
+        "--tests", action=argparse.BooleanOptionalAction, default=True, help="add what tests/test_rules.py checks"
+    )
     args = parser.parse_args(argv)
     for folder in ("packages", "models"):
         (args.out / folder).mkdir(parents=True, exist_ok=True)
@@ -156,7 +207,11 @@ def main(argv=None):
     with (args.out / f"cases-{k}-of-{n}.jsonl").open("w", encoding="utf-8") as lines:
         for case in selected:
             lines.write(json.dumps(write(case, args.out, curriculum)) + "\n")
-    print(f"{len(selected)} cases in {args.out} (part {k} of {n}).")
+        written = part(range(args.phrases), k, n)
+        lines.writelines(json.dumps(phrase_line(number, args.out, curriculum)) + "\n" for number in written)
+        tests = recorded(args.out, curriculum) if args.tests and k == 1 else []
+        lines.writelines(json.dumps(line) + "\n" for line in tests)
+    print(f"{len(selected) + len(written) + len(tests)} cases in {args.out} (part {k} of {n}).")
 
 
 if __name__ == "__main__":

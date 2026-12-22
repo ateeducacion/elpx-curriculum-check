@@ -11,8 +11,8 @@ bun scripts/parity.ts .cache/parity
 
 ## Qué se compara
 
-- **Casos:** cada paquete del corpus fijado como `auto`, `oa` y `sa`, con y sin alcance; las mutaciones de `evaluation/mutations.json`; y 3.000 paquetes de `scripts/fuzz.py`. Todos los genera Python, porque su generador aleatorio no se reproduce en JavaScript.
-- **Etapas:** el modelo leído (o el error), el informe, el Markdown y el prompt. Cada etapa parte del resultado de Python, no del de la etapa anterior en TypeScript: así un fallo del lector no oculta los de las reglas.
+- **Casos:** cada paquete del corpus fijado como `auto`, `oa` y `sa`, con y sin alcance; las mutaciones de `evaluation/mutations.json`; 3.000 paquetes de `scripts/fuzz.py`; 6.000 de `scripts/phrases.py`, que mezclan al azar las frases que buscan las reglas; y lo que los tests de `tests/test_rules.py` pasan a `check()`, que tienen las frases que no hay en ningún paquete. Todos los genera Python, porque su generador aleatorio no se reproduce en JavaScript.
+- **Etapas:** el modelo leído (o el error), el informe, el Markdown y el prompt. Mientras no están todas las reglas, las portadas se comparan una a una («rules»). Cada etapa parte del resultado de Python, no del de la etapa anterior en TypeScript: así un fallo del lector no oculta los de las reglas.
 - **Cómo:** igualdad exacta, también en el orden de las claves.
 
 Una etapa que aún no se ha portado sale como «not compared». Que haya cero diferencias solo dice algo de las etapas comparadas.
