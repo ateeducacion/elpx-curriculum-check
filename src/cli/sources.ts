@@ -14,7 +14,8 @@ export class SourceError extends Error {
   override readonly name = "SourceError";
 }
 
-export const SOURCES: Record<"curriculum" | "corpus", Source> = manifest;
+/** The official rubrics are optional: without them, SA-010 says that it could not compare. */
+export const SOURCES: Record<"curriculum" | "corpus", Source> & { rubrics?: Source } = manifest;
 const MAX_DOWNLOAD = 256 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;
 /** For each wait, not for the whole download: a slow line may need longer. */

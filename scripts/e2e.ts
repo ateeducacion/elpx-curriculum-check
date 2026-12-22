@@ -1,7 +1,8 @@
 /**
  * The built site in real browsers: bun scripts/e2e.ts [chromium] [firefox] [webkit]
  *
- * It opens both examples, a damaged file, two files in a row, and a file without connection; and it checks that nothing
+ * It opens both examples, a damaged file, two files in a row, a file without connection, and one with the official
+ * rubrics, without them and when they do not load; and it checks that nothing
  * is asked of another site. The browsers are Playwright's: bunx playwright install chromium firefox webkit
  */
 import assert from "node:assert/strict";
@@ -10,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Browser, chromium, firefox, type Page, webkit } from "playwright";
 import { loadCorpus } from "../tests/corpus.ts";
+import { graded, RUBRICS, withRubrics } from "../tests/official.ts";
 import { zip } from "../tests/zip.ts";
 import { buildSite } from "./build-site.ts";
 
@@ -17,15 +19,20 @@ const BROWSERS = { chromium, firefox, webkit };
 const temporary = await mkdtemp(join(tmpdir(), "elpx-e2e-"));
 const site = join(temporary, "site");
 await buildSite(site);
+const compared = join(temporary, "compared");
+await withRubrics(RUBRICS, () => buildSite(compared));
 
 let curriculumFails = false;
+let rubricsFail = false;
+let folder = site;
 const server = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
   async fetch(request) {
     const { pathname } = new URL(request.url);
     if (curriculumFails && pathname === "/data/curriculo.json") return new Response("down", { status: 503 });
-    const file = Bun.file(join(site, pathname === "/" ? "index.html" : pathname));
+    if (rubricsFail && pathname === "/data/rubricas.json") return new Response("down", { status: 503 });
+    const file = Bun.file(join(folder, pathname === "/" ? "index.html" : pathname));
     return (await file.exists()) ? new Response(file) : new Response("missing", { status: 404 });
   },
 });
@@ -91,6 +98,35 @@ async function review(page: Page): Promise<void> {
   await choose(page, "sin-red.elpx", files.stale);
   assert.match(await report(page, "sin-red.elpx"), new RegExp(STALE));
   await page.context().setOffline(false);
+
+  // The official rubrics: compared, also without connection once loaded; not compared, and said so, if they do not load.
+  const official = "Es la rúbrica oficial del criterio";
+  const notCompared = "No se dispone de la rúbrica oficial";
+  const reviewGraded = async (name: string) => {
+    await page.locator('input[name="kind"][value="oa"]').check();
+    await page.locator("#includes-evaluation").check();
+    await choose(page, name, Buffer.from(graded));
+    await report(page, name);
+    return page.locator("#report").textContent();
+  };
+  await open();
+  await isReady();
+  assert.match((await reviewGraded("sin-oficiales.elpx"))!, new RegExp(notCompared));
+  folder = compared;
+  const loaded = page.waitForResponse((response) => response.url().endsWith("/data/rubricas.json"));
+  await open();
+  await isReady();
+  await (await loaded).finished();
+  await page.context().setOffline(true);
+  assert.match((await reviewGraded("oficial.elpx"))!, new RegExp(official));
+  await page.context().setOffline(false);
+  rubricsFail = true;
+  await open();
+  await isReady();
+  assert.match((await reviewGraded("oficiales-caidas.elpx"))!, new RegExp(notCompared));
+  rubricsFail = false;
+  assert.match((await reviewGraded("oficiales-de-vuelta.elpx"))!, new RegExp(official));
+  folder = site;
 
   // The curriculum does not load: the page says so, and choosing the file again retries.
   curriculumFails = true;

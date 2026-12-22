@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { Curriculum } from "../src/core/curriculum.ts";
 import { answerer, type CheckRequest } from "../src/web/answers.ts";
+import type { Rubrics } from "../src/core/rubrics.ts";
+import { CODE, graded, rubrics } from "./official.ts";
 import { zip } from "./zip.ts";
 
 const curriculum: Curriculum = {
@@ -89,6 +91,60 @@ test("a curriculum that does not load is a failure, and the next request tries a
   expect(await answer(request(7, resource))).toMatchObject({ type: "result", id: 7 });
   expect(await answer({ type: "init" })).toMatchObject({ type: "ready" });
   expect(tries).toBe(2);
+});
+
+const withCriterion: Curriculum = {
+  ...curriculum,
+  nodes: {
+    ...curriculum.nodes,
+    [`crit:${CODE}`]: { id: `crit:${CODE}`, tipo: "CriterioEvaluacion", definition: "Valorar el paisaje." },
+  },
+};
+const tool = async (answer: ReturnType<typeof answerer>) => {
+  const given = await answer(request(1, graded, { resourceType: "oa", includesEvaluation: true }));
+  if (given.type !== "result" || !("results" in given.report)) throw new Error("no report");
+  const { status, message } = given.report.results.find(({ rule }) => rule === "SA-010")!;
+  return { status, message, prompt: given.prompt };
+};
+
+test("the official rubrics are asked for once, when it is ready, and a review waits for them", async () => {
+  const { promise, resolve } = Promise.withResolvers<Rubrics>();
+  let asked = 0;
+  const answer = answerer(
+    async () => withCriterion,
+    () => {
+      asked += 1;
+      return promise;
+    },
+  );
+  expect(asked).toBe(0);
+  // It is ready without them.
+  expect(await answer({ type: "init" })).toMatchObject({ type: "ready" });
+  expect(asked).toBe(1);
+  const review = tool(answer);
+  resolve(rubrics);
+  const { status, prompt } = await review;
+  expect(status).toBe("PASS");
+  expect(prompt).toContain("Rúbrica oficial");
+  await tool(answer);
+  expect(asked).toBe(1);
+});
+
+test("without the official rubrics the review says that it did not compare, and the next one tries again", async () => {
+  let tries = 0;
+  const answer = answerer(
+    async () => withCriterion,
+    async () => {
+      if (++tries === 1) throw new Error("data/rubricas.json: HTTP 503");
+      return rubrics;
+    },
+  );
+  const { status, message, prompt } = await tool(answer);
+  expect(status).toBe("REVIEW");
+  expect(message).toContain("No se dispone de la rúbrica oficial");
+  expect(prompt).not.toContain("Rúbrica oficial");
+  expect((await tool(answer)).status).toBe("PASS");
+  expect((await tool(answerer(async () => withCriterion))).status).toBe("REVIEW");
 });
 
 test("an unexpected error is a failure of its request", async () => {

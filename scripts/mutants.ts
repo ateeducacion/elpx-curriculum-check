@@ -607,9 +607,24 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ],
     ["a curriculum that did not load is never asked for again", "        curriculum = null;\n", ""],
     ["the scope picker offers what is not a subject in a course", 'tipo === "MateriaCurso"', "tipo"],
+    ["official rubrics that did not load are never asked for again", "      rubrics = null;\n", ""],
+    ["the official rubrics wait for the first review", "        void official();\n", ""],
+    [
+      "the web does not compare with the official rubrics",
+      "check(pkg, curriculum, options, rubrics)",
+      "check(pkg, curriculum, options)",
+    ],
+    [
+      "the prompt of the web has no official rubrics",
+      "buildPrompt(pkg, report, curriculum, undefined, rubrics)",
+      "buildPrompt(pkg, report, curriculum)",
+    ],
     ["the answer has another request's id", '...("id" in request ? { id: request.id } : {})', "...{}"],
   ],
-  "cli/main.ts": [["a FAIL does not change the exit code", 'status === "FAIL") ? 1 : 0', 'status === "FAIL") ? 0 : 0']],
+  "cli/main.ts": [
+    ["a FAIL does not change the exit code", 'status === "FAIL") ? 1 : 0', 'status === "FAIL") ? 0 : 0'],
+    ["the command does not compare with the official rubrics", "curriculum, options, rubrics)", "curriculum, options)"],
+  ],
 };
 
 /** Modules without logic to mutate. */
