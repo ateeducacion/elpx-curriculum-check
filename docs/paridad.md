@@ -1,12 +1,13 @@
 # Paridad entre Python y TypeScript
 
-El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) evalúa pasar el núcleo de Python a TypeScript con Bun. El producto sigue siendo el de Python: la web y la CLI no cambian mientras no haya una decisión.
+El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) pasa el núcleo de Python a TypeScript con Bun. Mientras dure el cambio conviven los dos.
 
 Python es la referencia. `scripts/parity.py` guarda lo que da para cada caso y `scripts/parity.ts` lo compara con TypeScript:
 
 ```bash
 uv run python scripts/parity.py --out .cache/parity    # unos minutos; --part 1/4 … 4/4 en paralelo va más rápido
 bun scripts/parity.ts .cache/parity
+bun scripts/parity-cli.ts                              # las dos líneas de comandos
 ```
 
 ## Qué se compara
@@ -14,8 +15,7 @@ bun scripts/parity.ts .cache/parity
 - **Casos:** cada paquete del corpus fijado como `auto`, `oa` y `sa`, con y sin alcance; las mutaciones de `evaluation/mutations.json`; 3.000 paquetes de `scripts/fuzz.py`; 6.000 de `scripts/phrases.py`, que mezclan al azar las frases que buscan las reglas; y lo que los tests de reglas, prompt y Markdown pasan a `check()`, que tienen las frases que no hay en ningún paquete. Todos los genera Python, porque su generador aleatorio no se reproduce en JavaScript.
 - **Etapas:** el modelo leído (o el error), el informe, el Markdown y el prompt. Cada etapa parte del resultado de Python, no del de la etapa anterior en TypeScript: así un fallo del lector no oculta los de las reglas.
 - **Cómo:** igualdad exacta, también en el orden de las claves.
-
-Una etapa que aún no se ha portado sale como «not compared». Que haya cero diferencias solo dice algo de las etapas comparadas.
+- **Línea de comandos:** cada paquete del corpus en JSON y en Markdown, y cada opción. Se comparan la salida y el código.
 
 ## Diferencias aceptadas
 
@@ -34,6 +34,7 @@ Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 - **Iota suscrita combinada (U+0345) pegada delante de una etiqueta («instrumento:»):** la etiqueta no se reconoce, porque JavaScript la toma por una letra al ignorar mayúsculas. Es el único carácter al que le pasa.
 - **Caracteres posteriores a Unicode 15:** en un mensaje que cita un valor entre comillas, TypeScript los escribe y Python 3.12 pone su código (`\u1c89`). Depende de la versión de Unicode de cada uno.
 - **Dataset que es un número:** el mensaje lo escribe como JavaScript (`1`, no `1.0`).
+- **Línea de comandos:** si falta el recurso o el currículo, o no se puede descargar, TypeScript lo dice en una línea y termina con 2. Python enseñaba su traza y terminaba con 1, que es también el código de «hay algo que corregir». Las opciones se escriben enteras: `--curr` ya no vale por `--curriculum`.
 - **JSON con un entero de más de 4.300 cifras:** Python lo rechaza y TypeScript lo lee.
 
 ## Correcciones hechas en los dos lenguajes

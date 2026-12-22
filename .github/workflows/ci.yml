@@ -101,6 +101,8 @@ jobs:
           for pid in "${pids[@]}"; do wait "$pid"; done
       # Any difference that docs/paridad.md does not accept fails.
       - run: bun scripts/parity.ts .cache/parity
+      # The two command lines: the same output and exit code.
+      - run: bun scripts/parity-cli.ts
       # The reader's tests, now with the corpus in place.
       - run: bun test tests/elpx.test.ts
 
