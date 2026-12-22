@@ -59,7 +59,7 @@ Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rell
 | Instrumento, Técnica y Herramienta | Solo en una SA o un OA con evaluación, y en los criterios que trabaja: lo que declara la guía didáctica, esté o no en el recurso. Si no lo dice, `no consta`. |
 | Comentarios | Lo que ayude a entender la respuesta. No se publica. |
 
-- **Varias actividades con el mismo título:** añadid cuál es, contando desde arriba en la página: `Juego (2)`. Si no tiene título, solo el número: `(3)` es la tercera actividad de la página.
+- **Varias actividades con el mismo título:** añadid cuál es, contando desde arriba en la página: `Juego (2)`. Si no tiene título, solo el número, con almohadilla: `#3` es la tercera actividad de la página. Contad solo lo que ve el alumnado.
 - **Más de una actividad o de un instrumento para un criterio:** otra fila con el mismo recurso, criterio y revisor. No hace falta repetir la respuesta.
 - **En un OA sin evaluación,** mirad si las actividades trabajan el criterio (la parte que indica la justificación). No se le exige evaluación ni la marca «Parcial».
 - **No escribáis** nombres, correos, centros ni datos del alumnado, y no peguéis fotos ni capturas.
@@ -135,8 +135,8 @@ Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/loml
    bun scripts/annotations.ts local/recursos local/R1.csv local/R2.csv
    ```
 
-   Con algún error (un criterio que no existe, una actividad que no se encuentra o que puede ser varias, un `Sí` sin actividad…) no escribe nada. Lo que falta por responder o por decidir sale como pendiente, y ese recurso no se escribe. Los completos van a `evaluation/resources.json`, con el SHA-256 y los identificadores de página e iDevice. Los comentarios no se copian. Donde el docente escribe la actividad, la coordinación puede poner el identificador del iDevice que da el mensaje.
-4. Rellenar `expected` en `recursos.json` con esas etiquetas, comprobarlo con los revisores y repetir el comando. Mientras falte, las reglas de ese recurso no se miden.
+   Con algún error (un criterio que no existe, una actividad que no se encuentra o que puede ser varias, un `Sí` sin actividad…) no escribe nada. Lo que falta por responder o por decidir sale como pendiente, y ese recurso no se escribe. Los completos van a `evaluation/resources.json`, con el SHA-256 y los identificadores de página e iDevice. Los comentarios no se copian. Donde el docente escribe la actividad, la coordinación puede poner el identificador del iDevice que da el mensaje; hace falta si está oculta para el alumnado, si hay dos páginas con el mismo nombre o si un título se confunde con un número. En «Página» también vale el identificador de la página.
+4. Rellenar `expected` en `recursos.json` con esas etiquetas, comprobarlo con los revisores y repetir el comando. Mientras falte, las reglas de ese recurso no se miden. Al repetir, `expected`, `notes`, `options` y `url` salen de `recursos.json`: si solo están en `resources.json`, el comando avisa y no escribe nada. Tampoco admite el mismo `.elpx` con otro `id`.
 5. Revisar el cambio, que será público, y ejecutar `bun run test`: valida todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.
 
 ## Medir

@@ -16,6 +16,8 @@ import {
   type Agreed,
   type Criterion,
   type Instrument,
+  labelProblems,
+  printable,
   readLabels,
   type ResourceLabel,
   RESOURCES,
@@ -24,7 +26,6 @@ import {
   type Worked,
   type WorkedAnswer,
 } from "./labels.ts";
-import { labelErrors } from "./schemas.ts";
 
 export const COLUMNS = [
   "Recurso",
@@ -129,31 +130,42 @@ export function readSheet(name: string, bytes: Uint8Array): Row[] {
 
 /**
  * The iDevice a teacher names, or why there is not exactly one. A block's title is all they see, and a block often has
- * several iDevices: «Título (2)» is the second with that title in the page, and «(2)» the second of the page.
+ * several iDevices: «Título (2)» is the second with that title in the page, and «#2» the second of the page («(2)» too,
+ * though a spreadsheet may take it for a number). What learners do not see has no number: only its id names it.
  */
 function locate({ idevices }: Package, page: string, activity: string): Idevice | string {
-  const inPage = idevices.filter(({ pageId, pageName }) => pageId === page || key(pageName) === key(page));
+  const byPageId = idevices.filter(({ pageId }) => pageId === page);
+  const inPage = byPageId.length ? byPageId : idevices.filter(({ pageName }) => key(pageName) === key(page));
   if (!inPage.length) return `no hay ninguna página «${page}» con actividades en el .elpx.`;
-  const titled = (title: string) => inPage.filter(({ blockName }) => key(blockName) === key(title));
-  const byId = inPage.filter(({ ideviceId }) => ideviceId === activity);
-  const found = byId.length ? byId : titled(activity);
-  if (found.length === 1) return found[0]!;
-  const [, title = "", number] = /^(.*?) ?\((\d+)\)$/.exec(activity) ?? [];
-  const numbered = !found.length && number ? (title ? titled(title) : inPage)[Number(number) - 1] : undefined;
-  if (numbered) return numbered;
-  const names = (found.length ? found : inPage).slice(0, 30).map((idevice) => {
-    const { blockName, ideviceId, type } = idevice;
-    const same = titled(blockName);
-    const name = !key(blockName)
-      ? `(${inPage.indexOf(idevice) + 1})`
-      : same.length > 1
-        ? `${blockName} (${same.indexOf(idevice) + 1})`
-        : blockName;
-    return `«${name}» (${type}, ${ideviceId})`;
+  const byId = inPage.find(({ ideviceId }) => ideviceId === activity);
+  if (byId) return byId;
+  const pages = Object.values(Object.groupBy(inPage, ({ pageId }) => pageId)).map((all = []) =>
+    all.filter(({ learnerVisible }) => learnerVisible),
+  );
+  const titled = (visible: Idevice[], title: string) =>
+    visible.filter(({ blockName }) => key(blockName) === key(title));
+  const [, hash, brackets] = /^(?:#(\d+)|\((\d+)\))$/.exec(activity) ?? [];
+  const [, title, turn] = /^(.+?) ?\((\d+)\)$/.exec(activity) ?? [];
+  // A title may read like a number of another: both are candidates.
+  const found = pages.flatMap((visible) => {
+    const numbered = title ? titled(visible, title)[Number(turn) - 1] : visible[Number(hash ?? brackets) - 1];
+    return [...new Set([...titled(visible, activity), ...(numbered ? [numbered] : [])])];
   });
+  if (found.length === 1) return found[0]!;
+  const nameOf = (idevice: Idevice) => {
+    const { blockName, ideviceId, type, pageId, learnerVisible } = idevice;
+    const visible = pages.find((all) => all.includes(idevice)) ?? [];
+    const same = titled(visible, blockName);
+    const untitled = learnerVisible ? `#${visible.indexOf(idevice) + 1}` : "sin título";
+    const name = key(blockName) ? `${blockName}${same.length > 1 ? ` (${same.indexOf(idevice) + 1})` : ""}` : untitled;
+    const where = pages.length > 1 ? `, página ${pageId}` : "";
+    return `«${name}» (${learnerVisible ? "" : "oculta, "}${type}, ${ideviceId}${where})`;
+  };
+  const hidden = inPage.filter(({ learnerVisible }) => !learnerVisible);
+  const names = (found.length ? found : [...pages.flat(), ...hidden]).slice(0, 30).map(nameOf).join(", ");
   return found.length
-    ? `en la página «${page}» hay varias actividades «${activity}»; escribe cuál: ${names.join(", ")}.`
-    : `en la página «${page}» no hay ninguna actividad «${activity}»; tiene: ${names.join(", ")}.`;
+    ? `en la página «${page}» puede haber varias actividades «${activity}»; escribe el identificador de la que es: ${names}.`
+    : `en la página «${page}» no hay ninguna actividad visible «${activity}»; tiene: ${names}.`;
 }
 
 type Evidence = NonNullable<Criterion["evidence"]>[number];
@@ -392,6 +404,7 @@ export function convert(
   const labels: ResourceLabel[] = [];
   const names = new Set<string>();
   const ids = new Set<string>();
+  const packagesOf = new Map<string, string>();
   for (const item of items) {
     const { name, file, id, scope, reviewers } = item;
     const wrong = (message: string) => errors.push(`recursos.json, ${name ?? id}: ${message}`);
@@ -415,6 +428,12 @@ export function convert(
       wrong(`no se puede leer ${file}${pkg ? `: ${pkg.message}` : ""}.`);
       continue;
     }
+    const same = packagesOf.get(pkg.sha256);
+    if (same) {
+      wrong(`${file} es el mismo .elpx que el de ${same}.`);
+      continue;
+    }
+    packagesOf.set(pkg.sha256, id);
     const own = rows.filter(({ Recurso }) => key(Recurso) === key(name));
     if (!own.length) {
       pending.push(`${name}: no hay ninguna fila.`);
@@ -422,7 +441,7 @@ export function convert(
     }
     const label = labelOf(item, own, pkg, curriculum, problems);
     if (!label) continue;
-    for (const error of labelErrors([label])) wrong(error);
+    for (const error of labelProblems([label])) wrong(error);
     labels.push(label);
   }
   for (const { at, Recurso } of rows) {
@@ -442,8 +461,7 @@ async function readFile(path: string): Promise<Package | ElpxError | null> {
 
 /** The exit code. */
 export async function main(args: string[], write: (text: string) => void, path = RESOURCES): Promise<number> {
-  // Sheets and packages may hold control characters, which a terminal would obey.
-  const print = (lines: string[]) => write(lines.map((line) => line.replace(/\p{Cc}/gu, " ")).join("\n"));
+  const print = (lines: string[]) => write(printable(lines));
   const [folder, ...sheets] = args;
   if (!folder || !sheets.length) {
     print(["Uso: bun scripts/annotations.ts CARPETA HOJA.csv [HOJA.csv…]"]);
@@ -465,18 +483,27 @@ export async function main(args: string[], write: (text: string) => void, path =
     }
     const { labels, errors, pending } = convert(items, rows, packages, await pinnedCurriculum());
     const existing = await readLabels(path);
-    for (const { id, split } of labels) {
-      const old = existing.find((label) => label.id === id);
-      if (old && old.split !== split) errors.push(`${id}: ya está en ${old.split}: el split no se cambia.`);
+    for (const label of labels) {
+      const { id, split } = label;
+      const old = existing.find((each) => each.id === id);
+      if (!old) continue;
+      if (old.split !== split) errors.push(`${id}: ya está en ${old.split}: el split no se cambia.`);
+      const [had, has] = [old, label].map((each) => ({ ...each, ...each.source })) as [object, object];
+      const lost = (["expected", "notes", "options", "url"] as const).filter((each) => each in had && !(each in has));
+      if (lost.length) {
+        errors.push(`${id}: resources.json tiene ${lost.join(", ")} y recursos.json no: cópialo antes de repetir.`);
+      }
     }
+    const kept = existing.filter(({ id }) => !labels.some((label) => label.id === id));
+    const all = [...kept, ...labels];
+    errors.push(...labelProblems(all));
     if (errors.length) print(["## Errores", ...errors.map((each) => `- ${each}`)]);
     if (pending.length) print(["## Pendiente", ...pending.map((each) => `- ${each}`)]);
     if (errors.length || !labels.length) {
       print(["No se ha escrito ningún recurso."]);
       return errors.length ? 1 : 0;
     }
-    const kept = existing.filter(({ id }) => !labels.some((label) => label.id === id));
-    await Bun.write(path, `${JSON.stringify([...kept, ...labels], null, 2)}\n`);
+    await Bun.write(path, `${JSON.stringify(all, null, 2)}\n`);
     print([`Escrito: ${labels.map(({ id }) => id).join(", ")}.`]);
     return 0;
   } catch (error) {

@@ -140,19 +140,62 @@ describe("the labels", () => {
       const { labels, errors } = run(swap(0, row("R1", "X01CE1.1", "Sí", { Página, Actividad })));
       return errors[0] ?? labels[0]!.criteria[0]!.evidence![0]!.idevice_id;
     };
-    expect(["Reto", "Juego (1)", "(1)", "i3"].map((name) => found(name))).toEqual(["i2", "i3", "i1", "i3"]);
+    expect(["Reto", "Juego (1)", "#1", "(1)", "i3"].map((name) => found(name))).toEqual(["i2", "i3", "i1", "i1", "i3"]);
     expect(found("Reto", "p-Inicio")).toBe("i2");
     expect(found("Reto", "Otra")).toContain("no hay ninguna página «Otra»");
     expect(found("Juego")).toBe(
-      "fila: en la página «INICIO» hay varias actividades «Juego»; escribe cuál: «Juego (1)» (text, i3), «Juego (2)» (trueorfalse, i4).",
+      "fila: en la página «INICIO» puede haber varias actividades «Juego»; escribe el identificador de la que es: «Juego (1)» (text, i3), «Juego (2)» (trueorfalse, i4).",
     );
     expect(found("Rueda")).toContain(
-      "no hay ninguna actividad «Rueda»; tiene: «(1)» (text, i1), «Reto» (text, i2), «Juego (1)»",
+      "no hay ninguna actividad visible «Rueda»; tiene: «#1» (text, i1), «Reto» (text, i2), «Juego (1)»",
     );
     // Only that: the teacher did point at something.
     expect(run(swap(0, row("R1", "X01CE1.1", "Sí", { Página: "Inicio", Actividad: "Juego" }))).errors).toHaveLength(1);
-    expect(found("Juego (3)")).toContain("no hay ninguna actividad «Juego (3)»");
+    expect(found("Juego (3)")).toContain("no hay ninguna actividad visible «Juego (3)»");
     expect(found("")).toContain("escribe la página y la actividad, o ninguna de las dos");
+  });
+
+  /** The iDevice an activity is taken for, or the error. */
+  const locatedIn = (idevices: Idevice[], Actividad: string, Página = "Inicio") => {
+    const given = swap(0, row("R1", "X01CE1.1", "Sí", { Página, Actividad }));
+    given[2] = row("R2", "X01CE1.1", "Sí", { Página: "Fin", Actividad: "Final" });
+    const packages = new Map([[file.file, { ...pkg, idevices: [...idevices, idevice("Fin", "Final", "end")] }]]);
+    const { labels, errors } = convert([file], given, packages, curriculum);
+    return errors[0] ?? labels[0]!.criteria[0]!.evidence![0]!.idevice_id;
+  };
+
+  test("only what learners see has a number; the rest goes by id", () => {
+    const hidden = { ...idevice("Inicio", "Nota", "h"), learnerVisible: false };
+    const page = [hidden, idevice("Inicio", "Uno", "v")];
+    expect(["#1", "(1)", "Uno", "h"].map((name) => locatedIn(page, name))).toEqual(["v", "v", "v", "h"]);
+    expect(locatedIn(page, "Nota")).toContain(
+      "no hay ninguna actividad visible «Nota»; tiene: «Uno» (text, v), «Nota» (oculta, text, h)",
+    );
+    const twins = [{ ...hidden, blockName: "Uno" }, idevice("Inicio", "Uno", "v")];
+    expect(locatedIn(twins, "Uno (1)")).toBe("v");
+  });
+
+  test("two pages with the same name are not one", () => {
+    const pages = [
+      { ...idevice("Inicio", "Reto", "a"), pageId: "p1" },
+      { ...idevice("Inicio", "Juego", "b"), pageId: "p2" },
+      { ...idevice("Inicio", "Mapa", "c"), pageId: "p2" },
+    ];
+    expect(locatedIn(pages, "#1")).toBe(
+      "fila: en la página «Inicio» puede haber varias actividades «#1»; escribe el identificador de la que es: «Reto» (text, a, página p1), «Juego» (text, b, página p2).",
+    );
+    expect(locatedIn(pages, "#1", "p2")).toBe("b");
+    // Only one of them has it.
+    expect(["Reto", "Mapa", "#2"].map((name) => locatedIn(pages, name))).toEqual(["a", "c", "c"]);
+  });
+
+  test("a title that reads like a number is ambiguous when both exist", () => {
+    const page = ["Juego", "Juego", "Juego (2)"].map((name, n) => idevice("Inicio", name, `j${n + 1}`));
+    expect(locatedIn(page, "Juego (2)")).toContain(
+      "escribe el identificador de la que es: «Juego (2)» (text, j3), «Juego (2)» (text, j2)",
+    );
+    expect(["Juego (1)", "j2", "j3"].map((name) => locatedIn(page, name))).toEqual(["j1", "j2", "j3"]);
+    expect(locatedIn(page.slice(1), "Juego (2)")).toBe("j3");
   });
 
   test("a second row adds an activity, without repeating the answer", () => {
@@ -264,6 +307,14 @@ describe("the labels", () => {
     expect(wrong({ file: "otro.elpx" })).toContain("no se puede leer otro.elpx");
     expect(wrong({ name: undefined })).toContain("falta name o file");
     expect(convert([file, file], rows, new Map([[file.file, pkg]]), curriculum).errors.join()).toContain("repetido");
+    const twice = [file, { ...file, name: "Otro", id: "res/otro", file: "copia.elpx", split: "tuning" as const }];
+    const copies = new Map([
+      [file.file, pkg],
+      ["copia.elpx", pkg],
+    ]);
+    expect(convert(twice, rows, copies, curriculum).errors).toEqual([
+      "recursos.json, Otro: copia.elpx es el mismo .elpx que el de res/volcanes.",
+    ]);
     expect(run([]).pending[0]).toBe("Volcanes de prueba: no hay ninguna fila.");
   });
 });
@@ -331,6 +382,36 @@ describe("the command", () => {
       1,
       expect.stringContaining("ya está en evaluation: el split no se cambia"),
     ]);
+    await manifest();
+  });
+
+  test("the same .elpx does not enter again under another id", async () => {
+    await manifest();
+    await Bun.write(at("resources.json"), "[]");
+    const sheets = [await sheet("R1"), await sheet("R2")];
+    expect((await call(at("packages"), ...sheets)).code).toBe(0);
+    await manifest({ id: "res/otro", split: "tuning" });
+    const again = await call(at("packages"), ...sheets);
+    expect(again.code).toBe(1);
+    expect(again.out).toContain("res/volcanes y res/otro: son el mismo .elpx.");
+    expect(await Bun.file(at("resources.json")).json()).toMatchObject([{ id: "res/volcanes" }]);
+  });
+
+  test("a rerun does not lose what only the labels had", async () => {
+    await Bun.write(at("resources.json"), "[]");
+    const sheets = [await sheet("R1"), await sheet("R2")];
+    const own = { expected: [], notes: "Revisado", url: "https://example.org/a" };
+    await manifest(own);
+    expect((await call(at("packages"), ...sheets)).code).toBe(0);
+    await manifest();
+    const lost = await call(at("packages"), ...sheets);
+    expect(lost.code).toBe(1);
+    expect(lost.out).toContain(
+      "res/volcanes: resources.json tiene expected, notes, url y recursos.json no: cópialo antes de repetir.",
+    );
+    await manifest({ ...own, notes: "Otra" });
+    expect((await call(at("packages"), ...sheets)).code).toBe(0);
+    expect(await Bun.file(at("resources.json")).json()).toMatchObject([{ expected: [], notes: "Otra" }]);
     await manifest();
   });
 
