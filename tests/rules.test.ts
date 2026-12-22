@@ -219,10 +219,9 @@ test("SA-008 is compared too: the metacognition of a learning situation", () => 
 });
 
 test("thousands of accents in disorder do not hang the rules", () => {
-  const started = performance.now();
-  const htmlView = `<p>e${"\u0301\u0323".repeat(100_000)}</p>`;
+  // Without a limit of its own: what makes it linear is tested in py.test.ts, on any machine.
+  const htmlView = `<p>e${"\u0301\u0323".repeat(25_000)}</p>`;
   expect(status(pkg([idevice({ pageName: "Justificación", htmlView })]), "OA-005")).toBe("REVIEW");
-  expect(performance.now() - started).toBeLessThan(4000);
 });
 
 test("SA-009 asks for review only when an instrument is done in a page of the resource", () => {

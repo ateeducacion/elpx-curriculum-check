@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { afterAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "../src/core/engine.ts";
@@ -12,9 +12,17 @@ const REPORT = { scope: [], results: [{ rule: "OA-001", status: "PASS" }] };
 const OPTIONS = { scope: [], resourceType: "auto", includesEvaluation: false, glossary: null };
 const READ = { report: REPORT, markdown: "# Informe\n", prompt: null };
 
+const folders: string[] = [];
+async function temporary(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "parity-"));
+  folders.push(dir);
+  return dir;
+}
+afterAll(() => Promise.all(folders.map((dir) => rm(dir, { recursive: true }))));
+
 /** A reference folder as scripts/parity.py writes it: a package that is read, one refused and a mutated model. */
 async function reference(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "parity-"));
+  const dir = await temporary();
   await mkdir(join(dir, "packages"));
   await mkdir(join(dir, "models"));
   await Bun.write(join(dir, "manifest.json"), JSON.stringify({ curriculum: join(dir, "curriculo.json") }));
@@ -132,7 +140,7 @@ test("a missing part of the reference is an error, not parity", async () => {
 });
 
 test("a folder without cases is an error: comparing nothing must not look like parity", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "parity-"));
+  const dir = await temporary();
   await Bun.write(join(dir, "manifest.json"), "{}");
   await expect(run(dir, engine())).rejects.toThrow("no cases");
 });

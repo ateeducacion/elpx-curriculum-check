@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
   casefold,
   compareCodePoints,
@@ -176,4 +176,20 @@ test("normalize() gives what the native one does, for long runs of marks in any 
     const text = `a${["e", "é", "ệ", "が", "각"][next(5)]}${run}o${run.slice(0, 40)}`;
     for (const form of ["NFC", "NFD"] as const) expect(normalize(text, form)).toBe(text.normalize(form));
   }
+});
+
+test("the native normalization, quadratic in some browsers, never gets a long run of marks in disorder", () => {
+  const native = String.prototype.normalize;
+  const given: string[] = [];
+  const spy = spyOn(String.prototype, "normalize").mockImplementation(function (this: string, form?: string) {
+    given.push(String(this));
+    return native.call(this, form);
+  });
+  try {
+    normalize(`e${"\u0301\u0323".repeat(100)}`, "NFC");
+  } finally {
+    spy.mockRestore();
+  }
+  expect(given.length).toBeGreaterThan(0);
+  expect(given.filter((text) => text.includes("\u0301\u0323"))).toEqual([]);
 });
