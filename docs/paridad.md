@@ -31,6 +31,8 @@ Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 - **XML poco común:** `XML_MALFORMED` si hay marca de orden de bytes y además se declara ISO-8859-1 o US-ASCII, si un atributo usa una entidad sin definir (`&nbsp;`) o si la versión está vacía. A la inversa, TypeScript admite algunos nombres de elemento, espacios de nombres e identificadores `PUBLIC` que Python rechaza. eXeLearning no escribe nada de esto.
 - **Codificación declarada tras mil caracteres de espacios:** no se busca, para no recorrer el archivo entero.
 - **Propiedades con nombre numérico:** salen las primeras, porque JavaScript ordena así las claves de un objeto. Ninguna regla depende del orden.
+- **Iota suscrita combinada (U+0345) pegada delante de una etiqueta («instrumento:»):** la etiqueta no se reconoce, porque JavaScript la toma por una letra al ignorar mayúsculas. Es el único carácter al que le pasa.
+- **Caracteres posteriores a Unicode 15:** en un mensaje que cita un valor entre comillas, TypeScript los escribe y Python 3.12 pone su código (`\u1c89`). Depende de la versión de Unicode de cada uno.
 - **Dataset que es un número:** el mensaje lo escribe como JavaScript (`1`, no `1.0`).
 - **JSON con un entero de más de 4.300 cifras:** Python lo rechaza y TypeScript lo lee.
 

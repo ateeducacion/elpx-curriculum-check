@@ -40,5 +40,6 @@ export function where(idevices: readonly Idevice[]): Evidence[] {
 
 /** Once each: two with the same content in the same place are one. */
 export function unique(idevices: readonly Idevice[]): Idevice[] {
-  return [...new Map(idevices.map((idevice) => [JSON.stringify(idevice), idevice])).values()];
+  // Each object is written once: there may be thousands of references to one with a long text.
+  return [...new Map([...new Set(idevices)].map((idevice) => [JSON.stringify(idevice), idevice])).values()];
 }

@@ -154,6 +154,10 @@ function declaredInstruments(
       const found = pattern.exec(text)?.[1];
       return found === undefined ? null : strip(found, " .");
     };
+    // Once per text, not per label: both may be thousands.
+    const technique = after(TECHNIQUE_LABEL);
+    const tool = after(TOOL_LABEL);
+    const codes = patterns.filter(([, pattern]) => pattern.test(text)).map(([code]) => code);
     for (const [, found = ""] of text.matchAll(INSTRUMENT_LABEL)) {
       const instrument = strip(found, " .");
       const name = fold(instrument);
@@ -162,12 +166,12 @@ function declaredInstruments(
       const places = [...new Set(instrumentPlaces(instrument, pages))];
       const described = places.map((place) => (known.has(place) ? `iDevice de la página «${place}»` : place));
       declared.push({
-        codes: patterns.filter(([, pattern]) => pattern.test(text)).map(([code]) => code),
+        codes,
         row: {
           instrument,
           where: described.join(", ") || TASK,
-          technique: after(TECHNIQUE_LABEL),
-          tool: after(TOOL_LABEL),
+          technique,
+          tool,
         },
         idevice,
         pages: places.filter((place) => known.has(place)),

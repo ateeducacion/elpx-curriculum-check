@@ -265,9 +265,9 @@ export function decodedBlocks(markup: string | null, { includeTitle = false } = 
       if (includeTitle && typeof game["title"] === "string") values.unshift(game["title"]);
       for (const value of values) {
         // A statement of the template's checklist left to write is nobody's text.
-        decoded.push(
-          ...textBlocks(value, { skipHidden: true }).filter((part) => !UNWRITTEN_STATEMENT.test(bare(part))),
-        );
+        for (const part of textBlocks(value, { skipHidden: true })) {
+          if (!UNWRITTEN_STATEMENT.test(bare(part))) decoded.push(part);
+        }
       }
     }
   }
@@ -290,8 +290,8 @@ export function readableBlocks(idevice: Idevice): string[] {
   } catch {
     // Broken properties do not hide what the HTML says.
   }
-  for (const value of jsonContent(data)) blocks.push(...authorUnits(value), ...decodedBlocks(value));
-  return blocks;
+  const values = [...jsonContent(data)];
+  return blocks.concat(values.flatMap((value) => [...authorUnits(value), ...decodedBlocks(value)]));
 }
 
 /** The template's checklist as it comes: a self-assessment once one of its statements is the author's. */

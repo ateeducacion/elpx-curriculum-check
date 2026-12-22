@@ -79,7 +79,8 @@ export function check(pkg: Package, curriculum: Curriculum, options: Options = {
     const location = locationOf(idevice);
     const { declaration, results: found } = checkIdevice(idevice, curriculum, activities, scope, rules);
     if (declaration) declarations.push({ location, ...declaration });
-    results.push(...found.map((each) => ({ ...each, location })));
+    // One by one: with a hundred thousand, push(...found) throws in V8.
+    for (const each of found) results.push({ ...each, location });
   }
   if (!lomloe.length) results.push(...notApplicable(rules, "El recurso no incluye el iDevice lomloe."));
   if (scope.length) results.push(...scope.map((target) => checkCourse(target, curriculum)));
