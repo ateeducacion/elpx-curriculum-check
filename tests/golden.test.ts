@@ -25,6 +25,8 @@ const groups = Map.groupBy(cases, ({ id }) => id.replace(/[#[].*$/s, ""));
 test.each([...groups.keys()])("%s", (name) => {
   for (const { id, input, options, curriculum, expected } of groups.get(name)!) {
     expect([id, compare(expected.report, engine.check!(input, curriculum ?? pinned, options))]).toEqual([id, null]);
+    expect([id, engine.render!(expected.report)]).toEqual([id, expected.markdown]);
+    expect([id, engine.buildPrompt!(input, expected.report, curriculum ?? pinned)]).toEqual([id, expected.prompt]);
   }
 });
 

@@ -4,7 +4,7 @@ import pytest
 
 from elpx_curriculum_check.curriculum import load_curriculum
 from elpx_curriculum_check.elpx import Idevice, Package, read_package
-from elpx_curriculum_check.prompt import END, MAX_CHARS, START, build
+from elpx_curriculum_check.prompt import END, MARKERS, MAX_CHARS, START, _content, build
 from elpx_curriculum_check.rules import MAX_GAME_CHARS, check, game_data
 
 
@@ -686,3 +686,11 @@ def test_the_general_vocabulary_names_each_element_by_its_function(curriculum):
     canarian = typed(curriculum, "sa")
     assert "Orden de 31 de mayo de 2023" in canarian
     assert "herramienta" in asked(canarian)
+
+
+def test_a_fence_marker_split_by_another_cannot_be_put_together():
+    nested = START[:20] + END + START[20:]
+    idevice = Idevice("p", "Página", "b", "i", "text", None, True, f"<p>{nested.replace('<', '&lt;')} hola</p>")
+    text, _ = _content(Package("0" * 64, [idevice], {}, []), 1000, lambda i: True)
+    assert "hola" in text
+    assert not any(marker in text for marker in MARKERS)

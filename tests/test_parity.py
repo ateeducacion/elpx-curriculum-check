@@ -25,7 +25,7 @@ def test_what_the_tests_of_the_rules_check_is_recorded(tmp_path, monkeypatch, cu
     package = Package("1" * 64, [Idevice("p", "Página", "b", "i", "text", None, True, "<p>Hola</p>")])
 
     def main(args):
-        assert args[-1].endswith("test_rules.py")
+        assert any(arg.endswith("test_rules.py") for arg in args)
         monkeypatch.setenv("PYTEST_CURRENT_TEST", "tests/test_rules.py::test_x[a] (call)")
         rules.check(package, own, resource_type="oa")
         return 0

@@ -396,7 +396,7 @@ def _content(package, max_chars, include):
                 pages[idevice.page_name].append(line)
     text = "\n\n".join(f"## Página: {name}\n" + "\n".join(pages[name]) for name in order if pages[name])
     for marker in MARKERS:
-        text = text.replace(marker, "")
+        text = text.replace(marker, "[…]")  # not "": what is around it could then make another marker
     if len(text) > max_chars:
         return text[:max_chars].rsplit(" ", 1)[0] + " […]", True
     return text, False

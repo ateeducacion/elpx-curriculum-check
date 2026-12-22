@@ -1,8 +1,8 @@
 """Write what the Python checker gives for many packages, for scripts/parity.ts to compare the TypeScript port (#68).
 
 The cases are the pinned corpus with each resource type, with and without a scope; the mutations of
-evaluation/mutations.json; packages of scripts/fuzz.py and scripts/phrases.py; and what tests/test_rules.py gives to
-check(). Python makes them all: its random generator is not JavaScript's. In the folder:
+evaluation/mutations.json; packages of scripts/fuzz.py and scripts/phrases.py; and what the tests of the rules, the
+prompt and the Markdown give to check(). Python makes them all: its random generator is not JavaScript's. In the folder:
 
 - packages/SHA.elpx: the bytes to read, once each;
 - models/SHA.json: the package as read, or as a mutation left it;
@@ -155,11 +155,12 @@ def recorded(out, pinned):
 
     rules.check = record  # before pytest imports the tests, which take it by name
     try:
-        failed = pytest.main(["-q", "-p", "no:cacheprovider", str(ROOT / "tests/test_rules.py")])
+        tests = [str(ROOT / f"tests/test_{name}.py") for name in ("rules", "prompt", "markdown")]
+        failed = pytest.main(["-q", "-p", "no:cacheprovider", *tests])
     finally:
         rules.check = check
     if failed:
-        raise SystemExit("tests/test_rules.py fails: its cases are no reference")
+        raise SystemExit("the tests fail: their cases are no reference")
     return lines
 
 
@@ -193,9 +194,7 @@ def main(argv=None):
     parser.add_argument("--fuzz", type=int, default=3000, help="number of cases of scripts/fuzz.py")
     parser.add_argument("--part", type=_part, default=(1, 1), metavar="K/N", help="run one of N parts")
     parser.add_argument("--phrases", type=int, default=6000, help="number of packages of scripts/phrases.py")
-    parser.add_argument(
-        "--tests", action=argparse.BooleanOptionalAction, default=True, help="add what tests/test_rules.py checks"
-    )
+    parser.add_argument("--tests", action=argparse.BooleanOptionalAction, default=True, help="add what the tests check")
     args = parser.parse_args(argv)
     for folder in ("packages", "models"):
         (args.out / folder).mkdir(parents=True, exist_ok=True)

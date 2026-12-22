@@ -1,6 +1,8 @@
 import { type Curriculum, loadCurriculum } from "./curriculum.ts";
 import { type Package, readPackage } from "./elpx.ts";
-import { check, type Options } from "./rules/index.ts";
+import { type ReadError, render } from "./markdown.ts";
+import { buildPrompt } from "./prompt.ts";
+import { check, type Options, type Report } from "./rules/index.ts";
 
 /** The checker as scripts/parity.ts compares it with Python. A stage that is not ported yet is absent. */
 export interface Engine {
@@ -16,4 +18,6 @@ export const engine: Engine = {
   readPackage,
   loadCurriculum,
   check: (model, curriculum, options) => check(model as Package, curriculum as Curriculum, options),
+  render: (report) => render(report as Report | ReadError),
+  buildPrompt: (model, report, curriculum) => buildPrompt(model as Package, report as Report, curriculum as Curriculum),
 };
