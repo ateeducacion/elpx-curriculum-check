@@ -86,6 +86,12 @@ test("a resource with more lines than a call admits has its prompt", () => {
   }
 });
 
+test("properties nested beyond the limit are left out", () => {
+  const nested = (depth: number) => `{"text": ${"[".repeat(depth)}"frase escondida"${"]".repeat(depth)}}`;
+  expect(prompt(pkg("<p>Hola</p>", { jsonProperties: nested(10) }))).toContain("frase escondida");
+  expect(prompt(pkg("<p>Hola</p>", { jsonProperties: nested(100) }))).not.toContain("frase escondida");
+});
+
 test("a long resource is cut at a space, and says so", () => {
   const text = prompt(pkg(`<p>${"🙂🙂 ".repeat(200)}</p>`), ["X01"], 100)!;
   expect(text).toContain("se ha recortado por su longitud");

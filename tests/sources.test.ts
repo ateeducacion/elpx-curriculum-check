@@ -130,6 +130,7 @@ test("a slow download is waited for while it goes on, and given up when it stops
     // Longer in all than the limit, which is only for each wait.
     connect.mockResolvedValueOnce(slow([100, 100, 100, 100, 100]));
     expect(await Bun.file(await fetchSource(source, cache, 1000, 300)).text()).toBe(text.repeat(5));
+    expect(connect.mock.lastCall![1]!.signal!.aborted).toBe(false);
   } finally {
     connect.mockRestore();
   }
