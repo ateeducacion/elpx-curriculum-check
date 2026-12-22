@@ -69,8 +69,8 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ],
     [
       "the template checklist's statements left to write go into the prompt",
-      ".filter((part) => !UNWRITTEN_STATEMENT.test(bare(part)))",
-      "",
+      "if (!UNWRITTEN_STATEMENT.test(bare(part))) decoded",
+      "decoded",
     ],
     // Games and checklists, which eXeLearning saves encoded
     ["a game longer than the limit is decoded", 'if (length(encoded) > MAX_GAME_CHARACTERS) return "";', ""],
@@ -351,11 +351,8 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["the general vocabulary checks Canarian terms", 'if (glossary === "canarias") results', "if (glossary) results"],
   ],
   "core/rules/result.ts": [
-    [
-      "the same iDevice is evidence twice",
-      "[...new Map(idevices.map((idevice) => [JSON.stringify(idevice), idevice])).values()]",
-      "[...idevices]",
-    ],
+    ["the same iDevice is evidence twice", "return [...new Map(", "return [...idevices]; [...new Map("],
+    ["a long text is written once per reference to its iDevice", "[...new Set(idevices)].map(", "idevices.map("],
   ],
   "core/elpx.ts": [
     ["an entry may climb out of the package with «..»", "if (depth < 0) return true;", ""],
@@ -441,13 +438,11 @@ export const MUTANTS: Record<string, Mutant[]> = {
       "contentOf(pkg, maxCharacters, (i) => i.learnerVisible)",
       "contentOf(pkg, maxCharacters, () => true)",
     ],
-    [
-      "a fence marker split by another is put together",
-      'text.replaceAll(marker, "[…]")',
-      'text.replaceAll(marker, "")',
-    ],
+    ["a fence marker split by another is put together", 'all.replaceAll(marker, "[…]")', 'all.replaceAll(marker, "")'],
+    ["an unknown code brings its own lines to the prompt", "${unknownCode(code)}", "${code}"],
   ],
   "cli/sources.ts": [
+    ["a slow download is given up though it goes on", "      clearTimeout(timer);\n", ""],
     ["a download with another SHA-256 is accepted", "if (actual !== expected) throw", "if (!actual) throw"],
     [
       "a cached copy is reused without checking its SHA-256",
