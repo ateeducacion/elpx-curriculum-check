@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from elpx_curriculum_check import site
+from elpx_curriculum_check.rules import SELF_OR_PEER_NOTE
 from elpx_curriculum_check.sources import load_manifest
 
 PYODIDE_FILES = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json")
@@ -167,6 +168,14 @@ def test_the_web_explains_missing_metacognition_as_a_review():
     assert '"SA-008 SUGGESTION"' not in source
     assert 'status === "SUGGESTION"' in source
     assert "function suggestions(" in source
+
+
+def test_the_web_finds_the_self_assessment_note_the_rules_write():
+    """#72: the cards of SA-003 and SA-006 have their own text, so they take the note from the message."""
+    source = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    start = re.search(r'const SELF_NOTE = "([^"]+)";', source)[1]
+    assert SELF_OR_PEER_NOTE.strip().startswith(start)
+    assert "result.message.indexOf(SELF_NOTE)" in source
 
 
 def test_the_prompt_card_takes_the_resource_type_from_the_report():

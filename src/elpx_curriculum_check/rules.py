@@ -8,7 +8,7 @@ from .elpx import load_json
 from .html_text import plain_text, text_blocks
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.17.0"
+RULESET_VERSION = "0.18.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it. SA-006 (variety of
@@ -441,18 +441,20 @@ def _check_oa(package, curriculum, declarations, kind, activities):
     ]
 
 
+def _names(idevice, by_id):
+    """Names of the iDevice's page and block, and of the pages above it."""
+    yield from (idevice.page_name, idevice.block_name)
+    page, seen = by_id.get(idevice.page_id), {idevice.page_id}
+    while page and page.parent_id in by_id and page.parent_id not in seen:
+        page = by_id[page.parent_id]
+        seen.add(page.page_id)
+        yield page.name
+
+
 def _metacognition(package):
     """iDevices where learners can reflect on their own learning, with the same criteria for an OA and an SA."""
     by_id = {p.page_id: p for p in package.pages}
     guide = _guide_pages(package)
-
-    def names(idevice):
-        yield from (idevice.page_name, idevice.block_name)
-        page, seen = by_id.get(idevice.page_id), {idevice.page_id}
-        while page and page.parent_id in by_id and page.parent_id not in seen:
-            page = by_id[page.parent_id]
-            seen.add(page.page_id)
-            yield page.name
 
     evidence = []
     for idevice in package.idevices:
@@ -469,7 +471,7 @@ def _metacognition(package):
         if not _has_content(idevice, blocks):
             continue
         folded = _fold(" ".join(blocks))
-        learning_named = any(LEARNING_NAME.search(_fold(n)) for n in names(idevice))
+        learning_named = any(LEARNING_NAME.search(_fold(n)) for n in _names(idevice, by_id))
         # A page or block name is context, not proof: a quiz or a self-assessment named «Reflexión» still needs
         # text that invites reflection, and an expository text does not become an activity by its title.
         assessed = (
@@ -555,7 +557,18 @@ def _check_oa_justification(idevices):
 # are what teachers use to value them; techniques are how teachers gather the information.
 # Self and peer assessment inform learners and teachers, but only the teacher's assessment decides, so they are
 # neither instruments nor tools for grading a criterion.
-SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
+SELF_OR_PEER = re.compile(r"\b(?:auto|co)-?evalu")
+# What denies it, right before it: «sin», «ni ninguna», «no hay», «no se incluyen actividades de». A «no» about
+# something else («no hay examen: …», «sin embargo, …») does not.
+NO_SELF_OR_PEER = re.compile(
+    r"\b(?:sin|ni|no\s+(?:se\s+)?(?:hay|habra|hace|incluy|contempl|tien|contien|plante|propon|preve|exist|realiz|llev|us)\w*)"
+    r"(?:\s+(?:ni|la|el|las|una?|ningun|ninguna|hacer|incluir|actividad|actividades|momentos?|de))*\s*$"
+)
+# Whether the criterion provides for them is left to a person: the rules never guess it (#72).
+SELF_OR_PEER_NOTE = (
+    " La autoevaluación y la coevaluación no cuentan para calificar, salvo que el criterio de evaluación lo contemple. "
+    "Si es el caso, revísalo."
+)
 TOOLS = re.compile(r"\brubricas?\b|\blistas? de cotejo\b|\bescalas? de valoracion\b|\bdianas?\b")
 TECHNIQUES = re.compile(
     r"\banalisis de (las )?producciones\b|\bobservacion sistematica\b|\bencuestas?\b|\bcuestionarios?\b"
@@ -765,11 +778,15 @@ def _readable_blocks(idevice):
     return blocks
 
 
+def _clauses(text):
+    """Sentences of a text, split also before a contrast («pero», «sino», «aunque»)."""
+    return re.split(r"(?<=[.;?!])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
+
+
 def _without_negations(text):
     """Drop the clauses that deny or forbid a reflection, keeping a positive clause after a contrast."""
-    pieces = re.split(r"(?<=[.;])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
     kept = []
-    for piece in pieces:
+    for piece in _clauses(text):
         folded = _fold(piece)
         # A difficulty may itself be negated («lo que no has entendido»).
         negation = NEGATION.search(folded)
@@ -810,6 +827,35 @@ def _texts(package):
             if text and not TEMPLATE_HINT.search(_fold(text)):
                 pairs.append((idevice, text))
     return pairs
+
+
+def _mentions_self_or_peer(text):
+    """Whether a text mentions self or peer assessment without denying it. Each mention is read on its own: «sin
+    autoevaluación, con coevaluación» has one."""
+    for clause in _clauses(" ".join((text or "").split())):
+        folded, start = _fold(clause), 0
+        for match in SELF_OR_PEER.finditer(folded):
+            # Only the words right before it: a bounded slice keeps a long untrusted text linear.
+            if not NO_SELF_OR_PEER.search(folded[max(start, match.start() - 80) : match.start()]):
+                return True
+            start = match.end()
+    return False
+
+
+def _has_self_or_peer(package, texts):
+    """Whether the resource has self or peer assessment: a checklist or rubric for learners, one of their blocks or
+    pages (or a page above it) named so, or a text that mentions it without denying it.
+
+    The lomloe iDevice is left out: the official text of a criterion is not something the resource does."""
+    by_id = {p.page_id: p for p in package.pages}
+    for idevice in package.idevices:
+        if not idevice.learner_visible or idevice.type == "lomloe" or template_guidance(idevice):
+            continue
+        if idevice.type in TOOL_OR_SELF:
+            return True
+        if any(_mentions_self_or_peer(name) for name in _names(idevice, by_id)):
+            return True
+    return any(_mentions_self_or_peer(text) for idevice, text in texts if idevice.type != "lomloe")
 
 
 def _declared_instruments(texts, criteria, pages):
@@ -969,6 +1015,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
     has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
     advice_tool = bool(TOOLS.search(advice_folded))
     advice_technique = bool(TECHNIQUES.search(advice_folded)) or any(row["technique"] for _, row, _, _ in advised)
+    self_note = SELF_OR_PEER_NOTE if _has_self_or_peer(package, texts) else ""
     pending = " Aparece en las recomendaciones para el profesorado: llévalo a la evaluación de la guía didáctica."
     # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name. It is
     # a warning about a wrong practice, so a recommendation that describes one still counts.
@@ -991,7 +1038,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         found(
             "SA-003",
             declared,
-            words["declared"],
+            words["declared"] + self_note,
             words["undeclared"]
             + (words["only_tool"] if has_tool else "")
             + (
@@ -999,7 +1046,8 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
                 "guía didáctica."
                 if advised and not declared
                 else ""
-            ),
+            )
+            + self_note,
             "herramienta" if has_tool else None,
             where(i for _, _, i, _ in declared),
         ),
@@ -1011,9 +1059,9 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
             words["no_technique"] + (pending if advice_technique else ""),
         ),
         (
-            found("SA-006", len(instruments) > 1, words["varied"], words["one"])
+            found("SA-006", len(instruments) > 1, words["varied"] + self_note, words["one"] + self_note)
             if instruments
-            else _result("SA-006", "NOT_APPLICABLE", None, words["none"])
+            else _result("SA-006", "NOT_APPLICABLE", None, words["none"] + self_note)
         ),
         found(
             "SA-007",
