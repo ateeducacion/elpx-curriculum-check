@@ -31,3 +31,5 @@ Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 ## Correcciones hechas en los dos lenguajes
 
 - **Orden de página «²» o de miles de cifras:** Python acababa en un `ValueError` en vez de leer el paquete. Ahora esa página no tiene orden.
+- **Más de mil páginas anidadas:** Python acababa en un `RecursionError` al buscar las páginas de la guía. Ahora las recorre sin recursión.
+- **Lista de cotejo con `levels` que no es una lista:** Python acababa en un `TypeError`. Ahora la trata como una lista de cotejo sin elementos.

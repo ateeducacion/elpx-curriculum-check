@@ -1,0 +1,67 @@
+# ADR 0001. Núcleo en TypeScript con Bun
+
+- **Estado:** propuesta. Falta la decisión del mantenedor.
+- **Fecha:** 22 de diciembre de 2026.
+- **Issue:** #68.
+
+## Contexto
+
+La web ejecuta en el navegador el mismo núcleo de Python que la CLI, con Pyodide. Eso obliga a descargar un intérprete de más de 6 MB y a esperar a que arranque. La propuesta es un solo núcleo en TypeScript para las dos.
+
+Antes de portarlo entero se ha hecho un prototipo con lo más difícil: el lector ELPX y cuatro reglas (OA-004, OA-005, SA-006 y SA-009). La web y la CLI siguen usando Python.
+
+## Criterios y resultado
+
+| Criterio | Resultado | ¿Se cumple? |
+|---|---|---|
+| Mismos resultados que Python, salvo lo documentado | 10.490 casos, 0 diferencias. En los tres navegadores, el lector coincide en 2.892 paquetes | Sí, en lo portado |
+| Los límites aguantan | Bomba ZIP, tamaño falso, 20.000 entradas y XML con 500.000 niveles: se rechazan o se leen en menos de 0,5 s en los tres navegadores | Sí |
+| Motor de menos de 300 KB comprimidos | 45 KB, con `parse5`, el lector y cuatro reglas | Sí, a falta de las demás reglas |
+| El peor paquete no tarda más que hoy | Entre 2,9 y 5,3 veces más rápido en navegador; 1,8 en CLI | Sí, en lo portado |
+
+Las diferencias aceptadas están en [paridad.md](../paridad.md).
+
+## Mediciones
+
+Los dos lenguajes leen los mismos 111 paquetes y aplican las mismas cuatro reglas. Mac con 10 núcleos y servidor local, así que **el arranque no incluye la descarga**. «En caliente» es recargar la página con los archivos en la caché del navegador.
+
+| | Arranque en frío | En caliente | Los 111 paquetes | El peor paquete |
+|---|---|---|---|---|
+| Chromium, Pyodide | 1.664 ms | 1.345 ms | 1.707 ms | 744 ms |
+| Chromium, TypeScript | 78 ms | 107 ms | 491 ms | 184 ms |
+| Firefox, Pyodide | 1.764 ms | 1.494 ms | 2.712 ms | 1.310 ms |
+| Firefox, TypeScript | 108 ms | 68 ms | 957 ms | 249 ms |
+| WebKit, Pyodide | 1.205 ms | 1.208 ms | 1.129 ms | 504 ms |
+| WebKit, TypeScript | 116 ms | 88 ms | 495 ms | 159 ms |
+| CLI, Python 3.12 | | | 1.760 ms | 798 ms |
+| CLI, Bun 1.5.0 | | | 1.244 ms | 433 ms |
+
+Los navegadores se midieron dos veces y la tabla recoge la segunda. En la primera todo fue más lento, hasta tres veces, pero TypeScript ganó también en todas las columnas.
+
+| Descarga comprimida | Tamaño |
+|---|---|
+| Pyodide y el núcleo de Python | 6,4 MB |
+| TypeScript, con cuatro reglas | 45 KB |
+| Currículo, igual en los dos | 1,2 MB |
+
+**Memoria.** En la CLI, Bun gasta más: 122 MB frente a 38 MB de Python. En el navegador, Pyodide reserva 85 MB para su intérprete. No hay una comparación fiable del total, porque la memoria del proceso variaba más que la diferencia.
+
+## Lo que no demuestra
+
+- Faltan por portar las demás reglas, el currículo, el informe en Markdown, el prompt y la CLI. Los tiempos y el tamaño subirán.
+- En la CLI, el paquete mediano tarda algo más en TypeScript (1,6 ms frente a 1,1 ms). No se nota al usarla.
+- No se ha medido en móviles ni con una red lenta.
+- Los guiones de medición no están en el repositorio.
+
+## Decisiones del prototipo
+
+- **`DecompressionStream` en lugar de `fflate`.** Lo incluyen los navegadores y Bun, y ahorra una dependencia. La única de ejecución es `parse5`.
+- **Analizador de XML propio.** Es estricto, sin DTD, entidades ni recursión.
+- **`NaN` e `Infinity` se rechazan** en el JSON del paquete, porque no son JSON.
+- **Python es la referencia** hasta el cambio. Un fallo encontrado al portar se arregla en los dos lenguajes.
+- **Los paquetes con frases generadas** (`scripts/phrases.py`) complementan el corpus. De diez errores introducidos a propósito en TypeScript, el comparador detectaba siete sin ellos y detecta nueve con ellos. Las pruebas unitarias detectan los diez.
+
+## Consecuencias
+
+- **Si se acepta:** se portan las demás reglas, y después la CLI y la web. Python se retira cuando la versión nueva lleve una semana publicada sin incidencias.
+- **Si se rechaza:** se queda Python, y se conservan las correcciones que ya se han hecho en él.
