@@ -58,6 +58,8 @@ def test_resources_without_a_declaration_are_not_applicable(corpus, curriculum):
     for case in index["cases"]:
         if "idevice:lomloe" in case["tags"] or not case["expected"]["valid"]:
             continue
+        if {"all-idevices", "legacy"} & set(case["tags"]):  # one has a declaration too; the other is not read
+            continue
         report = check(read_package(root / case["file"]), curriculum)
         assert report["declarations"] == [], case["id"]
         about_declarations = [r for r in report["results"] if r["rule"] not in ("TIP-001", "TERM-001", "TPL-001")]
