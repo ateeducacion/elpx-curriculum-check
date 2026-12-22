@@ -65,7 +65,8 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - name: bun.lock stays readable by Dependabot
-        run: grep -q '"lockfileVersion": 1,' bun.lock
+        run: |
+          grep -q '"lockfileVersion": 1,' bun.lock
       - run: bun run lint
       - run: bun run format --check
       - run: bun run typecheck
