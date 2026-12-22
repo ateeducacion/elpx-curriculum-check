@@ -50,7 +50,7 @@ test("the checker is one file that asks for nothing outside, with the notices of
 
 test("building again replaces the previous site", async () => {
   await Bun.write(join(site, "stale.txt"), "old");
-  await buildSite(site);
+  await buildSite(`${site}/`);
   expect(await readdir(site)).not.toContain("stale.txt");
   expect(await readdir(dir)).toEqual(["site"]);
 });

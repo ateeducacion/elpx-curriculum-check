@@ -5,7 +5,7 @@
  * examples come from sources.json and are checked by SHA-256.
  */
 import { cp, mkdir, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { extract, fetchSource, SOURCES } from "../src/cli/sources.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -15,7 +15,8 @@ export const EXAMPLES = { bien: "valid/lomloe-with-quiz", mal: "edge/lomloe-stal
 /** What the bundle includes, whose licenses ask for their notice to go with it. */
 const BUNDLED = ["parse5", "entities"];
 
-export async function buildSite(out: string): Promise<void> {
+export async function buildSite(path: string): Promise<void> {
+  const out = resolve(path);
   // Built aside: a build that fails leaves the previous site as it was.
   const next = `${out}.tmp`;
   await rm(next, { recursive: true, force: true });

@@ -336,11 +336,19 @@ function size(bytes) {
 
 // --- the engine ------------------------------------------------------------------------------------
 
+const UNSUPPORTED =
+  "El revisor no funciona en este navegador. Prueba con una versión reciente de Firefox, Chrome, Edge o Safari.";
+
 say("Preparando el revisor… La primera vez puede tardar unos segundos.", "busy");
 prepare();
 
 function prepare() {
-  state.failed = false;
+  // The newest thing the checker uses (2024): without it, every review would fail.
+  state.failed = !Map.groupBy;
+  if (state.failed) {
+    say(UNSUPPORTED, "error");
+    return;
+  }
   worker.postMessage({ type: "init" });
 }
 
@@ -361,7 +369,7 @@ worker.onmessage = ({ data }) => {
 };
 
 worker.onerror = () => {
-  say("El revisor no funciona en este navegador. Prueba con una versión reciente de Firefox, Chrome, Edge o Safari.", "error");
+  say(UNSUPPORTED, "error");
 };
 
 // --- subject and course ----------------------------------------------------------------------------
@@ -452,14 +460,16 @@ async function take(file) {
   ui.drop.classList.add("filled");
   ui.dropTitle.textContent = file.name;
   ui.drop.querySelector(".button").textContent = "Elegir otro archivo…";
-  if (state.ready) analyse();
-  else {
-    say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
-    if (state.failed) prepare();
-  }
+  analyse();
 }
 
 function analyse() {
+  if (!state.ready) {
+    // It is reviewed when the checker is ready.
+    say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
+    if (state.failed) prepare();
+    return;
+  }
   state.request += 1;
   say("Revisando tu archivo .elpx…", "busy");
   worker.postMessage({
@@ -486,6 +496,8 @@ function openLinks() {
 ui.file.addEventListener("change", () => {
   state.example = null;
   take(ui.file.files[0]);
+  // So that choosing the same file again, once saved or after a failure, is a change too.
+  ui.file.value = "";
 });
 for (const type of ["dragenter", "dragover"]) {
   ui.drop.addEventListener(type, (event) => {

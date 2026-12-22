@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, firefox, type Page, webkit } from "playwright";
+import { type Browser, chromium, firefox, type Page, webkit } from "playwright";
 import { loadCorpus } from "../tests/corpus.ts";
 import { buildSite } from "./build-site.ts";
 
@@ -84,14 +84,32 @@ async function review(page: Page): Promise<void> {
   curriculumFails = false;
   await choose(page, "otra-vez.elpx", files.good);
   await report(page, "otra-vez.elpx");
+  // Left empty, or choosing the same file would not be a change and so would not retry.
+  assert.equal(await page.locator("#file").inputValue(), "");
+
+  // A file chosen before the failure is reviewed, with the subjects loaded, when its type is declared after it.
+  curriculumFails = true;
+  await open();
+  await choose(page, "tipo.elpx", files.good);
+  await page.locator("#status", { hasText: "No se ha podido preparar el revisor" }).waitFor();
+  curriculumFails = false;
+  await page.locator('input[name="kind"][value="oa"]').check();
+  await report(page, "tipo.elpx");
+  await isReady();
+
+  // A browser without what the checker needs is told so, in words a teacher understands.
+  await page.addInitScript(() => Reflect.deleteProperty(Map, "groupBy"));
+  await open();
+  await page.locator("#status", { hasText: "El revisor no funciona en este navegador" }).waitFor();
 }
 
 let failed = 0;
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(BROWSERS);
 for (const name of names) {
-  const browser = await BROWSERS[name as keyof typeof BROWSERS].launch();
   const problems: string[] = [];
+  let browser: Browser | null = null;
   try {
+    browser = await BROWSERS[name as keyof typeof BROWSERS].launch();
     const page = await (await browser.newContext()).newPage();
     page.setDefaultTimeout(15_000);
     page.on("request", (request) => {
@@ -106,9 +124,9 @@ for (const name of names) {
   } catch (error) {
     problems.push(String(error).slice(0, 500));
   }
-  console.log(`${name} ${browser.version()}: ${problems.length ? `\n- ${problems.join("\n- ")}` : "ok"}`);
+  console.log(`${name} ${browser?.version() ?? "?"}: ${problems.length ? `\n- ${problems.join("\n- ")}` : "ok"}`);
   failed += problems.length;
-  await browser.close();
+  await browser?.close();
 }
 await server.stop(true);
 await rm(temporary, { recursive: true });
