@@ -24,6 +24,8 @@ build-backend = "uv_build"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# scripts/labels.py and scripts/parity.py are imported by their tests.
+pythonpath = ["scripts"]
 
 [tool.ruff]
 line-length = 120

@@ -13,6 +13,10 @@ htmlcov/
 build/
 dist/
 
+# Bun
+node_modules/
+coverage/
+
 # Lean
 .lake/
 

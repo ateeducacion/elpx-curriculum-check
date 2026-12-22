@@ -26,6 +26,14 @@ uv run python scripts/mutation.py    # todos los mutantes deben morir
 uv run python scripts/fuzz.py        # ningún paquete mutado rompe el contrato
 ```
 
+El código TypeScript ([#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68), en evaluación) necesita [Bun](https://bun.sh/) 1.5 o posterior. Cómo se compara con Python está en [docs/paridad.md](docs/paridad.md):
+
+```bash
+bun install --frozen-lockfile
+bun run lint && bun run format --check && bun run typecheck
+bun run test    # falla por debajo del 90 % de líneas o funciones
+```
+
 ### Mutantes de código
 
 La cobertura dice que una línea se ejecutó, no que un test fallaría si estuviera mal. Casi todas las reglas son expresiones regulares y filtros, y quitar una alternativa o invertir un filtro no baja la cobertura. Por eso `scripts/mutation.py` guarda una lista de mutantes: cada uno es una sustitución exacta en `src`, con el nombre de la propiedad que rompe y los tests que deben fallar al aplicarla.
