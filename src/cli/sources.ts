@@ -17,10 +17,16 @@ export class SourceError extends Error {
 export const SOURCES: Record<"curriculum" | "corpus", Source> = manifest;
 const MAX_DOWNLOAD = 256 * 1024 * 1024;
 const MAX_ENTRIES = 10_000;
+/** For each wait, not for the whole download: a slow line may need longer. */
 const TIMEOUT = 60_000;
 
 /** The path of a local copy of the source whose bytes match its hash. */
-export async function fetchSource(source: Source, cache: string, limit = MAX_DOWNLOAD): Promise<string> {
+export async function fetchSource(
+  source: Source,
+  cache: string,
+  limit = MAX_DOWNLOAD,
+  timeout = TIMEOUT,
+): Promise<string> {
   const { url, sha256: expected } = source;
   const { protocol, pathname } = new URL(url);
   if (protocol !== "https:" && protocol !== "file:") throw new SourceError(`unsupported URL scheme: ${url}`);
@@ -28,7 +34,7 @@ export async function fetchSource(source: Source, cache: string, limit = MAX_DOW
   const cached = Bun.file(path);
   if ((await cached.exists()) && (await sha256(await cached.bytes())) === expected) return path;
 
-  const data = await download(url, limit);
+  const data = await download(url, limit, timeout);
   const actual = await sha256(data);
   if (actual !== expected) throw new SourceError(`SHA-256 mismatch for ${url}: expected ${expected}, got ${actual}`);
   await mkdir(cache, { recursive: true });
@@ -42,14 +48,33 @@ export async function fetchSource(source: Source, cache: string, limit = MAX_DOW
   return path;
 }
 
-async function download(url: string, limit: number): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });
+async function download(url: string, limit: number, timeout: number): Promise<Uint8Array<ArrayBuffer>> {
+  const controller = new AbortController();
+  const waiting = async <T>(step: Promise<T>): Promise<T> => {
+    const { promise: silence, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => {
+      reject(new SourceError(`${url}: no data for ${timeout / 1000} s`));
+      controller.abort();
+    }, timeout);
+    try {
+      return await Promise.race([step, silence]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const response = await waiting(fetch(url, { signal: controller.signal }));
   if (!response.ok) throw new SourceError(`${url}: HTTP ${response.status}`);
   const pieces: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
-  for await (const piece of response.body ?? []) {
+  const reader = response.body?.getReader();
+  while (reader) {
+    const { done, value: piece } = await waiting(reader.read());
+    if (done) break;
     size += piece.length;
-    if (size > limit) throw new SourceError(`${url} is larger than ${limit} bytes`);
+    if (size > limit) {
+      controller.abort();
+      throw new SourceError(`${url} is larger than ${limit} bytes`);
+    }
     pieces.push(piece);
   }
   return new Blob(pieces).bytes();

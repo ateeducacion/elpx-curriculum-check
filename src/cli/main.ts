@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 /** The command line: `bun src/cli/main.ts resource.elpx`. It prints the report, or why the package was refused. */
+import { basename } from "node:path";
 import { parseArgs } from "node:util";
 import { loadCurriculum } from "../core/curriculum.ts";
 import { LIMITS, readPackage } from "../core/elpx.ts";
@@ -73,7 +74,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 async function readResource(path: string) {
   const file = Bun.file(path);
   if (file.size > LIMITS.packageBytes) {
-    throw new ElpxError("PACKAGE_TOO_LARGE", `the package is larger than ${LIMITS.packageBytes} bytes`);
+    throw new ElpxError("PACKAGE_TOO_LARGE", `${basename(path)} is larger than ${LIMITS.packageBytes} bytes`);
   }
   return readPackage(await file.bytes());
 }

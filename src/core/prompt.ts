@@ -12,7 +12,7 @@ import { textBlocks } from "./html-text.ts";
 import { loadJson } from "./json.ts";
 import { EVALUATION, LOE, type Norm, STAGE_NORMS } from "./norms.ts";
 import * as texts from "./prompt-text.ts";
-import { compareCodePoints, cutAtSpace, length } from "./py.ts";
+import { collapse, compareCodePoints, cutAtSpace, length, slice } from "./py.ts";
 import type { Report } from "./rules/index.ts";
 import { PREFIX, type Selection } from "./rules/lomloe.ts";
 import {
@@ -30,6 +30,7 @@ const END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>";
 const TEACHER_START = "<<<INICIO DE LA GUÍA DOCENTE>>>";
 const TEACHER_END = "<<<FIN DE LA GUÍA DOCENTE>>>";
 const MARKERS = [START, END, TEACHER_START, TEACHER_END];
+const CODE_LENGTH = 40;
 const ADVICE_LABEL = "Recomendación para el profesorado: ";
 const MAX_CHARACTERS = 60_000;
 const TYPE_NAME = { oa: "Objeto de Aprendizaje (OA)", sa: "Situación de Aprendizaje (SA)" };
@@ -159,11 +160,18 @@ function describeSubjects(criteria: readonly CurriculumNode[], nodes: Nodes): st
   return parts;
 }
 
+/** Not "": what is around a marker could then make another one. */
+const withoutMarkers = (text: string) => MARKERS.reduce((all, marker) => all.replaceAll(marker, "[…]"), text);
+
+/** A code that is not the curriculum's is a text of the resource, and here it is outside the fence: one short line. */
+const unknownCode = (code: string) => slice(withoutMarkers(collapse(code)), CODE_LENGTH);
+
 function describe({ type, code, partial }: Selection, nodes: Nodes, resource: Kind | null): string {
   const isCriterion = type === "criterio";
-  const title = `### ${isCriterion ? "Criterio de evaluación" : "Saber básico"} ${code}`;
+  const label = isCriterion ? "Criterio de evaluación" : "Saber básico";
+  const title = `### ${label} ${code}`;
   const node = nodes[`${PREFIX[type]}:${code}`];
-  if (!node) return `${title}\nEste código no existe en el currículo fijado: no lo valores.`;
+  if (!node) return `### ${label} ${unknownCode(code)}\nEste código no existe en el currículo fijado: no lo valores.`;
   const lines = [title, `Texto oficial: ${node.definition ?? ""}`];
   const subject = nodes[node.materia_curso ?? ""]?.prefLabel;
   if (subject) lines.push(`Materia y curso: ${subject}`);
@@ -206,13 +214,12 @@ function contentOf(pkg: Package, max: number, include: (idevice: Idevice) => boo
     const lines = isAdvice ? adviceText(idevice).map((unit) => `${ADVICE_LABEL}${unit}`) : linesOf(idevice);
     for (const line of lines) page.add(line);
   }
-  let text = [...pages]
+  const text = [...pages]
     .filter(([, lines]) => lines.size)
     .map(([name, lines]) => `## Página: ${name}\n${[...lines].join("\n")}`)
     .join("\n\n");
-  // Not "": what is around a marker could then make another one.
-  for (const marker of MARKERS) text = text.replaceAll(marker, "[…]");
-  return length(text) > max ? [`${cutAtSpace(text, max)} […]`, true] : [text, false];
+  const safe = withoutMarkers(text);
+  return length(safe) > max ? [`${cutAtSpace(safe, max)} […]`, true] : [safe, false];
 }
 
 const isSentence = (line: string) => line.includes(" ");
@@ -223,7 +230,7 @@ function linesOf({ htmlView, jsonProperties }: Idevice): string[] {
   // Short percentages stay; raw encoded blobs do not, not even the unreadable ones.
   const visible = textBlocks(htmlView, { skipHidden: true });
   const lines = visible.filter((line) => isSentence(line) || !ENCODED_BLOB.test(line));
-  lines.push(...gameLines(htmlView));
+  for (const line of gameLines(htmlView)) lines.push(line);
   let data: unknown = null;
   try {
     data = loadJson(jsonProperties || "null");
@@ -231,7 +238,9 @@ function linesOf({ htmlView, jsonProperties }: Idevice): string[] {
     // Broken properties do not hide what the HTML says.
   }
   for (const value of jsonContent(data)) {
-    lines.push(...textBlocks(value, { skipHidden: true }).filter(isSentence), ...gameLines(value));
+    // One by one: with a hundred thousand, push(...lines) throws in V8.
+    for (const line of textBlocks(value, { skipHidden: true })) if (isSentence(line)) lines.push(line);
+    for (const line of gameLines(value)) lines.push(line);
   }
   return lines;
 }

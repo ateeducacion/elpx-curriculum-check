@@ -42,5 +42,5 @@ Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 - **Orden de página «²» o de miles de cifras:** Python acababa en un `ValueError` en vez de leer el paquete. Ahora una página cuyo orden no es un número, o tiene más de 15 cifras, no tiene orden.
 - **Más de mil páginas anidadas:** Python acababa en un `RecursionError` al buscar las páginas de la guía. Ahora las recorre sin recursión.
 - **Lista de cotejo con `levels` que no es una lista:** Python acababa en un `TypeError`. Ahora la trata como una lista de cotejo sin elementos.
-- **Marcas del prompt:** un recurso podía falsificar una marca de inicio o fin partiéndola con otra dentro, porque se borraban de una en una. Ahora cada marca se cambia por «[…]».
+- **Marcas del prompt:** un recurso podía falsificar una marca de inicio o fin partiéndola con otra dentro, porque se borraban de una en una. Ahora cada marca se cambia por «[…]». También podía ponerla en un código de criterio inexistente, que va fuera de las marcas: ahora ese código ocupa una sola línea de 40 caracteres como mucho.
 - **`lomloeDataset` o el tipo de una selección que no son texto, o un tipo desconocido con un campo sin nombre:** Python acababa en un `TypeError` o un `KeyError`. Ahora el informe dice que no hay currículo para ese dataset o que la selección no tiene un tipo conocido.

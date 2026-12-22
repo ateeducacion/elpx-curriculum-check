@@ -26,6 +26,7 @@ END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>"
 TEACHER_START = "<<<INICIO DE LA GUÍA DOCENTE>>>"
 TEACHER_END = "<<<FIN DE LA GUÍA DOCENTE>>>"
 MARKERS = (START, END, TEACHER_START, TEACHER_END)
+CODE_LENGTH = 40
 ADVICE_LABEL = "Recomendación para el profesorado: "
 MAX_CHARS = 60_000
 PREFIX = {"criterio": "crit", "saber": "sb"}
@@ -359,11 +360,19 @@ PARTIAL = {
 }
 
 
+def _without_markers(text):
+    for marker in MARKERS:
+        text = text.replace(marker, "[…]")  # not "": what is around it could then make another marker
+    return text
+
+
 def _element(selection, nodes, resource=None):
     code, kind = selection["code"], selection["type"]
     node = nodes.get(f"{PREFIX.get(kind)}:{code}")
     label = "Criterio de evaluación" if kind == "criterio" else "Saber básico"
     if node is None:
+        # Not the curriculum's, so a text of the resource, and here it is outside the fence: one short line.
+        code = _without_markers(" ".join(code.split()))[:CODE_LENGTH]
         return f"### {label} {code}\nEste código no existe en el currículo fijado: no lo valores."
     lines = [f"### {label} {code}", f"Texto oficial: {node.get('definition', '')}"]
     subject = nodes.get(node.get("materia_curso"), {}).get("prefLabel")
@@ -394,9 +403,9 @@ def _content(package, max_chars, include):
         for line in [f"{ADVICE_LABEL}{unit}" for unit in advice_text(idevice)] if advice else _lines(idevice):
             if line not in pages[idevice.page_name]:
                 pages[idevice.page_name].append(line)
-    text = "\n\n".join(f"## Página: {name}\n" + "\n".join(pages[name]) for name in order if pages[name])
-    for marker in MARKERS:
-        text = text.replace(marker, "[…]")  # not "": what is around it could then make another marker
+    text = _without_markers(
+        "\n\n".join(f"## Página: {name}\n" + "\n".join(pages[name]) for name in order if pages[name])
+    )
     if len(text) > max_chars:
         return text[:max_chars].rsplit(" ", 1)[0] + " […]", True
     return text, False

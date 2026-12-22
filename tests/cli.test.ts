@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../src/cli/main.ts";
+import { LIMITS } from "../src/core/elpx.ts";
 import { zip } from "./zip.ts";
 
 const nodes = [
@@ -72,6 +73,19 @@ test("a package it cannot read is an error of the contract, and exits with 2", a
   expect((await run(at("broken.elpx"), ...curriculum, "--format", "markdown")).out).toStartWith(
     "# No se puede leer el paquete",
   );
+});
+
+test("a package that is too large is refused by its size, with its name", async () => {
+  await writeFile(at("grande.elpx"), "");
+  await truncate(at("grande.elpx"), LIMITS.packageBytes + 1);
+  const { code, out } = await run(at("grande.elpx"), ...curriculum);
+  expect([code, JSON.parse(out).error]).toEqual([
+    2,
+    {
+      code: "PACKAGE_TOO_LARGE",
+      message: `PACKAGE_TOO_LARGE: grande.elpx is larger than ${LIMITS.packageBytes} bytes`,
+    },
+  ]);
 });
 
 test("the options reach the rules", async () => {

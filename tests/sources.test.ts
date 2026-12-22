@@ -107,3 +107,30 @@ test("an archive with a path outside is refused and leaves nothing extracted", a
   expect((await readdir(cache)).filter((name) => name !== "sources")).toEqual([]);
   expect(await readdir(dir)).not.toContain("evil.txt");
 });
+
+test("a slow download is waited for while it goes on, and given up when it stops", async () => {
+  const text = "0123456789";
+  const slow = (pauses: number[]) =>
+    new Response(
+      new ReadableStream({
+        async pull(controller) {
+          const pause = pauses.shift();
+          if (pause === undefined) return controller.close();
+          await Bun.sleep(pause);
+          controller.enqueue(new TextEncoder().encode(text));
+        },
+      }),
+    );
+  const data = new TextEncoder().encode(text.repeat(5));
+  const source = { version: "1", url: "https://example.org/slow.json", sha256: await sha256(data) };
+  const connect = spyOn(globalThis, "fetch");
+  try {
+    connect.mockResolvedValueOnce(slow([1, 3000]));
+    await expect(fetchSource(source, cache, 1000, 300)).rejects.toThrow("no data for 0.3 s");
+    // Longer in all than the limit, which is only for each wait.
+    connect.mockResolvedValueOnce(slow([100, 100, 100, 100, 100]));
+    expect(await Bun.file(await fetchSource(source, cache, 1000, 300)).text()).toBe(text.repeat(5));
+  } finally {
+    connect.mockRestore();
+  }
+});
