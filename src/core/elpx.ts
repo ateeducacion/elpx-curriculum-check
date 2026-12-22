@@ -89,7 +89,8 @@ async function contentXml(
   throw new ElpxError("CONTENT_XML_MISSING", "no content.xml in the package");
 }
 
-function isUnsafe(name: string): boolean {
+/** Whether an entry would be written outside the folder it is extracted to. */
+export function isUnsafe(name: string): boolean {
   if (/^[/\\]|:/.test(name)) return true;
   let depth = 0;
   for (const part of name.split(/[/\\]/)) {

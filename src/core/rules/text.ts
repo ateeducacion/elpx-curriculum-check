@@ -209,7 +209,7 @@ export function* jsonContent(data: unknown, key = ""): Generator<string> {
 }
 
 /** Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15". */
-const ENCODED_BLOB = /^(?:%[0-9A-Fa-f]{2}){2}/;
+export const ENCODED_BLOB = /^(?:%[0-9A-Fa-f]{2}){2}/;
 const MAX_GAME_CHARACTERS = 60_000;
 /**
  * The template's «Lista de comprobación» as it comes: statements to write, «Sé ... (aprendizaje 1 del bloque).», and
