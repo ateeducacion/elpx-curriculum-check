@@ -13,6 +13,7 @@ import { loadJson } from "./json.ts";
 import { EVALUATION, LOE, type Norm, STAGE_NORMS } from "./norms.ts";
 import * as texts from "./prompt-text.ts";
 import { collapse, compareCodePoints, cutAtSpace, length, slice } from "./py.ts";
+import type { Rubrics } from "./rubrics.ts";
 import type { Report } from "./rules/index.ts";
 import { PREFIX, type Selection } from "./rules/lomloe.ts";
 import {
@@ -23,6 +24,7 @@ import {
   isTemplateGuidance,
   jsonContent,
 } from "./rules/text.ts";
+import { gradingTools, type Row, type Tool } from "./rules/tools.ts";
 import { effectiveType, type Kind, type ResourceType } from "./rules/type.ts";
 
 const START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>";
@@ -41,13 +43,15 @@ type Nodes = Curriculum["nodes"];
  * The prompt as text, or null when there is nothing to review against.
  *
  * It checks the criteria the author declares; without them, every criterion of the subjects in the report's scope,
- * asking which ones the resource works. The task, rules and answer depend on the resource type.
+ * asking which ones the resource works. The task, rules and answer depend on the resource type. With assessment, it
+ * also asks what each grading tool values, beside the official rubrics when there are.
  */
 export function buildPrompt(
   pkg: Package,
   report: Report,
   { nodes, version }: Curriculum,
   maxCharacters = MAX_CHARACTERS,
+  rubrics: Rubrics | null = null,
 ): string | null {
   const kind = report.resourceType;
   const type = effectiveType(kind);
@@ -59,23 +63,33 @@ export function buildPrompt(
   const hasAdvice = pkg.idevices.some((i) => (i.learnerVisible || i.teacherOnly) && adviceText(i).length);
   const advice =
     type === "oa" && !assessed ? texts.RULES_ADVICE : `${texts.RULES_ADVICE} ${texts.RULES_ADVICE_ASSESSMENT}`;
+  let selections = report.declarations.flatMap((declaration) => declaration.selections);
+  const isDeclared = selections.some((selection) => selection.type === "criterio");
+  // Without criteria there is nothing to compare a tool with. Formative tools are not among these.
+  const tools = assessed && isDeclared ? gradingTools(pkg).tools : [];
   const rules = [
     texts.RULES_COMMON,
     ...(type ? [type === "oa" ? texts.RULES_OA : texts.RULES_SA] : []),
     ...(assessed ? [general ? texts.RULES_ASSESSMENT_GENERAL : texts.RULES_ASSESSMENT] : []),
     ...(hasAdvice ? [advice] : []),
+    ...(tools.length ? [texts.RULES_TOOLS] : []),
     texts.RULES_METACOGNITION,
   ].join("\n");
 
-  let selections = report.declarations.flatMap((declaration) => declaration.selections);
   let task: string;
   let elements: string[];
   let answer: string;
-  if (selections.some((selection) => selection.type === "criterio")) {
+  if (isDeclared) {
     task = type ? { oa: texts.TASK_OA, sa: texts.TASK_SA }[type] : texts.TASK;
     elements = selections.map((selection) => describe(selection, nodes, type));
+    if (tools.length && rubrics && !general) elements.push(...officialRubrics(selections, rubrics));
     const table = general ? texts.ANSWER_ASSESSMENT_GENERAL : texts.ANSWER_ASSESSMENT;
-    answer = [texts.ANSWER_HEAD, ...(assessed ? [table] : []), texts.ANSWER_TAIL].join("\n");
+    answer = [
+      texts.ANSWER_HEAD,
+      ...(assessed ? [table] : []),
+      ...(tools.length ? [texts.ANSWER_TOOLS] : []),
+      texts.ANSWER_TAIL,
+    ].join("\n");
   } else {
     const criteria = criteriaOf(report.scope, nodes);
     if (!criteria.length) return null;
@@ -99,11 +113,12 @@ export function buildPrompt(
     `## Contenido del recurso\n${typeLine(kind, type)}Solo lo que ve el alumnado, página a página.${note}`,
     `${START}\n${content}\n${END}`,
   ];
-  if (guide) {
-    const guideNote = isGuideCut ? " Se ha recortado por su longitud." : "";
+  const [graded, isGradedCut] = cut(withoutMarkers(describeTools(tools)), Math.floor(maxCharacters / 4));
+  if (guide || graded) {
+    const guideNote = isGuideCut || isGradedCut ? " Se ha recortado por su longitud." : "";
     parts.push(
       `## Guía docente\nContenido en modo docente, no visible para el alumnado.${guideNote}`,
-      `${TEACHER_START}\n${guide}\n${TEACHER_END}`,
+      `${TEACHER_START}\n${[guide, graded].filter(Boolean).join("\n\n")}\n${TEACHER_END}`,
     );
   }
   return `${parts.join("\n\n")}\n`;
@@ -220,8 +235,36 @@ function contentOf(pkg: Package, max: number, include: (idevice: Idevice) => boo
     .filter(([, lines]) => lines.size)
     .map(([name, lines]) => `## Página: ${name}\n${[...lines].join("\n")}`)
     .join("\n\n");
-  const safe = withoutMarkers(text);
-  return length(safe) > max ? [`${cutAtSpace(safe, max)} […]`, true] : [safe, false];
+  return cut(withoutMarkers(text), max);
+}
+
+const cut = (text: string, max: number): [string, boolean] =>
+  length(text) > max ? [`${cutAtSpace(text, max)} […]`, true] : [text, false];
+
+/** The rows of each grading tool, one per line. They are the resource's: only for inside the fence. */
+function describeTools(tools: readonly Tool[]): string {
+  const row = ({ name, levels, cells }: Row) => {
+    const descriptors = cells.flatMap((cell, n) => (cell ? [`${levels[n] || `Nivel ${n + 1}`}: ${cell}`] : []));
+    return `- ${[`Fila: ${name || "sin nombre"}`, ...descriptors].join(" | ")}`;
+  };
+  const parts = tools.map(({ title, idevice, rows }, n) =>
+    [`### Tabla ${n + 1}: ${title} (página «${idevice.pageName}»)`, ...rows.map(row)].join("\n"),
+  );
+  return parts.length ? [texts.TOOLS_TITLE, ...parts].join("\n") : "";
+}
+
+/** The official rubric of each declared criterion that has one, from the pinned release. */
+function officialRubrics(selections: readonly Selection[], { byCriterion }: Rubrics): string[] {
+  const codes = new Set(selections.flatMap(({ type, code }) => (type === "criterio" ? [code] : [])));
+  return [...codes].flatMap((code) => {
+    const rubric = byCriterion.get(`${PREFIX.criterio}:${code}`);
+    if (!rubric) return [];
+    const { levels, descriptors, source } = rubric;
+    const lines = descriptors.map((descriptor, n) => `- ${levels[n]}: ${descriptor}`);
+    return [
+      [`### Rúbrica oficial del criterio ${code}`, `Fuente: ${source.titulo}, ${source.url}`, ...lines].join("\n"),
+    ];
+  });
 }
 
 const isSentence = (line: string) => line.includes(" ");

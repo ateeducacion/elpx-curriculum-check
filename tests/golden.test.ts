@@ -9,7 +9,7 @@ import type { Curriculum } from "../src/core/curriculum.ts";
 import { type Package, sha256 } from "../src/core/elpx.ts";
 import { render } from "../src/core/markdown.ts";
 import { buildPrompt } from "../src/core/prompt.ts";
-import { RULES_ADVICE_ASSESSMENT } from "../src/core/prompt-text.ts";
+import { ANSWER_TOOLS, RULES_ADVICE_ASSESSMENT, RULES_TOOLS, TOOLS_TITLE } from "../src/core/prompt-text.ts";
 import { check, type Options, type Report, RULESET_VERSION } from "../src/core/rules/index.ts";
 import { effectiveType } from "../src/core/rules/type.ts";
 
@@ -39,6 +39,7 @@ const groups = Map.groupBy(cases, ({ id }) => id.replace(/[#[].*$/s, ""));
  * - SA-010 (#77) is new: its results are left out here, and tested in tools.test.ts.
  * - OA-003 names the rules that review an OA with assessment, and SA-010 is one more.
  * - The prompt of an OA without assessment does not ask where its technique or tool is (#39).
+ * - The prompt asks what each grading tool values (#77), only when there is one to read: tested in prompt.test.ts.
  */
 const OA_003 = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007 y SA-009.";
 const OA_003_NOW = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007, SA-009 y SA-010.";
@@ -59,6 +60,12 @@ function expectedPrompt({ report, prompt }: Golden["expected"]): string | null {
   return prompt?.replace(` ${RULES_ADVICE_ASSESSMENT}`, "") ?? null;
 }
 
+const withoutTools = (prompt: string | null) =>
+  prompt
+    ?.replace(`${RULES_TOOLS}\n`, "")
+    .replace(`${ANSWER_TOOLS}\n`, "")
+    .replace(new RegExp(`\n\n${TOOLS_TITLE}\n[^]*(?=\n<<<FIN DE LA GUÍA DOCENTE>>>)`), "") ?? null;
+
 test.each([...groups.keys()])("%s", (name) => {
   for (const { id, input, options, curriculum, expected } of groups.get(name)!) {
     // As text: the order of the keys is part of the contract.
@@ -67,7 +74,10 @@ test.each([...groups.keys()])("%s", (name) => {
     const report = JSON.stringify(withoutNew(now), null, 1);
     expect([id, report]).toEqual([id, JSON.stringify(updated(expected.report), null, 1)]);
     expect([id, render(expected.report)]).toEqual([id, expected.markdown]);
-    expect([id, buildPrompt(input, expected.report, curriculum ?? pinned)]).toEqual([id, expectedPrompt(expected)]);
+    expect([id, withoutTools(buildPrompt(input, expected.report, curriculum ?? pinned))]).toEqual([
+      id,
+      expectedPrompt(expected),
+    ]);
   }
 });
 
