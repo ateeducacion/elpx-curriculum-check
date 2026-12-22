@@ -544,6 +544,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
       "!isDeclared ? gradingTools",
     ],
     ["an OA without assessment is asked about its tools", "assessed && isDeclared ?", "isDeclared ?"],
+    ["a merged cell of a tool is not in the prompt", "...rest.map((text) =>", "...[].map((text) =>"],
     ["a row may write a fence marker", "cut(withoutMarkers(describeTools(tools))", "cut(describeTools(tools)"],
     ["official rubrics go into every prompt", "if (tools.length && rubrics && !general)", "if (rubrics && !general)"],
     [

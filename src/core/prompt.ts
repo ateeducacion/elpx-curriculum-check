@@ -247,8 +247,12 @@ function describeTools(tools: readonly Tool[]): string {
     const descriptors = cells.flatMap((cell, n) => (cell ? [`${levels[n] || `Nivel ${n + 1}`}: ${cell}`] : []));
     return `- ${[`Fila: ${name || "sin nombre"}`, ...descriptors].join(" | ")}`;
   };
-  const parts = tools.map(({ title, idevice, rows }, n) =>
-    [`### Tabla ${n + 1}: ${title} (página «${idevice.pageName}»)`, ...rows.map(row)].join("\n"),
+  const parts = tools.map(({ title, idevice, rows, rest }, n) =>
+    [
+      `### Tabla ${n + 1}: ${title} (página «${idevice.pageName}»)`,
+      ...rows.map(row),
+      ...rest.map((text) => `- Otro texto de la tabla: ${text}`),
+    ].join("\n"),
   );
   return parts.length ? [texts.TOOLS_TITLE, ...parts].join("\n") : "";
 }

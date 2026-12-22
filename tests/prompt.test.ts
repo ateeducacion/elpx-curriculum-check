@@ -235,6 +235,17 @@ test("the rows of a grading tool go inside the teacher's fence, and it asks abou
   expect(text).not.toContain("SA-010");
 });
 
+test("the other cells of the table go with its rows", () => {
+  const htmlView =
+    "<p>Rúbrica</p><table><tr><th></th><th>Notable</th><th>Bien</th></tr><tr><td>Mural</td><td>a</td><td>b</td></tr>" +
+    "<tr><td>Se resta un punto por entregar tarde</td></tr></table>";
+  const [before, fenced] = graded("", { changes: { type: "text", htmlView } }).split(TEACHER_START);
+  expect(fenced).toContain(
+    "- Fila: Mural | Notable: a | Bien: b\n- Otro texto de la tabla: Se resta un punto por entregar tarde\n",
+  );
+  expect(before).not.toContain("Se resta un punto");
+});
+
 test("the official rubric of the declared criterion goes outside the fences, as official text", () => {
   const [before] = graded("Mural").split(START);
   expect(before).toContain(
