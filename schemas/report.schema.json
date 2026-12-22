@@ -357,7 +357,9 @@
                 "NESTED_PACKAGE_AMBIGUOUS",
                 "PACKAGE_TOO_LARGE",
                 "XML_MALFORMED",
-                "XML_ENTITY"
+                "XML_ENTITY",
+                "DUPLICATE_ENTRY",
+                "MISSING_ROOT"
               ]
             },
             "message": {

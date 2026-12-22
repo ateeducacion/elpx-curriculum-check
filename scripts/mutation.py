@@ -692,6 +692,20 @@ MUTANTS = [
         ELPX,
     ),
     _mutant(
+        "a package with two content.xml is read",
+        "elpx.py",
+        'if names.count("content.xml") > 1:',
+        "if False:",
+        ELPX,
+    ),
+    _mutant(
+        "an XML that is not a project is read as an empty one",
+        "elpx.py",
+        'if _local(root.tag) != "ode":',
+        "if False:",
+        ELPX,
+    ),
+    _mutant(
         "a corrupt ZIP directory escapes as ValueError, not ZIP_INVALID",
         "elpx.py",
         "    ValueError,\n    OSError,",
