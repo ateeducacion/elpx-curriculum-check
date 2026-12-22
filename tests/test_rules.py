@@ -9,6 +9,7 @@ from elpx_curriculum_check.rules import (
     OA_RULES,
     RULES,
     SA_RULES,
+    SELF_OR_PEER_NOTE,
     advice_text,
     check,
     is_teacher_advice,
@@ -1195,6 +1196,91 @@ def test_self_and_peer_assessment_are_not_instruments():
     assert rules["SA-006"]["status"] == "NOT_APPLICABLE"
     mixed = sa(check(sa_package(guide + "<p>Instrumento: maqueta.</p>"), two_subjects(), resource_type="sa"))
     assert (mixed["SA-003"]["status"], mixed["SA-006"]["status"]) == ("PASS", "REVIEW")
+
+
+def self_notes(package, **options):
+    """Which of SA-003 and SA-006 end with the note about self and peer assessment, and their statuses."""
+    rules = sa(check(package, two_subjects(), **({"resource_type": "sa"} | options)))
+    found = {rule: rules[rule] for rule in ("SA-003", "SA-006")}
+    others = [r for rule, r in rules.items() if rule not in found]
+    assert not [r["rule"] for r in others if SELF_OR_PEER_NOTE.strip() in r["message"]]
+    return {rule: r["message"].endswith(SELF_OR_PEER_NOTE) for rule, r in found.items()}, [
+        r["status"] for r in found.values()
+    ]
+
+
+@pytest.mark.parametrize(
+    ("guide", "expected"),
+    [
+        ("<p>Instrumento: autoevaluación.</p>", ["REVIEW", "NOT_APPLICABLE"]),
+        ("<p>Instrumento: maqueta.</p><p>Al final habrá una coevaluación.</p>", ["PASS", "REVIEW"]),
+        ("<p>Instrumentos: maqueta, exposición oral.</p><p>Autoevaluación con una diana.</p>", ["PASS", "PASS"]),
+        # The negation is about something else, or only about one of the two.
+        ("<p>Instrumento: maqueta.</p><p>La autoevaluación no tiene nota.</p>", ["PASS", "REVIEW"]),
+        ("<p>Instrumento: maqueta.</p><p>No hay coevaluación, pero sí autoevaluación.</p>", ["PASS", "REVIEW"]),
+    ],
+)
+def test_self_or_peer_assessment_is_noted_without_changing_the_status(guide, expected):
+    """#72: the note never depends on what the criterion says; a person decides."""
+    assert self_notes(sa_package(guide)) == ({"SA-003": True, "SA-006": True}, expected)
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        "<p>Instrumento: maqueta.</p>",
+        "<p>Instrumento: maqueta.</p><p>Sin autoevaluación.</p>",
+        "<p>Instrumento: maqueta.</p><p>Esta propuesta no incluye autoevaluación ni coevaluación.</p>",
+    ],
+)
+def test_without_self_or_peer_assessment_there_is_no_note(guide):
+    assert self_notes(sa_package(guide)) == ({"SA-003": False, "SA-006": False}, ["PASS", "REVIEW"])
+
+
+@pytest.mark.parametrize(
+    ("kind", "visible", "block", "html", "noted"),
+    [
+        # A checklist or rubric for learners is a self-assessment, whatever it is called.
+        ("checklist", True, "Volcanes", "<p>Marca lo que ya sabes hacer.</p>", True),
+        ("rubric", True, "Volcanes", "<p>Niveles.</p>", True),
+        ("rubric", False, "Volcanes", "<p>Niveles.</p>", False),
+        # A block may say so only in its title.
+        ("form", True, "Autoevaluación", "<p>Responde.</p>", True),
+        ("form", True, "Volcanes", "<p>Responde.</p>", False),
+        # The official text of a criterion is not something the resource does.
+        ("lomloe", True, "Volcanes", "<p>Participar en la coevaluación del trabajo.</p>", False),
+    ],
+)
+def test_what_counts_as_self_or_peer_assessment(kind, visible, block, html, noted):
+    base = sa_package("<p>Instrumento: maqueta.</p>")
+    idevice = Idevice("p5", "Actividades", "b9", "c", kind, None, visible, html, block, teacher_only=not visible)
+    package = replace(base, idevices=[*base.idevices, idevice])
+    if kind == "lomloe":
+        package = replace(base, idevices=[replace(i, html_view=html) if i.type == kind else i for i in base.idevices])
+        assert any(i.html_view == html for i in package.idevices)
+    assert self_notes(package)[0] == {"SA-003": noted, "SA-006": noted}
+
+
+def test_a_page_named_for_self_assessment_is_noted():
+    package = with_page(
+        sa_package("<p>Instrumento: maqueta.</p>"),
+        Page("p8", "Autoevaluación", "", 8, True),
+        Idevice("p8", "Autoevaluación", "b8", "q", "form", None, True, "<p>Responde.</p>"),
+    )
+    assert self_notes(package)[0] == {"SA-003": True, "SA-006": True}
+
+
+def test_the_template_checklist_left_unwritten_is_not_noted(encode_game):
+    base = sa_package("<p>Instrumento: maqueta.</p>")
+    for statement, noted in (("Sé ... (aprendizaje 1 del bloque).", False), ("Sé situar un volcán.", True)):
+        package = replace(base, idevices=[*base.idevices, template_checklist(encode_game, statement)])
+        assert self_notes(package)[0] == {"SA-003": noted, "SA-006": noted}
+
+
+def test_an_oa_with_assessment_notes_self_assessment_only_in_sa003():
+    guide = "<p>Instrumento: maqueta.</p><p>Al final, autoevaluación.</p>"
+    notes, statuses_found = self_notes(sa_package(guide), resource_type="oa", includes_evaluation=True)
+    assert (notes, statuses_found) == ({"SA-003": True, "SA-006": False}, ["PASS", "NOT_APPLICABLE"])
 
 
 # Findings of the stack's code review.

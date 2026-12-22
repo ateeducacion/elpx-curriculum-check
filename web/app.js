@@ -252,6 +252,9 @@ const ERRORS = {
   XML_ENTITY: "El archivo tiene una estructura extraña y, por seguridad, no se abre.",
 };
 
+// How the note about self and peer assessment starts, at the end of the message of SA-003 and SA-006.
+const SELF_NOTE = "La autoevaluación y la coevaluación no cuentan para calificar";
+
 const $ = (id) => document.getElementById(id);
 const ui = {
   drop: $("drop"),
@@ -871,6 +874,10 @@ function whatFor(result, advice, info) {
   }
   if (result.rule === "CUR-002" && info?.subject) {
     return `Es de ${info.subject}, no de la materia y el curso que has indicado.`;
+  }
+  if (["SA-003", "SA-006"].includes(result.rule)) {
+    const note = result.message.indexOf(SELF_NOTE);
+    if (note >= 0) return `${advice.what} ${result.message.slice(note)}`;
   }
   return advice.what;
 }

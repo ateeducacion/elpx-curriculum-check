@@ -8,7 +8,7 @@ from .elpx import load_json
 from .html_text import plain_text, text_blocks
 
 REPORT_VERSION = "0.6.0"
-RULESET_VERSION = "0.17.0"
+RULESET_VERSION = "0.18.0"
 OA_RULES = ("OA-001", "OA-002", "OA-003", "OA-004", "OA-005")
 SA_RULES = tuple(f"SA-{n:03d}" for n in range(1, 10))
 # SA rules about assessment, which also apply to an OA that includes it. SA-006 (variety of
@@ -556,6 +556,11 @@ def _check_oa_justification(idevices):
 # Self and peer assessment inform learners and teachers, but only the teacher's assessment decides, so they are
 # neither instruments nor tools for grading a criterion.
 SELF_OR_PEER = re.compile(r"\b(?:auto|co)evaluaci")
+# Whether the criterion provides for them is left to a person: the rules never guess it (#72).
+SELF_OR_PEER_NOTE = (
+    " La autoevaluación y la coevaluación no cuentan para calificar, salvo que el criterio de evaluación lo contemple. "
+    "Si es el caso, revísalo."
+)
 TOOLS = re.compile(r"\brubricas?\b|\blistas? de cotejo\b|\bescalas? de valoracion\b|\bdianas?\b")
 TECHNIQUES = re.compile(
     r"\banalisis de (las )?producciones\b|\bobservacion sistematica\b|\bencuestas?\b|\bcuestionarios?\b"
@@ -765,11 +770,15 @@ def _readable_blocks(idevice):
     return blocks
 
 
+def _clauses(text):
+    """Sentences of a text, split also before a contrast («pero», «sino», «aunque»)."""
+    return re.split(r"(?<=[.;])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
+
+
 def _without_negations(text):
     """Drop the clauses that deny or forbid a reflection, keeping a positive clause after a contrast."""
-    pieces = re.split(r"(?<=[.;])\s+|\s+(?=(?:pero|sino|aunque)\b)", text)
     kept = []
-    for piece in pieces:
+    for piece in _clauses(text):
         folded = _fold(piece)
         # A difficulty may itself be negated («lo que no has entendido»).
         negation = NEGATION.search(folded)
@@ -810,6 +819,29 @@ def _texts(package):
             if text and not TEMPLATE_HINT.search(_fold(text)):
                 pairs.append((idevice, text))
     return pairs
+
+
+def _has_self_or_peer(package, texts):
+    """Whether the resource has self or peer assessment: a checklist or rubric for learners, a page or block of
+    theirs named so, or a text that mentions it without denying it first («sin autoevaluación»).
+
+    The lomloe iDevice is left out: the official text of a criterion is not something the resource does."""
+
+    def mentions(text):
+        for clause in _clauses(_fold(text)):
+            match = SELF_OR_PEER.search(clause)
+            if match and not NEGATION.search(clause, 0, match.start()):
+                return True
+        return False
+
+    for idevice in package.idevices:
+        if not idevice.learner_visible or idevice.type == "lomloe" or template_guidance(idevice):
+            continue
+        if idevice.type in TOOL_OR_SELF:
+            return True
+        if mentions(idevice.block_name) or mentions(idevice.page_name):
+            return True
+    return any(mentions(text) for idevice, text in texts if idevice.type != "lomloe")
 
 
 def _declared_instruments(texts, criteria, pages):
@@ -969,6 +1001,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
     has_tool = bool(tool_idevices) or bool(TOOLS.search(teacher_text))
     advice_tool = bool(TOOLS.search(advice_folded))
     advice_technique = bool(TECHNIQUES.search(advice_folded)) or any(row["technique"] for _, row, _, _ in advised)
+    self_note = SELF_OR_PEER_NOTE if _has_self_or_peer(package, texts) else ""
     pending = " Aparece en las recomendaciones para el profesorado: llévalo a la evaluación de la guía didáctica."
     # A weighting needs an instrument in the same paragraph: by that word or by a declared instrument's name. It is
     # a warning about a wrong practice, so a recommendation that describes one still counts.
@@ -991,7 +1024,7 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
         found(
             "SA-003",
             declared,
-            words["declared"],
+            words["declared"] + self_note,
             words["undeclared"]
             + (words["only_tool"] if has_tool else "")
             + (
@@ -999,7 +1032,8 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
                 "guía didáctica."
                 if advised and not declared
                 else ""
-            ),
+            )
+            + self_note,
             "herramienta" if has_tool else None,
             where(i for _, _, i, _ in declared),
         ),
@@ -1011,9 +1045,9 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
             words["no_technique"] + (pending if advice_technique else ""),
         ),
         (
-            found("SA-006", len(instruments) > 1, words["varied"], words["one"])
+            found("SA-006", len(instruments) > 1, words["varied"] + self_note, words["one"] + self_note)
             if instruments
-            else _result("SA-006", "NOT_APPLICABLE", None, words["none"])
+            else _result("SA-006", "NOT_APPLICABLE", None, words["none"] + self_note)
         ),
         found(
             "SA-007",
