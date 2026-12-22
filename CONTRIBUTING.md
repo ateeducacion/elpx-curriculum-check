@@ -26,7 +26,7 @@ uv run python scripts/mutation.py    # todos los mutantes deben morir
 uv run python scripts/fuzz.py        # ningún paquete mutado rompe el contrato
 ```
 
-El código TypeScript ([#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68), en evaluación) necesita [Bun](https://bun.sh/) 1.5 o posterior. Cómo se compara con Python está en [docs/paridad.md](docs/paridad.md):
+El código TypeScript ([#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68), en curso) necesita [Bun](https://bun.sh/) 1.5 o posterior. Cómo se compara con Python está en [docs/paridad.md](docs/paridad.md):
 
 ```bash
 bun install --frozen-lockfile
@@ -82,11 +82,17 @@ Cada caso sale de la semilla y de su número. Si uno falla, se repite y se guard
 
 `scripts/fuzz.ts` hace lo mismo con el código TypeScript: mismas mutaciones, paquetes al azar propios y las mismas opciones. Reparte los casos entre varios procesos y corta el que pase de 20 s, así que funciona en cualquier sistema. Los tests de TypeScript también descargan y verifican el corpus y el currículo la primera vez.
 
-Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica Pyodide):
+Para probar la web en local, construirla y servir la carpeta (la primera vez descarga y verifica el currículo y los ejemplos):
 
 ```bash
-uv run python -m elpx_curriculum_check.site _site
+bun scripts/build-site.ts _site
 python3 -m http.server -d _site 8000
 ```
 
-La web (`web/`) no usa ningún empaquetador: HTML, CSS y JavaScript tal cual. El informe se pinta con `textContent`: nada de lo que viene del `.elpx` se inserta como HTML.
+Para probarla en Chromium, Firefox y WebKit (`bunx playwright install chromium firefox webkit` los instala):
+
+```bash
+bun scripts/e2e.ts
+```
+
+La página (`web/`) es HTML, CSS y JavaScript tal cual. Solo se empaqueta el comprobador, `src/web/worker.ts`, en un único archivo. El informe se pinta con `textContent`: nada de lo que viene del `.elpx` se inserta como HTML.

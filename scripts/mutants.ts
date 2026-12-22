@@ -452,11 +452,21 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["plain http is allowed", 'if (protocol !== "https:" && ', 'if (protocol !== "https:" && protocol !== "http:" && '],
     ["an archive may write outside its folder", "if (unsafe) throw", "if (!entries.length && unsafe) throw"],
   ],
+  "web/answers.ts": [
+    [
+      "a package that cannot be read leaves the page without a report",
+      "if (!(error instanceof ElpxError)) throw",
+      "if (error) throw",
+    ],
+    ["a curriculum that did not load is never asked for again", "        curriculum = null;\n", ""],
+    ["the scope picker offers what is not a subject in a course", 'tipo === "MateriaCurso"', "tipo"],
+    ["the answer has another request's id", '...("id" in request ? { id: request.id } : {})', "...{}"],
+  ],
   "cli/main.ts": [["a FAIL does not change the exit code", 'status === "FAIL") ? 1 : 0', 'status === "FAIL") ? 0 : 0']],
 };
 
 /** Modules without logic to mutate. */
-export const EXEMPT = ["core/engine.ts", "core/errors.ts", "core/norms.ts", "core/prompt-text.ts"];
+export const EXEMPT = ["core/engine.ts", "core/errors.ts", "core/norms.ts", "core/prompt-text.ts", "web/worker.ts"];
 
 /** What makes the gate unsound before anything runs. */
 export async function problems(mutants: Record<string, Mutant[]> = MUTANTS, exempt = EXEMPT): Promise<string[]> {

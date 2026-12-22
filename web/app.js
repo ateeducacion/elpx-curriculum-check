@@ -270,6 +270,7 @@ const ui = {
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
 const state = {
   ready: false,
+  failed: false,
   subjects: new Map(),
   scope: [],
   kind: "auto",
@@ -336,7 +337,12 @@ function size(bytes) {
 // --- the engine ------------------------------------------------------------------------------------
 
 say("Preparando el revisor… La primera vez puede tardar unos segundos.", "busy");
-worker.postMessage({ type: "init" });
+prepare();
+
+function prepare() {
+  state.failed = false;
+  worker.postMessage({ type: "init" });
+}
 
 worker.onmessage = ({ data }) => {
   if (data.type === "ready") {
@@ -346,7 +352,10 @@ worker.onmessage = ({ data }) => {
     else say("");
   } else if (data.type === "result" && data.id === state.request) {
     showReport(data.report, data.markdown, data.details ?? {}, data.prompt);
-  } else if (data.type === "failure") {
+  } else if (data.type === "failure" && !state.ready) {
+    state.failed = true;
+    say(`No se ha podido preparar el revisor (${data.message}). Comprueba la conexión y vuelve a elegir el archivo.`, "error");
+  } else if (data.type === "failure" && data.id === state.request) {
     say(`No se ha podido completar la revisión: ${data.message}`, "error");
   }
 };
@@ -444,7 +453,10 @@ async function take(file) {
   ui.dropTitle.textContent = file.name;
   ui.drop.querySelector(".button").textContent = "Elegir otro archivo…";
   if (state.ready) analyse();
-  else say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
+  else {
+    say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
+    if (state.failed) prepare();
+  }
 }
 
 function analyse() {
