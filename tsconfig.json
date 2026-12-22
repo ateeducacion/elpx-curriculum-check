@@ -20,5 +20,6 @@
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
+  "exclude": ["src/web/worker.ts"],
   "include": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

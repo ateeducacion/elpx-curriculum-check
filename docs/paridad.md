@@ -1,6 +1,6 @@
 # Paridad entre Python y TypeScript
 
-El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) pasa el núcleo de Python a TypeScript con Bun. Mientras dure el cambio conviven los dos.
+El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) pasa el núcleo de Python a TypeScript con Bun. La web usa ya TypeScript. La línea de comandos existe en los dos hasta que se retire Python.
 
 Python es la referencia. `scripts/parity.py` guarda lo que da para cada caso y `scripts/parity.ts` lo compara con TypeScript:
 

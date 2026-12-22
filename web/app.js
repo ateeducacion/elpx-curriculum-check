@@ -270,6 +270,7 @@ const ui = {
 const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
 const state = {
   ready: false,
+  failed: false,
   subjects: new Map(),
   scope: [],
   kind: "auto",
@@ -335,8 +336,21 @@ function size(bytes) {
 
 // --- the engine ------------------------------------------------------------------------------------
 
+const UNSUPPORTED =
+  "El revisor no funciona en este navegador. Prueba con una versión reciente de Firefox, Chrome, Edge o Safari.";
+
 say("Preparando el revisor… La primera vez puede tardar unos segundos.", "busy");
-worker.postMessage({ type: "init" });
+prepare();
+
+function prepare() {
+  // The newest thing the checker uses (2024): without it, every review would fail.
+  state.failed = !Map.groupBy;
+  if (state.failed) {
+    say(UNSUPPORTED, "error");
+    return;
+  }
+  worker.postMessage({ type: "init" });
+}
 
 worker.onmessage = ({ data }) => {
   if (data.type === "ready") {
@@ -346,13 +360,16 @@ worker.onmessage = ({ data }) => {
     else say("");
   } else if (data.type === "result" && data.id === state.request) {
     showReport(data.report, data.markdown, data.details ?? {}, data.prompt);
-  } else if (data.type === "failure") {
+  } else if (data.type === "failure" && !state.ready) {
+    state.failed = true;
+    say(`No se ha podido preparar el revisor (${data.message}). Comprueba la conexión y vuelve a elegir el archivo.`, "error");
+  } else if (data.type === "failure" && data.id === state.request) {
     say(`No se ha podido completar la revisión: ${data.message}`, "error");
   }
 };
 
 worker.onerror = () => {
-  say("El revisor no funciona en este navegador. Prueba con una versión reciente de Firefox, Chrome, Edge o Safari.", "error");
+  say(UNSUPPORTED, "error");
 };
 
 // --- subject and course ----------------------------------------------------------------------------
@@ -443,11 +460,16 @@ async function take(file) {
   ui.drop.classList.add("filled");
   ui.dropTitle.textContent = file.name;
   ui.drop.querySelector(".button").textContent = "Elegir otro archivo…";
-  if (state.ready) analyse();
-  else say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
+  analyse();
 }
 
 function analyse() {
+  if (!state.ready) {
+    // It is reviewed when the checker is ready.
+    say("Revisaré tu archivo .elpx en cuanto el revisor esté listo…", "busy");
+    if (state.failed) prepare();
+    return;
+  }
   state.request += 1;
   say("Revisando tu archivo .elpx…", "busy");
   worker.postMessage({
@@ -474,6 +496,8 @@ function openLinks() {
 ui.file.addEventListener("change", () => {
   state.example = null;
   take(ui.file.files[0]);
+  // So that choosing the same file again, once saved or after a failure, is a change too.
+  ui.file.value = "";
 });
 for (const type of ["dragenter", "dragover"]) {
   ui.drop.addEventListener(type, (event) => {

@@ -66,3 +66,12 @@ Los navegadores se midieron dos veces y la tabla recoge la segunda. En la primer
 ## Consecuencias
 
 Se portan las demás reglas, y después la CLI y la web. Python se retira cuando la versión nueva lleve una semana publicada sin incidencias.
+
+## Actualización: migración completa
+
+Con todas las reglas, el informe, el prompt, la CLI y la web ya portados:
+
+- **Paridad:** 10.573 casos sin diferencias en modelo, error, informe, Markdown y prompt, y 226 líneas de comandos con la misma salida y el mismo código.
+- **Web:** la nueva y la de Pyodide respondieron igual a 282 revisiones en Chromium, con todo el corpus y tres configuraciones.
+- **Descarga:** el comprobador completo ocupa 60 KB comprimidos, frente a 6,4 MB.
+- **Red de seguridad:** 156 mutantes, 63.000 paquetes de fuzz sin fallos y pruebas de la web en tres navegadores.

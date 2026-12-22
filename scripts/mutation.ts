@@ -20,8 +20,9 @@ import { loadCorpus, pinnedCurriculum } from "../tests/corpus.ts";
 import { MUTANTS, problems, type Verdict, verdict } from "./mutants.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const COPIED = ["src", "tests", "scripts", "package.json", "bunfig.toml", "tsconfig.json", "sources.json"];
-const LINKED = ["node_modules", "evaluation", "schemas", "docs", "web"];
+const COPIED = ["src", "tests", "scripts", "package.json", "bunfig.toml", "tsconfig.json", "sources.json", "web"];
+/** Only read: what a test writes to must be copied. */
+const LINKED = ["node_modules", "evaluation", "schemas", "docs"];
 const TIMEOUT = 60_000;
 
 /** The exit code, or null when it takes too long. */
@@ -38,7 +39,7 @@ async function run(directory: string, args: string[]): Promise<number | null> {
 }
 
 async function judge(directory: string): Promise<Verdict> {
-  const modules = ["./src/core/engine.ts", "./src/cli/main.ts"];
+  const modules = ["./src/core/engine.ts", "./src/cli/main.ts", "./src/web/answers.ts"];
   const loaded = await run(directory, ["-e", modules.map((path) => `await import("${path}");`).join("")]);
   return verdict(loaded, loaded === 0 ? await run(directory, ["test", "--bail"]) : null);
 }

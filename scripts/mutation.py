@@ -1064,14 +1064,6 @@ MUTANTS = [
         "                    if True:",
         "tests/test_prompt.py",
     ),
-    # site.py
-    _mutant(
-        "the web app ships without the reader",
-        "site.py",
-        'archive.write(PACKAGE / f"{module}.py", f"elpx_curriculum_check/{module}.py")',
-        "pass",
-        "tests/test_site.py",
-    ),
 ]
 
 
