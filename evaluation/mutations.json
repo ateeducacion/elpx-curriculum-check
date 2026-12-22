@@ -686,5 +686,172 @@
         "status": "REVIEW"
       }
     ]
+  },
+  {
+    "id": "mut/oa-sin-metacognicion",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/oa-sin-evaluacion",
+      "sha256": "baa13cb13221063b78582aa4b0f7c89a7f5300245aa57abd6d616f2efe08fe6f",
+      "scope": [
+        "PC9N06"
+      ]
+    },
+    "options": {
+      "resourceType": "oa"
+    },
+    "mutation": {
+      "description": "Se retira la única reflexión sobre el propio aprendizaje del OA.",
+      "edit": [
+        {
+          "page": "¿Qué he aprendido?",
+          "old": "<p>¿Qué has aprendido sobre el origen de las islas? Escribe una idea y explica qué estrategia te ha ayudado a comprenderla.</p>",
+          "new": ""
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "OA-004",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/sa-sin-metacognicion",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/sa-instrumentos-fuera",
+      "sha256": "4c58eca4d63bf1adec05fed1a192506f2512a3566efb5d4c921d164e99ecb1b1",
+      "scope": [
+        "PC9N06",
+        "PLCL06"
+      ]
+    },
+    "options": {
+      "resourceType": "sa"
+    },
+    "mutation": {
+      "description": "Se retira la única reflexión sobre el propio aprendizaje de la SA.",
+      "edit": [
+        {
+          "page": "¿Qué he aprendido?",
+          "old": "<p>Después de la exposición, ¿qué estrategia te ha ayudado a prepararla? ¿Qué cambiarías en tu manera de aprender?</p>",
+          "new": ""
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "SA-008",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
+  },
+  {
+    "id": "mut/sa-instrumentos-retirados",
+    "split": "evaluation",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/sa-instrumentos-fuera",
+      "sha256": "4c58eca4d63bf1adec05fed1a192506f2512a3566efb5d4c921d164e99ecb1b1",
+      "scope": [
+        "PC9N06",
+        "PLCL06"
+      ]
+    },
+    "options": {
+      "resourceType": "sa"
+    },
+    "mutation": {
+      "description": "La guía deja de declarar los tres instrumentos, con sus técnicas y herramientas.",
+      "edit": [
+        {
+          "page": "Evaluación",
+          "old": "<p>Instrumento: cuaderno de campo de la salida (PC9N06CE5.1) · Técnica: análisis de producciones · Herramienta: lista de cotejo.</p>",
+          "new": ""
+        },
+        {
+          "page": "Evaluación",
+          "old": "<p>Instrumento: propuesta de conservación (PC9N06CE5.3) · Técnica: análisis de producciones · Herramienta: rúbrica LOMLOE Canarias del criterio.</p>",
+          "new": ""
+        },
+        {
+          "page": "Evaluación",
+          "old": "<p>Instrumento: exposición oral de la propuesta (PLCL06CE3.1) · Técnica: observación sistemática · Herramienta: rúbrica LOMLOE Canarias del criterio.</p>",
+          "new": ""
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "SA-003",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-004",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-005",
+        "target": null,
+        "status": "REVIEW"
+      },
+      {
+        "rule": "SA-006",
+        "target": null,
+        "status": "NOT_APPLICABLE"
+      },
+      {
+        "rule": "SA-009",
+        "target": null,
+        "status": "NOT_APPLICABLE"
+      }
+    ],
+    "notes": "Sin instrumentos no hay variedad que valorar ni iDevice que revisar: SA-006 y SA-009 no se aplican."
+  },
+  {
+    "id": "mut/sa-un-instrumento",
+    "split": "tuning",
+    "source": {
+      "kind": "mutation",
+      "base": "valid/sa-instrumentos-fuera",
+      "sha256": "4c58eca4d63bf1adec05fed1a192506f2512a3566efb5d4c921d164e99ecb1b1",
+      "scope": [
+        "PC9N06",
+        "PLCL06"
+      ]
+    },
+    "options": {
+      "resourceType": "sa"
+    },
+    "mutation": {
+      "description": "De los tres instrumentos de la guía solo queda el cuaderno de campo.",
+      "edit": [
+        {
+          "page": "Evaluación",
+          "old": "<p>Instrumento: propuesta de conservación (PC9N06CE5.3) · Técnica: análisis de producciones · Herramienta: rúbrica LOMLOE Canarias del criterio.</p>",
+          "new": ""
+        },
+        {
+          "page": "Evaluación",
+          "old": "<p>Instrumento: exposición oral de la propuesta (PLCL06CE3.1) · Técnica: observación sistemática · Herramienta: rúbrica LOMLOE Canarias del criterio.</p>",
+          "new": ""
+        }
+      ]
+    },
+    "expected": [
+      {
+        "rule": "SA-006",
+        "target": null,
+        "status": "REVIEW"
+      }
+    ]
   }
 ]

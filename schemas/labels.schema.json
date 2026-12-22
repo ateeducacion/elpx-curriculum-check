@@ -315,6 +315,32 @@
             "type": "string"
           }
         },
+        "edit": {
+          "description": "Sustituciones en el HTML de un iDevice de la página indicada y en su copia de jsonProperties. El texto tiene que aparecer una sola vez en esa página; con new vacío, se retira.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "page",
+              "old",
+              "new"
+            ],
+            "properties": {
+              "page": {
+                "type": "string",
+                "minLength": 1
+              },
+              "old": {
+                "type": "string",
+                "minLength": 1
+              },
+              "new": {
+                "type": "string"
+              }
+            }
+          }
+        },
         "add": {
           "description": "Textos que se añaden, cada uno en un iDevice de texto de la página indicada, visible para el alumnado salvo que se marque como docente.",
           "type": "array",

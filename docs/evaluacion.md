@@ -40,7 +40,7 @@ Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rell
 
 ## Negativos por mutación
 
-Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`, ese caso da PASS en todas las reglas.
+Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/lomloe-with-quiz`: con el alcance `SBIG01`, ese caso da PASS en todas las reglas. Las cuatro últimas usan los casos de OA y SA de la v0.5.0: `valid/oa-sin-evaluacion` y `valid/sa-instrumentos-fuera`.
 
 | Mutación | Cambio | Resultado esperado |
 | --- | --- | --- |
@@ -61,12 +61,15 @@ Parten de `valid/lomloe-with-quiz` del corpus (v0.4.0). Con el alcance `SBIG01`,
 | `sa-ponderacion` | Declarada como SA, un texto da un 40 % de la nota a un instrumento. | `SA-007` REVIEW |
 | `sa-idevice-instrumento` | Declarada como SA, el instrumento es el cuestionario interactivo de una página. | `SA-009` REVIEW y `SA-006` REVIEW |
 | `portada-otra-area` | La portada dice Matemáticas · 1.º ESO y la declaración es de Biología y Geología de 1.º ESO. | `CUR-006` REVIEW |
+| `oa-sin-metacognicion` | Se retira la única reflexión sobre el propio aprendizaje de un OA. | `OA-004` REVIEW |
+| `sa-sin-metacognicion` | Lo mismo en una SA. | `SA-008` REVIEW |
+| `sa-instrumentos-retirados` | La guía deja de declarar los tres instrumentos, con sus técnicas y herramientas. | `SA-003`, `SA-004` y `SA-005` REVIEW; `SA-006` y `SA-009` NOT_APPLICABLE |
+| `sa-un-instrumento` | De los tres instrumentos solo queda uno. | `SA-006` REVIEW |
 
-- **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Pueden cambiar el `jsonProperties` del iDevice `lomloe` (`set`, `replace`), eliminar u ocultar iDevices por tipo (`drop`, `hide`) y añadir textos visibles en una página (`add`). Con `options` se fijan la tipología, la evaluación de un OA y el marco terminológico, para el recurso base y para la mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
+- **Cómo se aplican.** Las mutaciones se aplican en memoria sobre el paquete ya leído; no hay un `.elpx` por mutación. Pueden cambiar el `jsonProperties` del iDevice `lomloe` (`set`, `replace`), eliminar u ocultar iDevices por tipo (`drop`, `hide`), cambiar o retirar un texto de una página, en el HTML y en su copia de `jsonProperties` (`edit`), y añadir textos en una página (`add`). Un `edit` cuyo texto no aparece exactamente una vez es un error, para que un cambio del corpus no deje la mutación sin efecto. Con `options` se fijan la tipología, la evaluación de un OA y el marco terminológico, para el recurso base y para la mutación. Ocultar o eliminar un iDevice simula ese cambio sin pasar por el lector, cuya semántica de visibilidad tiene sus propios tests.
 - **Qué comprueba el test.** `tests/test_evaluation.py` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Los que el recurso base ya daba y desaparecen con la mutación se declaran en `fixed`, para que ningún cambio lateral quede oculto. También comprueba que ninguna mutación introduce un hallazgo que el base ya tuviera, que no cambia el tipo declarado, el tipo efectivo ni `includesEvaluation`. Sin `options.resourceType`, el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` da REVIEW y `OA-005`, REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
 - **Qué falta.**
   - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
-  - Las mutaciones que necesitan los casos nuevos de [elpx-test-corpus#3](https://github.com/ateeducacion/elpx-test-corpus/pull/3) (publicados en la v0.5.0) quedan pendientes: retirar la única metacognición de un OA o de una SA, declarar instrumentos para después retirarlos y reducir una SA con varios instrumentos a uno solo.
   - El etiquetado de tipología de recursos reales y la medición del acierto dependen de las etiquetas docentes de #3 y #15.
 - **Casos de OA y SA.** `scripts/dev_corpus.py` comprueba los seis casos del #39 y la variante de portada contra una copia local del corpus (v0.5.0 o posterior), sin descargarlo ni tocar `sources.json`:
 
