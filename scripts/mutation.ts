@@ -70,9 +70,12 @@ async function main(filters: string[]): Promise<number> {
     const jobs = Math.min(navigator.hardwareConcurrency, 8, selected.length);
     const trees = Array.from({ length: jobs }, (_, n) => join(temporary, String(n)));
     await Promise.all(trees.map((tree) => mkdir(tree).then(() => copyTree(tree))));
-    // Without a mutant they must pass, or every mutant would seem dead.
-    if ((await judge(trees[0]!)) !== "SURVIVED") {
-      console.log("The tests fail before any mutant is applied.");
+    // Without a mutant they must pass, or every mutant would seem dead. All at once, as the mutants run, and again at
+    // the end: a test that fails when the machine is busy would kill mutants that nothing checks.
+    const pass = async () => (await Promise.all(trees.map(judge))).every((result) => result === "SURVIVED");
+    const broken = "The tests fail without any mutant applied: no result of this gate is valid.";
+    if (!(await pass())) {
+      console.log(broken);
       return 1;
     }
     await Promise.all(
@@ -92,6 +95,10 @@ async function main(filters: string[]): Promise<number> {
         }
       }),
     );
+    if (!(await pass())) {
+      console.log(broken);
+      return 1;
+    }
   } finally {
     await rm(temporary, { recursive: true });
   }
