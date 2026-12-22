@@ -75,3 +75,12 @@ Con todas las reglas, el informe, el prompt, la CLI y la web ya portados:
 - **Web:** la nueva y la de Pyodide respondieron igual a 282 revisiones en Chromium, con todo el corpus y tres configuraciones.
 - **Descarga:** el comprobador completo ocupa 60 KB comprimidos, frente a 6,4 MB.
 - **Red de seguridad:** 156 mutantes, 63.000 paquetes de fuzz sin fallos y pruebas de la web en tres navegadores.
+
+## Actualización del 22 de diciembre de 2026: Python retirado
+
+- **Sin la semana de espera.** La web nueva (#96) y la retirada de Python (#97) se mezclaron el mismo día. La versión nueva no llevaba, por tanto, una semana publicada, como pedían las consecuencias de arriba.
+- **Vuelta atrás.** Ya no basta con revertir #96: hay que revertir antes #97. Ese día los dos se revertían sin conflictos.
+- **Dónde está Python.** En el commit [`a47f7e3`](https://github.com/ateeducacion/elpx-curriculum-check/tree/a47f7e3fd576f41e20b3c952666b753a442d209a), el último de `main` que lo tiene. Con ese código se han repetido la comparación (10.573 casos y 226 líneas de comandos, 0 diferencias) y `tests/fixtures/rules.jsonl.gz`, que sale idéntico.
+- **Node.js.** El núcleo, empaquetado con `bun build`, da en Node 26.15 el mismo informe, Markdown, prompt o error que en Bun con los 112 paquetes del corpus. Node no carga los `.ts` tal cual, porque `src/core/errors.ts` usa una sintaxis que no admite; una biblioteca tendría que publicarse compilada. Se comprobó una vez, no en la CI.
+- **Cobertura de ramas.** `bun test` no la mide. Se exige un 90 % de líneas y de funciones en cada archivo, y los mutantes cubren parte de lo que eso no ve.
+- **Duración de la CI.** Casi igual: 3 min 50 s con Python y 3 min 49 s ahora, con las pruebas en tres navegadores incluidas. Es una ejecución de cada una.

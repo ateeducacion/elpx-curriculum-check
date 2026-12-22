@@ -1,6 +1,6 @@
 # Paridad entre Python y TypeScript
 
-La primera versión del comprobador era de Python. El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) la pasó a TypeScript y la usó como referencia: antes de retirarla se compararon 10.573 casos (modelo o error, informe, Markdown y prompt) y 226 líneas de comandos, sin más diferencias que las de esta página. El código de Python y los comparadores están en la etiqueta `python-final`.
+La primera versión del comprobador era de Python. El [#68](https://github.com/ateeducacion/elpx-curriculum-check/issues/68) la pasó a TypeScript y la usó como referencia: antes de retirarla se compararon 10.573 casos (modelo o error, informe, Markdown y prompt) y 226 líneas de comandos, sin más diferencias que las de esta página. El código de Python y los comparadores están en el commit [`a47f7e3`](https://github.com/ateeducacion/elpx-curriculum-check/tree/a47f7e3fd576f41e20b3c952666b753a442d209a), el último de `main` que los tiene (etiqueta `python-final`).
 
 De aquella comparación queda `tests/fixtures/rules.jsonl.gz`, con lo que Python respondía a sus propios tests de reglas, prompt y Markdown. `tests/golden.test.ts` lo comprueba, junto con su SHA-256.
 
