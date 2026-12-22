@@ -1,7 +1,20 @@
 /** The evaluation set: the labels are valid, and each mutation fires exactly the rules its label expects. */
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import mutations from "../evaluation/mutations.json";
-import { type Finding, type Label, mutate } from "../scripts/labels.ts";
+import {
+  agreement,
+  type Finding,
+  type Label,
+  main,
+  mutate,
+  type ResourceLabel,
+  type Typology,
+  type Worked,
+  type WorkedAnswer,
+} from "../scripts/labels.ts";
 import { labelErrors, SCHEMA_RULES } from "../scripts/schemas.ts";
 import type { Curriculum } from "../src/core/curriculum.ts";
 import { type Package, readPackage } from "../src/core/elpx.ts";
@@ -9,6 +22,7 @@ import { check, type Options, type Report } from "../src/core/rules/index.ts";
 import { effectiveType } from "../src/core/rules/type.ts";
 import { type Corpus, DOWNLOAD_TIMEOUT, loadCorpus, pinnedCurriculum } from "./corpus.ts";
 
+const EVALUATION = join(import.meta.dir, "../evaluation");
 const LABELS = mutations as unknown as Label[];
 const key = ({ rule, target, status }: Finding) => `${rule} ${target} ${status}`;
 
@@ -93,26 +107,211 @@ test("an edit whose text does not match once is an error", () => {
   }
 });
 
-test("a resource labelled by teachers needs criteria and pseudonymous reviewers", () => {
-  const source = { kind: "resource", sha256: "0".repeat(64), license: "CC-BY-SA-4.0", redistributable: true };
-  const resource = {
-    id: "res/ejemplo",
-    split: "evaluation",
-    source,
-    scope: ["SBIG01"],
-    criteria: [{ code: "crit:SBIG01CE1.1", worked: "partial", evidence: [{ idevice_id: "i" }] }],
-    expected: [{ rule: "EVD-003", target: "crit:SBIG01CE1.1", status: "REVIEW" }],
-    reviewers: ["R1", "R2"],
+const source = { kind: "resource", sha256: "0".repeat(64), license: "CC-BY-SA-4.0", redistributable: true } as const;
+const answers = (first: Worked, second: Worked): WorkedAnswer[] => [
+  { reviewer: "R1", worked: first },
+  { reviewer: "R2", worked: second },
+];
+const agreed = (code: string, worked: Worked) => ({
+  code: `crit:${code}`,
+  ...({ worked, agreement: "unanimous", answers: answers(worked, worked) } as const),
+  evidence: [{ idevice_id: "i" }],
+});
+const typed = (value: Typology) => ({
+  ...({ value, agreement: "unanimous" } as const),
+  answers: ["R1", "R2"].map((reviewer) => ({ reviewer, value })),
+});
+/** A made-up resource: no teacher has labelled it. */
+const synthetic: ResourceLabel = {
+  id: "res/ejemplo",
+  split: "evaluation",
+  source: { ...source, synthetic: true },
+  scope: ["SBIG01"],
+  resource_type: typed("oa"),
+  criteria: [agreed("SBIG01CE1.1", "partial")],
+  expected: [{ rule: "EVD-003", target: "crit:SBIG01CE1.1", status: "REVIEW" }],
+  reviewers: ["R1", "R2"],
+};
+
+test("a resource labelled by teachers keeps the answer of each pseudonymous reviewer", () => {
+  const { expected: _, ...withoutExpected } = synthetic;
+  const disputed = { ...synthetic.criteria[0]!, agreement: "adjudicated", answers: answers("yes", "no") };
+  const decision = {
+    reviewer: "R3",
+    worked: "partial",
+    instruments: [{ instrument: "a", technique: "b", tool: null }],
   };
-  expect(labelErrors([resource])).toEqual([]);
-  expect(labelErrors([{ ...resource, source: { ...source, url: "https://example.org/a" } }])).toEqual([]);
-  const { criteria: _, ...unlabelled } = resource;
+  for (const valid of [
+    synthetic,
+    withoutExpected,
+    { ...synthetic, source: { ...source, url: "https://example.org/a" } },
+    { ...synthetic, criteria: [{ ...disputed, decision }] },
+  ]) {
+    expect(labelErrors([valid])).toEqual([]);
+  }
+  const { criteria: __, ...unlabelled } = synthetic;
+  const { resource_type: ___, ...untyped } = synthetic;
   for (const broken of [
     unlabelled,
-    { ...resource, reviewers: ["Una Persona"] },
-    { ...resource, source: { ...source, sha256: "abc" } },
-    { ...resource, source: { ...source, url: "no es una dirección" } },
+    untyped,
+    { ...synthetic, reviewers: ["Una Persona"] },
+    { ...synthetic, source: { ...source, sha256: "abc" } },
+    { ...synthetic, source: { ...source, url: "no es una dirección" } },
+    { ...synthetic, criteria: [disputed] }, // nobody decided
+    { ...synthetic, criteria: [{ ...synthetic.criteria[0], decision }] }, // nothing to decide
+    { ...synthetic, criteria: [{ ...agreed("SBIG01CE1.1", "yes"), evidence: [] }] },
+    { ...synthetic, criteria: [{ ...synthetic.criteria[0], answers: [{ reviewer: "R1", worked: "partial" }] }] },
   ]) {
     expect(labelErrors([broken])).not.toEqual([]);
   }
+});
+
+test("a mutation still needs what it expects", () => {
+  const { expected: _, ...mutation } = LABELS[0]!;
+  expect(labelErrors([mutation])).not.toEqual([]);
+});
+
+test("every file of the evaluation set is valid, with ids of its own and no made-up resource", async () => {
+  const files = [...new Bun.Glob("*.json").scanSync(EVALUATION)];
+  expect(files).toContain("mutations.json");
+  const all = (await Promise.all(files.map((file) => Bun.file(join(EVALUATION, file)).json()))).flat();
+  expect(labelErrors(all)).toEqual([]);
+  expect(new Set(all.map(({ id }) => id)).size).toBe(all.length);
+  expect(all.filter((label) => label.source.synthetic)).toEqual([]);
+});
+
+describe("the agreement between reviewers", () => {
+  const pairs = (given: [Worked, Worked][], reviewers = ["R1", "R2"]) => ({
+    ...synthetic,
+    criteria: given.map(([a, b], n) => ({
+      ...agreed(`SBIG01CE1.${n}`, "partial"),
+      answers: answers(a, b).map((answer, i) => ({ ...answer, reviewer: reviewers[i]! })),
+    })),
+  });
+
+  test("is Cohen's kappa over the answers before the decision", () => {
+    // Observed 3/5; by chance (3·2 + 1·1 + 1·2)/25.
+    const five = pairs([
+      ...([
+        ["yes", "yes"],
+        ["yes", "yes"],
+        ["yes", "partial"],
+        ["partial", "no"],
+        ["no", "no"],
+      ] as [Worked, Worked][]),
+    ]);
+    const [found] = agreement([five]);
+    expect(found).toMatchObject({ pair: "R1 y R2", criteria: 5, same: 3 });
+    expect(found!.kappa).toBeCloseTo((3 / 5 - 9 / 25) / (1 - 9 / 25), 10);
+  });
+
+  test("has no kappa when every answer is the same", () => {
+    expect(agreement([pairs([["yes", "yes"]])])).toEqual([{ pair: "R1 y R2", criteria: 1, same: 1, kappa: null }]);
+  });
+
+  test("is of each pair, whichever of the two comes first", () => {
+    const labels = [pairs([["yes", "no"]]), pairs([["no", "yes"]], ["R2", "R1"]), pairs([["no", "no"]], ["R1", "R10"])];
+    expect(agreement(labels)).toEqual([
+      { pair: "R1 y R2", criteria: 2, same: 0, kappa: 0 },
+      { pair: "R1 y R10", criteria: 1, same: 1, kappa: null },
+    ]);
+  });
+});
+
+describe("the measurement", () => {
+  let dir: string;
+  let labels: ResourceLabel[];
+  const written = async (value: unknown) => {
+    await Bun.write(join(dir, "resources.json"), JSON.stringify(value));
+    return join(dir, "resources.json");
+  };
+  const run = async (args: string[], path: string) => {
+    let out = "";
+    const code = await main(args, (text) => (out += `${text}\n`), path);
+    return { code, out };
+  };
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "elpx-evaluation-"));
+    const corpus = await loadCorpus();
+    // Cases of the test corpus: they are made up too, but what each one is, is known.
+    const label = async (id: string, value: Typology, rest: Partial<ResourceLabel>): Promise<ResourceLabel> => {
+      const { file, sha256 } = corpus.cases.find((each) => each.id === id)!;
+      await Bun.write(join(dir, "packages", file), await corpus.read(file));
+      const { expected: _, ...unexpected } = synthetic;
+      return { ...unexpected, id, source: { ...synthetic.source, sha256 }, resource_type: typed(value), ...rest };
+    };
+    labels = await Promise.all([
+      label("valid/oa-sin-evaluacion", "oa", { scope: ["PC9N06"] }),
+      label("valid/oa-con-evaluacion", "oa_with_evaluation", {}),
+      label("valid/lomloe-with-quiz", "sa", {
+        expected: [
+          { rule: "SA-001", target: null, status: "REVIEW" },
+          { rule: "CUR-001", target: "crit:SBIG01CE1.1", status: "FAIL" },
+        ],
+      }),
+      label("valid/sa-instrumentos-fuera", "sa", { split: "tuning", scope: ["PC9N06"] }),
+    ]);
+  }, DOWNLOAD_TIMEOUT);
+  afterAll(() => rm(dir, { recursive: true }));
+
+  test("says that there is nothing to measure, and gives no number", async () => {
+    const missing = await run([join(dir, "packages")], join(dir, "none.json"));
+    expect(missing.code).toBe(0);
+    expect(missing.out).toContain("Todavía no hay recursos etiquetados por docentes");
+    expect(missing.out).not.toMatch(/\d/);
+  });
+
+  test("keeps made-up resources apart from the teachers' data", async () => {
+    const { code, out } = await run([join(dir, "packages")], await written(labels));
+    expect(code).toBe(0);
+    expect(out).toStartWith("Todavía no hay recursos etiquetados por docentes");
+    const [teachers, madeUp] = out.split("# Recursos sintéticos: no son datos docentes");
+    expect(teachers).not.toMatch(/\d/);
+    expect(madeUp).toContain("Recursos: 4.");
+    expect(madeUp).toContain("R1 y R2: coinciden en 4 de 4 criterios");
+  });
+
+  test("compares the detected type and the rules with the labels, by split", async () => {
+    const { out } = await run([join(dir, "packages")], await written(labels));
+    const [, evaluation, tuning] = out.split(/^## Reservados para evaluar|^## De ajuste/m);
+    expect(evaluation).toContain("valid/oa-sin-evaluacion: OA sin evaluación; se detecta OA sin evaluación.");
+    // A type the rules would not act on is not a hit: low confidence is not a detection.
+    expect(evaluation).toContain(
+      "valid/oa-con-evaluacion: OA con evaluación; no se detecta; parece SA, con confianza baja",
+    );
+    expect(evaluation).toContain("OA o SA: acierta 1 de 3; no detecta 2.");
+    expect(evaluation).toContain("en los OA detectados como OA: acierta 1 de 1.");
+    expect(evaluation).toContain(
+      "(recursos comparados: 1): 1 resultados esperados salen, 1 faltan y 5 salen sin esperarse",
+    );
+    expect(evaluation).toContain("valid/lomloe-with-quiz: sobra SA-002 (recurso) REVIEW");
+    expect(evaluation).toContain("valid/lomloe-with-quiz: falta CUR-001 crit:SBIG01CE1.1 FAIL");
+    expect(evaluation).toContain(
+      "Sin resultados esperados, así que no se comparan: valid/oa-sin-evaluacion, valid/oa-con-evaluacion",
+    );
+    expect(tuning).toContain("valid/sa-instrumentos-fuera: SA; se detecta SA");
+    expect(tuning).toContain("no hay ningún OA detectado como OA");
+    expect(tuning).toContain("OA o SA: acierta 1 de 1; no detecta 0.");
+  });
+
+  test("names the resources it cannot measure", async () => {
+    await Bun.write(join(dir, "packages/roto.elpx"), "not a ZIP");
+    const broken = new Bun.CryptoHasher("sha256").update("not a ZIP").digest("hex");
+    const { out } = await run(
+      [join(dir, "packages")],
+      await written([
+        { ...synthetic, id: "res/fuera" },
+        { ...synthetic, id: "res/roto", source: { ...synthetic.source, sha256: broken } },
+      ]),
+    );
+    expect(out).toContain("res/fuera: ningún .elpx de la carpeta tiene su SHA-256");
+    expect(out).toContain("res/roto: no se puede leer (ZIP_INVALID");
+    expect(out).not.toContain("acierta");
+  });
+
+  test("refuses labels that do not follow the schema, and a call without a folder", async () => {
+    expect(await run([dir], await written([{ id: "x" }]))).toMatchObject({ code: 1 });
+    expect(await run([], await written(labels))).toEqual({ code: 2, out: "Uso: bun scripts/labels.ts CARPETA\n" });
+  });
 });
