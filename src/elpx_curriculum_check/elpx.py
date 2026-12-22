@@ -126,6 +126,8 @@ def _content_xml(data, nested):
             if unsafe:
                 raise ElpxError("UNSAFE_PATH", f"entry outside the package: {unsafe[0]!r}")
 
+            if names.count("content.xml") > 1:  # which one is the project depends on the reader
+                raise ElpxError("DUPLICATE_ENTRY", "more than one content.xml in the package")
             if "content.xml" in names:
                 return _read(archive, "content.xml", MAX_XML_BYTES)
             # A package downloaded as a folder ("Download ZIP"): one top-level directory.
@@ -165,10 +167,13 @@ def _parse(xml):
     if "<!ENTITY" in text:
         raise ElpxError("XML_ENTITY", "content.xml declares entities")
     try:
-        return ElementTree.fromstring(xml)
+        root = ElementTree.fromstring(xml)
     # An encoding the parser does not know (LookupError) or will not read (ValueError: shift_jis, utf-7…).
     except (ElementTree.ParseError, LookupError, ValueError) as error:
         raise ElpxError("XML_MALFORMED", str(error)) from error
+    if _local(root.tag) != "ode":
+        raise ElpxError("MISSING_ROOT", "the root of content.xml is not <ode>")
+    return root
 
 
 def _local(tag):

@@ -247,6 +247,8 @@ const ERRORS = {
   NESTED_PACKAGE_AMBIGUOUS: "El .zip contiene varios archivos .elpx. Sube solo uno.",
   PACKAGE_TOO_LARGE: "El archivo .elpx es demasiado grande para revisarlo aquí.",
   XML_MALFORMED: "El archivo .elpx está dañado. Prueba a abrirlo y guardarlo de nuevo en eXeLearning.",
+  DUPLICATE_ENTRY: "El archivo tiene una estructura extraña y, por seguridad, no se abre.",
+  MISSING_ROOT: "No parece un archivo .elpx de eXeLearning. Guárdalo de nuevo desde eXeLearning como .elpx.",
   XML_ENTITY: "El archivo tiene una estructura extraña y, por seguridad, no se abre.",
 };
 
