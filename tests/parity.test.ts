@@ -1,8 +1,9 @@
-import { expect, test } from "bun:test";
-import { mkdtemp, mkdir } from "node:fs/promises";
+import { afterAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Engine } from "../src/core/engine.ts";
+import type { Result } from "../src/core/rules/result.ts";
 import { ElpxError } from "../src/core/errors.ts";
 import { compare, run, summary } from "../scripts/parity.ts";
 
@@ -11,9 +12,17 @@ const REPORT = { scope: [], results: [{ rule: "OA-001", status: "PASS" }] };
 const OPTIONS = { scope: [], resourceType: "auto", includesEvaluation: false, glossary: null };
 const READ = { report: REPORT, markdown: "# Informe\n", prompt: null };
 
+const folders: string[] = [];
+async function temporary(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), "parity-"));
+  folders.push(dir);
+  return dir;
+}
+afterAll(() => Promise.all(folders.map((dir) => rm(dir, { recursive: true }))));
+
 /** A reference folder as scripts/parity.py writes it: a package that is read, one refused and a mutated model. */
 async function reference(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "parity-"));
+  const dir = await temporary();
   await mkdir(join(dir, "packages"));
   await mkdir(join(dir, "models"));
   await Bun.write(join(dir, "manifest.json"), JSON.stringify({ curriculum: join(dir, "curriculo.json") }));
@@ -58,7 +67,7 @@ const found = async (changes: Partial<Engine>) =>
 test("an engine that answers the same has no differences, and every stage is counted", async () => {
   const { differences, compared } = await run(await reference(), engine());
   expect(differences).toEqual([]);
-  expect(compared).toEqual({ model: 1, error: 1, report: 2, markdown: 2, prompt: 2 });
+  expect(compared).toEqual({ model: 1, error: 1, rules: 0, report: 2, markdown: 2, prompt: 2 });
 });
 
 test("a changed status is a difference, with its place", async () => {
@@ -100,11 +109,38 @@ test("a stage that is not ported is not compared, and says so with a count of ze
   const reader = { readPackage: engine().readPackage } as Engine;
   const { differences, compared } = await run(await reference(), reader);
   expect(differences).toEqual([]);
-  expect(compared).toEqual({ model: 1, error: 1, report: 0, markdown: 0, prompt: 0 });
+  expect(compared).toEqual({ model: 1, error: 1, rules: 0, report: 0, markdown: 0, prompt: 0 });
+});
+
+test("each ported rule is compared with its own result, except where Python did not require it", async () => {
+  const dir = await reference();
+  const results = [
+    { rule: "OA-004", message: "a" },
+    { rule: "OA-005", message: "b" },
+    { rule: "SA-006", message: "No se exige en un objeto de aprendizaje." },
+    { rule: "TIP-001", message: "c" },
+  ];
+  const line = { id: "x", package: null, model: "good", options: OPTIONS, expected: { ...READ, report: { results } } };
+  await Bun.write(join(dir, "cases-1-of-1.jsonl"), JSON.stringify(line));
+  const checkPorted = () =>
+    [
+      { rule: "OA-004", message: "a" },
+      { rule: "OA-005", message: "other" },
+      { rule: "SA-006", message: "other" },
+    ] as unknown as Result[];
+  const { differences, compared } = await run(dir, { checkPorted } as Engine);
+  expect(compared.rules).toBe(2);
+  expect(differences).toMatchObject([{ stage: "rules", at: "$.message", expected: '"b"', actual: '"other"' }]);
+});
+
+test("a missing part of the reference is an error, not parity", async () => {
+  const dir = await reference();
+  await Bun.write(join(dir, "cases-2-of-3.jsonl"), "{}");
+  await expect(run(dir, engine())).rejects.toThrow("incomplete");
 });
 
 test("a folder without cases is an error: comparing nothing must not look like parity", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "parity-"));
+  const dir = await temporary();
   await Bun.write(join(dir, "manifest.json"), "{}");
   await expect(run(dir, engine())).rejects.toThrow("no cases");
 });

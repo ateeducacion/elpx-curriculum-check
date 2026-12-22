@@ -142,16 +142,63 @@ function isCombining(character: string): boolean {
   return known;
 }
 
+/** One mark of each combining class seen so far. */
+const classes: string[] = [];
+const classOf = new Map<string, number>();
+/** Whether normalization puts the second mark first. */
+const swaps = (a: string, b: string) => (a + b).normalize("NFD") !== a + b;
+
+/** Marks in canonical order, in linear time: one list for each combining class. */
+function sortMarks(marks: readonly string[]): string {
+  const lists = new Map<number, string[]>();
+  for (const mark of marks) {
+    let own = classOf.get(mark);
+    if (own === undefined) {
+      own = classes.findIndex((other) => !swaps(mark, other) && !swaps(other, mark));
+      if (own < 0) own = classes.push(mark) - 1;
+      classOf.set(mark, own);
+    }
+    const list = lists.get(own);
+    if (list) list.push(mark);
+    else lists.set(own, [mark]);
+  }
+  const ordered = [...lists].sort(([a], [b]) => (swaps(classes[a]!, classes[b]!) ? 1 : -1));
+  return ordered.map(([, list]) => list.join("")).join("");
+}
+
+/**
+ * unicodedata.normalize(). The native one takes quadratic time on a long run of accents in disorder, so a file of a
+ * few hundred bytes could hang the page: those runs are put in order first, which does not change the result.
+ */
+export function normalize(text: string, form: "NFC" | "NFD"): string {
+  const ordered = text.replace(/\p{M}{32,}/gu, (run) => {
+    const out: string[] = [];
+    let marks: string[] = [];
+    for (const whole of run) {
+      for (const mark of whole.normalize("NFD")) {
+        if (isCombining(mark)) {
+          marks.push(mark);
+          continue;
+        }
+        out.push(sortMarks(marks), mark);
+        marks = [];
+      }
+    }
+    return out.join("") + sortMarks(marks);
+  });
+  return ordered.normalize(form);
+}
+
 /** Lowercase without accents or question marks, for matching names and vocabulary. */
 export function fold(text: string | null | undefined): string {
-  return casefold((text ?? "").normalize("NFD"))
+  return casefold(normalize(text ?? "", "NFD"))
     .replace(NOT_ASCII, (character) => (character === "¿" || isCombining(character) ? "" : character))
     .replaceAll("?", "");
 }
 
 /** Composed, with its spaces collapsed; what is not text is empty. */
 export function norm(text: unknown): string {
-  return typeof text === "string" ? collapse(text.normalize("NFC")) : "";
+  return typeof text === "string" ? collapse(normalize(text, "NFC")) : "";
 }
 
 /** len(): characters, not UTF-16 units. */

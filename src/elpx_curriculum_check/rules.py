@@ -1090,15 +1090,26 @@ def _check_sa(package, texts, criteria, activities, words=SA_MESSAGES["canarias"
 
 def _guide_pages(package):
     """Ids of the guide's page and its subpages («Evaluación», «Recursos»): about the resource, not for learners."""
+
+    def named(page):
+        return bool(re.search(r"\bguia\b", _fold(page.name)))
+
     by_id = {p.page_id: p for p in package.pages}
+    known = {}  # what is known of each page, so that a chain of thousands is climbed once, and without recursion
 
-    def in_guide(page, seen=()):
-        if re.search(r"\bguia\b", _fold(page.name)):
-            return True
-        parent = by_id.get(page.parent_id)
-        return parent is not None and parent.page_id not in seen and in_guide(parent, (*seen, page.page_id))
+    def in_guide(page_id):
+        path = []
+        while page_id in by_id and page_id not in known:
+            page = by_id[page_id]
+            path.append(page_id)
+            known[page_id] = named(page)  # also what ends a cycle
+            if not known[page_id]:
+                page_id = page.parent_id
+        found = known.get(page_id, False)
+        known.update(dict.fromkeys(path, found))
+        return found
 
-    return {p.page_id for p in package.pages if in_guide(p)}
+    return {p.page_id for p in package.pages if named(p) or in_guide(p.parent_id)}
 
 
 def _check_terms(texts):
@@ -1155,6 +1166,10 @@ def unwritten_statement(text):
     return bool(UNWRITTEN_STATEMENT.fullmatch(_bare(text)))
 
 
+def _list(value):
+    return value if isinstance(value, list) else []
+
+
 def _bare(text):
     return " ".join(_fold(_plain(text)).split())
 
@@ -1167,7 +1182,7 @@ def _unwritten_checklist(idevice):
         level["item"]
         for token in _plain(idevice.html_view).split()
         if ENCODED_BLOB.match(token)
-        for level in ((game_data(token) or {}).get("levels") or [])
+        for level in _list((game_data(token) or {}).get("levels"))
         if isinstance(level, dict) and isinstance(level.get("item"), str) and level["item"].strip()
     ]
     return bool(statements) and all(TEMPLATE_STATEMENT.fullmatch(_bare(s)) for s in statements)

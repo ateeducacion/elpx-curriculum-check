@@ -16,8 +16,13 @@ import { ElpxError } from "../src/core/errors.ts";
 const LIBRARY_DETAIL = new Set(["ZIP_INVALID", "XML_MALFORMED"]);
 const SHOWN = 20;
 
+interface Curriculum {
+  version: string;
+  sha256: string;
+  nodes: Record<string, unknown>;
+}
 interface Read {
-  report: unknown;
+  report: { results: { rule: string; message: string }[] };
   markdown: string;
   prompt: string | null;
 }
@@ -26,10 +31,12 @@ interface Case {
   package: string | null;
   model: string | null;
   options: Options;
+  /** The curriculum of a test that brings its own; otherwise, the pinned one. */
+  curriculum?: Curriculum;
   expected: Read | { error: { code: string; message: string } };
 }
 
-export type Stage = "model" | "error" | "report" | "markdown" | "prompt";
+export type Stage = "model" | "error" | "rules" | "report" | "markdown" | "prompt";
 export interface Mismatch {
   at: string;
   expected: string;
@@ -39,6 +46,9 @@ export interface Difference extends Mismatch {
   id: string;
   stage: Stage;
 }
+
+/** A rule that does not apply to this type of resource says so before looking at the package. */
+const NOT_REQUIRED = "No se exige en ";
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const show = (value: unknown) => (value === undefined ? "undefined" : (JSON.stringify(value) ?? String(value)));
@@ -63,6 +73,12 @@ export function compare(expected: unknown, actual: unknown, at = "$"): Mismatch 
 
 async function readCases(dir: string): Promise<Case[]> {
   const files = (await readdir(dir)).filter((name) => /^cases-\d+-of-\d+\.jsonl$/.test(name)).sort();
+  // «cases-2-of-4.jsonl»: the four must be there, or what is missing would look like parity.
+  const parts = files.map((name) => name.match(/\d+/g)!.map(Number));
+  const total = parts[0]?.[1] ?? 0;
+  if (files.length && (files.length !== total || parts.some(([k, n]) => n !== total || k! > total))) {
+    throw new Error(`incomplete reference in ${dir}: ${files.join(", ")}`);
+  }
   const texts = await Promise.all(files.map((name) => Bun.file(join(dir, name)).text()));
   const cases = texts.flatMap((text) => text.split("\n").filter(Boolean)).map((line) => JSON.parse(line) as Case);
   if (!cases.length) throw new Error(`no cases in ${dir}: run scripts/parity.py first`);
@@ -72,7 +88,7 @@ async function readCases(dir: string): Promise<Case[]> {
 export async function run(dir: string, engine: Engine) {
   const cases = await readCases(dir);
   const differences: Difference[] = [];
-  const compared: Record<Stage, number> = { model: 0, error: 0, report: 0, markdown: 0, prompt: 0 };
+  const compared: Record<Stage, number> = { model: 0, error: 0, rules: 0, report: 0, markdown: 0, prompt: 0 };
   const model = async (name: string): Promise<unknown> => Bun.file(join(dir, "models", `${name}.json`)).json();
 
   async function stage(id: string, name: Stage, expected: unknown, actual: () => unknown) {
@@ -93,7 +109,7 @@ export async function run(dir: string, engine: Engine) {
   }
 
   const read = new Set<string>(); // many cases share a package: it is read once
-  for (const { id, package: name, model: modelName, options, expected } of cases) {
+  for (const { id, package: name, model: modelName, options, expected, curriculum: own } of cases) {
     if (engine.readPackage && name && !read.has(name)) {
       read.add(name);
       let result: { model: unknown } | { error: { code: string; message: string } };
@@ -119,15 +135,21 @@ export async function run(dir: string, engine: Engine) {
       }
     }
     if ("error" in expected) continue;
-    const { check, render, buildPrompt } = engine;
+    const { checkPorted, check, render, buildPrompt } = engine;
+    if (checkPorted) {
+      const actual = await model(modelName ?? "").then((input) => checkPorted(input, expected.report));
+      const ported = new Set(actual.map(({ rule }) => rule));
+      const wanted = expected.report.results.filter((r) => ported.has(r.rule) && !r.message.startsWith(NOT_REQUIRED));
+      for (const each of wanted) await stage(id, "rules", each, () => actual.find(({ rule }) => rule === each.rule));
+    }
     if (check) {
       const input = await model(modelName ?? "");
-      await stage(id, "report", expected.report, () => check(input, curriculum, options));
+      await stage(id, "report", expected.report, () => check(input, own ?? curriculum, options));
     }
     if (render) await stage(id, "markdown", expected.markdown, () => render(expected.report));
     if (buildPrompt) {
       const input = await model(modelName ?? "");
-      await stage(id, "prompt", expected.prompt, () => buildPrompt(input, expected.report, curriculum));
+      await stage(id, "prompt", expected.prompt, () => buildPrompt(input, expected.report, own ?? curriculum));
     }
   }
   return { differences, compared, cases: cases.length };

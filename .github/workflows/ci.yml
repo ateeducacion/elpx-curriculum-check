@@ -70,7 +70,7 @@ jobs:
       - run: bun run lint
       - run: bun run format --check
       - run: bun run typecheck
-      # Fails under 90 % of lines or functions (bunfig.toml).
+      # Fails under 90 % of lines or functions in any file (bunfig.toml).
       - run: bun run test
 
   parity:
