@@ -78,13 +78,17 @@ interface Given extends Options {
   codes?: string[];
   rubrics?: Rubrics | null;
   pages?: Page[];
+  nodes?: Curriculum["nodes"];
 }
-function report(idevices: Idevice[], { codes = [A], rubrics: given = rubrics, pages = [], ...options }: Given = {}) {
+function report(
+  idevices: Idevice[],
+  { codes = [A], rubrics: given = rubrics, pages = [], nodes = curriculum.nodes, ...options }: Given = {},
+) {
   const lomloeSelections = codes.map((codigoCriterio) => ({ type: "criterio", codigoCriterio }));
   const jsonProperties = JSON.stringify({ lomloeDataset: "ES-CN", lomloeSelections });
   const lomloe = idevice({ type: "lomloe", learnerVisible: true, teacherOnly: false, jsonProperties });
   const pkg: Package = { sha256: "0", properties: {}, pages, idevices: [...idevices, lomloe] };
-  return check(pkg, curriculum, { resourceType: "sa", ...options }, given);
+  return check(pkg, { ...curriculum, nodes }, { resourceType: "sa", ...options }, given);
 }
 const results = (idevices: Idevice[], given?: Given): Result[] =>
   report(idevices, given).results.filter(({ rule }) => rule === "SA-010");
@@ -148,6 +152,63 @@ describe("the official rubric of the criterion", () => {
     expect(status).toBe(`REVIEW crit:${A}`);
     expect(message).not.toContain("Es la rúbrica oficial");
     expect(message).toContain("otro texto que no se ha comparado: «Se resta un punto si no participa»");
+  });
+
+  /** Two tables of the official documents: the first criterion of a competence comes under the competence. */
+  const REAL: [code: string, title: string, subject: string, ...[string, string, string, string]][] = [
+    [
+      "SBIG01CE6.1",
+      "RÚBRICA – BIOLOGÍA Y GEOLOGÍA – 1º ESO",
+      "Biología y Geología · 1º ESO",
+      "Analizar los elementos de un paisaje concreto valorándolo como patrimonio natural y utilizando conocimientos sobre Geología y Ciencias de la Tierra para explicar su historia geológica, proponer acciones encaminadas a su protección e identificar posibles riesgos naturales.",
+      "STEM1, STEM2, STEM5, CC4, CE1, CCEC1",
+      "Valorar la importancia del paisaje de las islas Canarias como patrimonio natural a través del estudio de algunos ecosistemas y analizar la fragilidad de los elementos que lo componen con el fin de planificar acciones preventivas relacionadas con los impactos generados por el ser humano, adoptando una postura crítica ante las alteraciones del medio natural.",
+      "STEM1, STEM2, STEM5, CC4, CE1, CCEC1",
+    ],
+    [
+      "PC9N06CE5.1",
+      "RÚBRICA – CONOCIMIENTO DEL MEDIO NATURAL, SOCIAL Y CULTURAL – TERCER CICLO DE EDUCACIÓN PRIMARIA",
+      "Conocimiento del Medio Natural, Social y cultural · 6º Primaria",
+      "Identificar las características de los diferentes elementos o sistemas del medio natural, social y cultural, analizando su organización y propiedades y estableciendo relaciones entre los mismos, para reconocer el valor del patrimonio cultural y natural, conservarlo, mejorarlo y emprender acciones para su uso responsable.",
+      "CCL3, STEM1, STEM2, STEM4, STEM5, CD1, CC4, CE1, CCEC1",
+      "Identificar y analizar las características, la organización y las propiedades de los elementos del medio natural, social y cultural, partiendo de la biodiversidad del archipiélago canario, a través de la indagación, la búsqueda guiada de la información evaluando su fiabilidad y utilidad, y el pensamiento científico, utilizando las herramientas, los instrumentos y los procesos adecuados para transmitir y compartir los conocimientos en diferentes formatos.",
+      "CCL3, STEM1, STEM2, STEM4, CD1, CCEC1",
+    ],
+  ];
+  test.each(REAL)("%s passes as its official table is, whatever its title is", (code, title, subject, ...texts) => {
+    const [competence, competenceCodes, definition, criterionCodes] = texts;
+    const nodes = {
+      [`crit:${code}`]: { id: "", definition, broader: "ce", materia_curso: "asig" },
+      ce: { id: "", definition: competence },
+      asig: { id: "", prefLabel: subject },
+    };
+    const [competenceNumber, criterionNumber] = [/CE(\d+)/.exec(code)![1], code.split("CE")[1]];
+    const over = [
+      ["COMPETENCIA ESPECÍFICA", "DESCRIPTORES OPERATIVOS"],
+      [`${competenceNumber}. ${competence}`, competenceCodes],
+      ["CRITERIO DE EVALUACIÓN", "DESCRIPTORES OPERATIVOS"],
+      [`${criterionNumber} ${definition}`, criterionCodes],
+    ];
+    const cells = (all: readonly string[], span: string) =>
+      `<tr>${all.map((text, n) => `<td${n ? "" : span}><p>${text}</p></td>`).join("")}</tr>`;
+    const real = (more = "") =>
+      over.map((row) => cells(row, ' colspan="3"')).join("") +
+      cells(["INSUFICIENTE", "SUFICIENTE/BIEN", "NOTABLE", "SOBRESALIENTE"], "") +
+      cells(officialOf(code), "") +
+      more;
+    const answer = (htmlView: string) => {
+      const [found, ...rest] = results([idevice({ htmlView })], { codes: [code], nodes });
+      expect(rest).toEqual([]);
+      return [`${found!.status} ${found!.target}`, found!.message];
+    };
+    const merged = (text: string) => cells([text], ' colspan="4"');
+    expect(answer(`<p>${title}</p><table>${real()}</table>`)[0]).toBe(`PASS crit:${code}`);
+    expect(answer(`<table>${merged(title)}${real()}</table>`)[0]).toBe(`PASS crit:${code}`);
+    for (const text of ["Puntualidad: se resta un punto por entregar tarde", "Se resta un punto si no participa"]) {
+      const [status, message] = answer(`<p>${title}</p><table>${real(merged(text))}</table>`);
+      expect(status).toBe(`REVIEW crit:${code}`);
+      expect(message).toContain(`«${text}»`);
+    }
   });
 
   const swapped = [officialOf(A)[1]!, officialOf(A)[0]!, ...officialOf(A).slice(2)];

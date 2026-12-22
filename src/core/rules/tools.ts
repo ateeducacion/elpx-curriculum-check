@@ -340,15 +340,35 @@ function isLaidOutOtherwise({ rows, rest }: Tool, { levels, descriptors }: Rubri
   return descriptors.filter((descriptor) => texts.has(descriptorKey(descriptor))).length > descriptors.length / 2;
 }
 
-const wordsOf = (text: string) => fold(text).match(/[a-z]\w{2,}/g) ?? [];
-/** Words of the headings of an official table, besides those of its criterion and its levels. */
-const HEADINGS = `del los las una con por para que criterio criterios evaluacion aspecto aspectos indicador indicadores item
-  items categoria categorias descriptor descriptores nivel niveles logro rubrica rubricas oficial lomloe canarias puntos`;
+/** By their start: an official table says «adoptando» where the curriculum says «adoptar». */
+const wordsOf = (text: string) => (fold(text).match(/[a-z]\w{2,}/g) ?? []).map((word) => word.slice(0, 6));
+/** Words of the headings of an official table, besides those of its criterion, its competence, its subject and levels. */
+const HEADINGS = `del los las una con por para que criterio criterios evaluacion competencia especifica descriptor descriptores
+  operativo operativos aspecto aspectos indicador indicadores item items categoria categorias nivel niveles logro puntos
+  rubrica rubricas oficial lomloe canarias curso ciclo primer segundo tercer cuarto quinto sexto educacion infantil primaria
+  secundaria obligatoria eso bachillerato pdc`;
+const DESCRIPTOR_CODE = rx(whole("(?:ccl|cp|stem|cd|cpsaa|cc|ce|ccec)\\d"));
 
-/** A text beside the official descriptors that is not a heading: it may change what they value. */
-function textBeside({ rest }: Tool, codes: readonly string[], definitions: readonly string[], levels: string[]) {
-  const words = new Set([HEADINGS, ...codes, ...definitions, ...levels].flatMap(wordsOf));
-  return rest.find((text) => wordsOf(text).some((word) => !words.has(word)));
+/** A text beside the official descriptors that is not a heading of theirs: it may change what they value. */
+function textBeside(
+  { rest }: Tool,
+  codes: readonly string[],
+  official: readonly Rubric[],
+  nodes: Curriculum["nodes"],
+): string | undefined {
+  const about = codes.flatMap((code) => {
+    const node = nodes[`crit:${code}`];
+    return [
+      code,
+      node?.definition,
+      nodes[node?.broader ?? ""]?.definition,
+      nodes[node?.materia_curso ?? ""]?.prefLabel,
+    ];
+  });
+  const words = new Set(
+    [HEADINGS, ...about, ...official.flatMap(({ descriptors }) => descriptors)].flatMap((text) => wordsOf(text ?? "")),
+  );
+  return rest.find((text) => wordsOf(text).some((word) => !words.has(word) && !DESCRIPTOR_CODE.test(word)));
 }
 
 /** By vocabulary: outside Canarias its official rubrics say nothing, and a tool is not called one. */
@@ -453,15 +473,7 @@ export function checkTools(pkg: Package, texts: readonly Paragraph[], context: T
           said.length ? said.some((code) => codes.includes(code) && !proven.has(code)) : !proven.size,
         ));
     const isOtherwise = isComparable && !matched.length && ofCodes.some((rubric) => isLaidOutOtherwise(tool, rubric));
-    const definitions = codes.map((code) => nodes[`crit:${code}`]?.definition ?? "");
-    const beside = matched.length
-      ? textBeside(
-          tool,
-          codes,
-          definitions,
-          ofCodes.flatMap(({ levels }) => levels),
-        )
-      : undefined;
+    const beside = matched.length ? textBeside(tool, codes, ofCodes, nodes) : undefined;
 
     const parts: string[] = [];
     let status: Status = "REVIEW";
