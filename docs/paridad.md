@@ -22,3 +22,12 @@ Una etapa que aún no se ha portado sale como «not compared». Que haya cero di
 Cada una necesita un motivo y un test. Cualquier otra es un fallo.
 
 - **Detalle de `ZIP_INVALID` y `XML_MALFORMED`:** solo se compara el código. El texto que lo acompaña viene de la librería que lee el ZIP o el XML.
+- **ZIP con BZip2, LZMA o Zstandard:** TypeScript responde `ZIP_INVALID`. El navegador solo trae Deflate y eXeLearning no usa otro método.
+- **Codificación declarada en `content.xml`:** se admiten UTF-8, US-ASCII e ISO-8859-1; con cualquier otra, `XML_MALFORMED`. Python acepta también las de un byte que conoce, aunque el archivo tenga que ser UTF-8 igualmente.
+- **`DOCTYPE` con declaraciones dentro:** `XML_MALFORMED`. Python solo rechaza las entidades. eXeLearning escribe `<!DOCTYPE ode SYSTEM "content.dtd">`, que se lee en los dos.
+- **`NaN` e `Infinity` en el JSON:** no son JSON y TypeScript los rechaza, como hace eXeLearning con `JSON.parse`. Python los acepta.
+- **HTML roto:** TypeScript lo lee como un navegador. Cambia en tres casos: una referencia a un carácter de control (`&#x8;`) se conserva, de un atributo repetido vale el primero y `<!-->` es un comentario completo.
+
+## Correcciones hechas en los dos lenguajes
+
+- **Orden de página «²» o de miles de cifras:** Python acababa en un `ValueError` en vez de leer el paquete. Ahora esa página no tiene orden.
