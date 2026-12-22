@@ -780,6 +780,31 @@ def test_sa_rules_are_not_applicable_to_an_oa_unless_it_includes_assessment():
     assert evaluated["SA-001"]["status"] == "NOT_APPLICABLE"
 
 
+def test_the_variety_of_instruments_is_not_required_in_an_oa_with_assessment():
+    evaluated = sa(check(sa_package(), two_subjects(), resource_type="oa", includes_evaluation=True))
+    assert evaluated["SA-006"]["status"] == "NOT_APPLICABLE"
+
+
+def test_sa_006_is_not_applicable_to_a_detected_oa_with_an_assessment_section():
+    package = oa_package("X01CE1.1", extra_pages=("Evaluación",), title="OA: volcanes")
+    page = next(p for p in package.pages if p.name == "Evaluación")
+    box = Idevice(
+        page.page_id,
+        "Evaluación",
+        "b",
+        "e",
+        "text",
+        None,
+        True,
+        "<p>Instrumento: cuaderno · Técnica: análisis de producciones.</p>",
+    )
+    package = Package(package.sha256, [*package.idevices, box], package.properties, package.pages)
+    report = check(package, two_subjects())
+    assert (report["resourceType"]["detected"], report["resourceType"]["declared"]) == ("oa", None)
+    assert statuses(report, "SA-006") == ["NOT_APPLICABLE"]
+    assert statuses(report, "SA-003") == ["PASS"]
+
+
 def test_sa_rules_never_fail():
     for package in (sa_package(), sa_package("<p></p>"), sa_package("<p>Instrumento de evaluación: diana</p>")):
         assert "FAIL" not in {r["status"] for r in sa(check(package, two_subjects(), resource_type="sa")).values()}
@@ -2084,6 +2109,84 @@ def test_an_instrument_with_parts_inside_and_outside_says_both():
     guide = "<p>Instrumentos: exposición oral y cuestionario de Actividades</p>"
     rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
     assert rows[0]["where"] == "fuera del recurso, iDevice de la página «Actividades»"
+
+
+def test_a_conservation_proposal_is_an_instrument_outside_the_resource():
+    guide = "<p>Instrumento: propuesta de conservación (X01CE1.1) · Técnica: análisis de producciones.</p>"
+    rows = check(sa_package(guide), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["instrument"] == "propuesta de conservación (X01CE1.1)"
+    assert rows[0]["where"] == "fuera del recurso"
+
+
+@pytest.mark.parametrize("instrument", ["propuesta del REA", "propuesta didáctica"])
+def test_a_generic_proposal_is_not_an_instrument_outside_the_resource(instrument):
+    rows = check(sa_package(f"<p>Instrumento: {instrument}</p>"), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "tarea descrita en un texto"
+
+
+def test_a_conservation_proposal_named_with_a_page_keeps_both():
+    guide = "<p>Instrumento: propuesta de conservación de la página «Actividades»</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso, iDevice de la página «Actividades»"
+
+
+def test_a_conservation_proposal_described_on_a_page_is_not_done_in_it():
+    guide = "<p>Instrumento: propuesta de conservación descrita en la página «Actividades»</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso"
+
+
+def test_an_interactive_questionnaire_named_with_a_page_is_done_in_it():
+    guide = "<p>Instrumento: cuestionario interactivo de la página «Actividades»</p>"
+    rows = check(sa_package(guide, activities=("form",)), two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "iDevice de la página «Actividades»"
+
+
+@pytest.mark.parametrize(
+    ("instrument", "page"),
+    [
+        # The page shares its name with the topic: the instrument is about it, not done in it.
+        ("exposición oral sobre los volcanes", "Los volcanes"),
+        ("mural sobre el agua", "El agua"),
+        # A page without a name, or named with signs only, is never named by an instrument.
+        ("exposición oral (X01CE1.1)", ""),
+        ("exposición oral (X01CE1.1)", "¿?"),
+    ],
+)
+def test_an_instrument_outside_the_resource_is_not_done_in_a_page_it_does_not_call_a_page(instrument, page):
+    package = with_page(
+        sa_package(f"<p>Instrumento: {instrument}</p>"),
+        Page("p6", page, "", 6, True),
+        Idevice("p6", page, "b6", "e", "form", None, True),
+    )
+    assert sa_009(package)["status"] == "PASS"
+    rows = check(package, two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "fuera del recurso"
+
+
+@pytest.mark.parametrize("page", ["", "¿?"])
+def test_a_page_without_a_name_is_not_where_a_described_task_is_done(page):
+    package = with_page(
+        sa_package("<p>Instrumento: informe escrito (X01CE1.1)</p>"),
+        Page("p6", page, "", 6, True),
+        Idevice("p6", page, "b6", "e", "form", None, True),
+    )
+    assert sa_009(package)["status"] == "PASS"
+    rows = check(package, two_subjects(), resource_type="sa")["assessment"]
+    assert rows[0]["where"] == "tarea descrita en un texto"
+
+
+@pytest.mark.parametrize(
+    "instrument",
+    [
+        "cuestionario de la página «Actividades» explicado en la guía didáctica",
+        "cuestionario de «Actividades» referido al criterio",
+    ],
+)
+def test_a_questionnaire_explained_elsewhere_is_still_done_in_its_page(instrument):
+    result = sa_009(sa_package(f"<p>Instrumento: {instrument}</p>", activities=("form",)))
+    assert result["status"] == "REVIEW"
+    assert result["message"].endswith(": «Actividades».")
 
 
 def test_without_instruments_sa_009_does_not_apply():
