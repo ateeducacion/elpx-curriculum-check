@@ -5,9 +5,9 @@
     "sha256": "7ee3b1330a3e3feb52b3ec02c3a169a60ba82f9372efb76358687c2a7176aa27"
   },
   "corpus": {
-    "version": "0.4.0",
-    "url": "https://github.com/ateeducacion/elpx-test-corpus/releases/download/v0.4.0/elpx-test-corpus-v0.4.0.zip",
-    "sha256": "0f63253dfec619138cbbdd94ceeeb26fd5adc8184c408e212808007f5159d3e8"
+    "version": "0.5.0",
+    "url": "https://github.com/ateeducacion/elpx-test-corpus/releases/download/v0.5.0/elpx-test-corpus-v0.5.0.zip",
+    "sha256": "3f92b9ad78ce045186e7934d8918df95e3dd0652111c08cd4f8f8ffecbd8d90d"
   },
   "pyodide": {
     "version": "314.0.8",
