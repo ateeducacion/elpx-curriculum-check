@@ -1,6 +1,6 @@
 /**
  * Aspects of a work or of who does it that a criterion seldom describes (#77): punctuality, neatness, handwriting,
- * presentation, behaviour, attitude, attendance and spelling. On lowercase text without accents.
+ * presentation, behaviour, attitude, attendance, daily work and spelling. On lowercase text without accents.
  *
  * ponytail: families of words, not meaning; what they miss is for the person and the prompt. Grow them with the false
  * positives and negatives that real tools show.
@@ -81,6 +81,16 @@ const FAMILIES = {
     // «Asistencia sanitaria».
     phrase: `\\basist\\w+ (?:\\w+ ){0,2}?a (?:todas )?${THE}${CLASS}\\b|\\bfaltas? (?:\\w+ )?(?:de asistencia|a clase)\\b`,
     criterion: "\\basistencia\\b",
+  },
+  // «Tarea» alone is what learners do in class, and «derechos y deberes» are the citizens'.
+  "trabajo diario": {
+    name: "(?:trabajo|tareas) (?:diari[oa]s?|de casa)",
+    phrase:
+      "^deberes(?![\\s\\S])|\\btrabajo diario\\b(?! del?\\b)|\\b(?:entrega|realizacion) de (?:las |los )?(?:tareas|deberes)\\b" +
+      "|\\b(?:tareas|deberes) (?:\\w+ )?(?:entregad[ao]s|para casa|de casa)\\b" +
+      "|\\bentreg\\w* (?:\\w+ ){0,3}?(?:tareas|deberes)\\b" +
+      "|\\b(?:hace|hizo|trae|termina|completa|realiza) (?:\\w+ ){0,3}?deberes\\b",
+    criterion: "\\btrabajo diario\\b|\\bdeberes\\b|\\btareas (?:para|de) casa\\b",
   },
   ortografia: {
     phrase: "\\bortografi\\w*|\\btildes?\\b|\\bsin faltas\\b",

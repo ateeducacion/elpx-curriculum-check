@@ -293,6 +293,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
   "core/rules/aspects.ts": [
     ["an aspect the criterion includes is unrelated", "!allowed.has(aspect) && (phrase", "(phrase"],
     ["an aspect of the official descriptors is unrelated", " || phrase.test(valued)", ""],
+    ["the duties of a citizen are homework", "(?:hace|hizo|trae|termina|completa|realiza) (?:", "(?:conoce|hace) (?:"],
     ["what is said not to be valued is valued", "if (NOT_VALUED.test(folded)) continue;", ""],
     ["«limpieza y conservación de la playa» is a neat work", "return shares ? [] : names;", "return names;"],
     ["an oral presentation is the look of a work", "(?! (?:oral|digital|multimedia", "(?! (?:multimedia"],

@@ -187,16 +187,14 @@ describe("a tool said to be official", () => {
     ]) {
       expect([text, claimsOfficial(text)]).toEqual([text, false]);
     }
-    expect(only([guide("No es la rúbrica oficial."), mine])[1]).toStartWith(
-      "No es la rúbrica oficial del criterio. No",
-    );
+    expect(only([guide("No es la rúbrica oficial."), mine])[1]).toStartWith("Es una herramienta propia");
   });
   test("is the one that is, and not another beside it", () => {
     const official = rubric("Rúbrica del criterio", OFFICIAL_ROW);
     for (const text of [LOMLOE_GUIDE, guide("Herramienta: rúbrica LOMLOE Canarias.")]) {
       const [first, second] = results([text, official, mine]);
       expect([first!.status, second!.status]).toEqual(["PASS", "REVIEW"]);
-      expect(second!.message).toStartWith("No es la rúbrica oficial del criterio.");
+      expect(second!.message).toStartWith("Es una herramienta propia");
     }
   });
 });
@@ -242,6 +240,17 @@ describe("aspects that are not in the criterion", () => {
     ["comportamiento", ["Comportamiento", "Buen comportamiento en la salida", "Se comporta correctamente"]],
     ["actitud", ["Actitud", "Muestra una actitud positiva", "Actitud y trabajo en equipo", "Actitud ante el trabajo"]],
     ["asistencia", ["Asistencia", "Asiste a todas las clases", "Asistencia y participación"]],
+    [
+      "trabajo diario",
+      [
+        "Trabajo diario",
+        "Entrega de tareas",
+        "Tareas entregadas",
+        "Entrega todas las tareas",
+        "Hace los deberes",
+        "Deberes",
+      ],
+    ],
     ["ortografia", ["Ortografía", "Escribe sin faltas", "Pone las tildes"]],
   ])("%s", (aspect, all) => {
     for (const text of all) expect([text, unrelatedAspect(text, new Set())]).toEqual([text, aspect]);
@@ -262,6 +271,11 @@ describe("aspects that are not in the criterion", () => {
       "Escribe una carta",
       "Analiza la letra de la canción",
       "Asistencia sanitaria",
+      "Tarea",
+      "Resuelve la tarea con autonomía",
+      "Reparte las tareas del equipo",
+      "Conoce sus derechos y deberes",
+      "Describe el trabajo diario de los romanos",
       "Describe el comportamiento de los materiales",
       "Comete algún error puntual",
       "Llega a conclusiones a tiempo real",
@@ -324,7 +338,7 @@ describe("which tools", () => {
     expect(only([list])[1]).toContain("«Entrega a tiempo»");
     // A guide that names the LOMLOE rubric does not speak of the list.
     expect(only([LOMLOE_GUIDE, checklist("Lista de cotejo", ["Relaciona"])])[1]).toStartWith(
-      "No es la rúbrica oficial",
+      "Es una herramienta propia",
     );
   });
 

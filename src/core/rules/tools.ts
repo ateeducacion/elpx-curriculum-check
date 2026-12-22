@@ -273,7 +273,8 @@ const OFFICIAL_TEXT = "Es la rúbrica oficial del criterio.";
 const DIFFERS = "La rúbrica no coincide con la oficial del criterio.";
 const NOT_COMPARED =
   "Se dice que es la rúbrica oficial, pero no se dispone de la oficial del criterio para compararla.";
-const OWN = "No es la rúbrica oficial del criterio.";
+/** Teachers may put the official rubric into a tool of their own (Instrucciones 2026/2027, Segunda, 7): no error. */
+const OWN = "Es una herramienta propia, que puede concretar la rúbrica oficial si cada fila valora el criterio.";
 const NO_OFFICIAL = "No se dispone de la rúbrica oficial del criterio para compararla.";
 const CHECK_ROWS = "No se han encontrado aspectos ajenos: comprueba que cada fila valora lo que describe el criterio.";
 const NO_CRITERION = "No se conoce el texto del criterio, así que no se puede comparar con él.";

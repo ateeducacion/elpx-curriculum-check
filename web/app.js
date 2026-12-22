@@ -133,12 +133,12 @@ const ADVICE = {
   },
   "SA-010 REVIEW": {
     title: "La herramienta es propia: comprueba qué valora",
-    what: "Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio.",
-    todo: "Comprueba que cada fila valora el criterio, o usa la rúbrica oficial.",
+    what: "No es un error: el profesorado puede concretar la rúbrica LOMLOE Canarias en su propia herramienta. Solo debe valorar los aprendizajes que describe el criterio.",
+    todo: "Si cada fila valora el criterio, no hay nada que cambiar.",
   },
   "SA-010 REVIEW ajenos": {
     title: "La herramienta valora aspectos que no están en el criterio",
-    what: "Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio. Aspectos como la puntualidad o la presentación no forman parte de él.",
+    what: "Una herramienta de calificación solo debe valorar los aprendizajes que describe el criterio. Aspectos como la puntualidad o la presentación no forman parte de él, y las Instrucciones de evaluación no permiten calificarlos.",
     todo: "Quita esas filas o usa la rúbrica oficial del criterio.",
   },
   "SA-010 REVIEW oficial": {
