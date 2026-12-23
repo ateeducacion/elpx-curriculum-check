@@ -11,7 +11,7 @@ import { SELF_OR_PEER_NOTE } from "../src/core/rules/assessment.ts";
 import { check, type Options } from "../src/core/rules/index.ts";
 import type { Result } from "../src/core/rules/result.ts";
 import { decodedBlocks, gameData } from "../src/core/rules/text.ts";
-import { claimsOfficial } from "../src/core/rules/tools.ts";
+import { checkTools, claimsOfficial } from "../src/core/rules/tools.ts";
 import { DOWNLOAD_TIMEOUT, loadCorpus, pinnedCurriculum } from "./corpus.ts";
 
 const rubrics = await loadRubrics(await Bun.file(join(import.meta.dir, "fixtures/rubrics.json")).bytes());
@@ -815,17 +815,17 @@ test("long untrusted texts take linear time", () => {
 });
 
 test("the guide is read once, and not for each tool", () => {
-  const text = "<p>Se valora con una rúbrica.</p>".repeat(10_000);
-  const tools = Array.from({ length: 100 }, () => rubric("Rúbrica", { x: MINE }));
-  const time = (idevices: Idevice[]) => {
-    const start = performance.now();
-    results(idevices);
-    return performance.now() - start;
+  const reads = (tools: number) => {
+    let count = 0;
+    const paragraph: [Idevice, string] = [idevice(), ""];
+    Object.defineProperty(paragraph, 1, { get: () => (count++, "Se valora con una rúbrica.") });
+    const idevices = Array.from({ length: tools }, () => rubric("Rúbrica", { x: MINE }));
+    const context = { criteria: [A], nodes: curriculum.nodes, rubrics, glossary: "canarias", note: "" } as const;
+    expect(checkTools({ sha256: "0", properties: {}, pages: [], idevices }, [paragraph], context)).toHaveLength(tools);
+    return count;
   };
-  const long = idevice({ htmlView: text });
-  const one = time([long, tools[0]!]);
-  expect(time([long, ...tools])).toBeLessThan(2 * one + 500);
-}, 60_000);
+  expect([reads(1), reads(20)]).toEqual([1, 1]);
+});
 
 describe("the corpus", () => {
   let resource: Package;
