@@ -19,8 +19,11 @@ Hay dos tipos de elementos, con el mismo formato ([`schemas/labels.schema.json`]
 
 - `worked`: si el recurso trabaja el criterio (`yes`, `partial` o `no`). Se juzga el recurso, no la declaración del autor.
 - `evidence`: las actividades (página e iDevice) en las que lo ve. Un criterio trabajado sin una evidencia localizable se etiqueta como `partial`.
+- `instruments`: en una SA o un OA con evaluación, el instrumento, la técnica y la herramienta que declara la guía para ese criterio, estén o no en el `.elpx`. En un OA sin evaluación no se anotan. Si los dos revisores anotan cosas distintas, se conservan las dos: es texto libre, no entra en el acuerdo ni en ninguna medida.
 
-Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rellena `expected`: los resultados distintos de PASS que debería dar cada regla determinista. Los revisores comprueban esa lista.
+También etiqueta la tipología del recurso (`resource_type`): OA sin evaluación (`oa`), OA con evaluación (`oa_with_evaluation`) o SA (`sa`).
+
+Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rellena `expected`: los resultados distintos de PASS que debería dar cada regla determinista con esa tipología. Los `NOT_APPLICABLE` solo hacen falta si se quieren comprobar. Los revisores comprueban esa lista.
 
 **3. Revisores.** Dos por recurso, que etiquetan de forma independiente.
 
@@ -29,8 +32,8 @@ Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rell
 
 **4. Desacuerdos.**
 
-- Antes de discutir, se anotan las dos etiquetas de `worked` para calcular el acuerdo entre revisores (kappa de Cohen). Esa medida forma parte de los resultados de la fase 7.
-- Después, un tercer revisor decide. Esos criterios llevan `agreement: adjudicated`, y los demás, `agreement: unanimous`.
+- Antes de discutir, se anotan las dos respuestas (`answers`), también las de la tipología. Con las de `worked` se calcula el acuerdo entre revisores (kappa de Cohen). Esa medida forma parte de los resultados de la fase 7.
+- Después, un tercer revisor decide. Esos criterios llevan `agreement: adjudicated` y su respuesta (`decision`), y los demás, `agreement: unanimous`.
 
 **5. Separación entre ajuste y evaluación** (`split`).
 
@@ -70,7 +73,7 @@ Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/loml
 - **Qué comprueba el test.** `tests/evaluation.test.ts` exige que cada mutación produzca exactamente los resultados de `expected`: los distintos de PASS que no da el recurso base. Los que el recurso base ya daba y desaparecen con la mutación se declaran en `fixed`, para que ningún cambio lateral quede oculto. También comprueba que ninguna mutación introduce un hallazgo que el base ya tuviera, que no cambia el tipo declarado, el tipo efectivo ni `includesEvaluation`. Sin `options.resourceType`, el recurso base debe dar PASS en todo. Con tipología, el base puede tener avisos propios del tipo (como OA, `valid/lomloe-with-quiz` no tiene «¿Qué he aprendido?» ni justificación: `OA-004` da REVIEW y `OA-005`, REVIEW), y solo cuentan los que añade la mutación. `TIP-001` no cuenta nunca, y `TERM-001` tampoco cuando el marco lo deja fuera.
 - **Qué falta.**
   - La mutación de una `pp_category` que contradice la declaración llegará con la regla que la compruebe.
-  - El etiquetado de tipología de recursos reales y la medición del acierto dependen de las etiquetas docentes de #3 y #15.
+  - Medir el acierto de la tipología en recursos reales: el comando existe (véase [Medir](#medir)), pero faltan las etiquetas docentes de #15.
 - **Casos de OA y SA.** `tests/corpus.test.ts` comprueba con el corpus fijado los seis casos del #39 y la variante de portada.
 
 ## Cómo añadir un recurso
@@ -79,3 +82,19 @@ Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/loml
 2. Calcular su SHA-256 (`shasum -a 256 recurso.elpx`) y asignar el `split`.
 3. Recoger las etiquetas de los dos revisores y resolver los desacuerdos.
 4. Añadir la entrada a `evaluation/resources.json` (se crea con el primer recurso) y ejecutar `bun run test`. El test valida contra el esquema todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.
+
+## Medir
+
+```bash
+bun scripts/labels.ts CARPETA
+```
+
+`CARPETA` contiene los `.elpx`, que se buscan por su SHA-256: los que no se pueden redistribuir nunca entran en Git (`/local/` y `*.elpx` están en `.gitignore`). Sin recursos etiquetados lo dice y no da ninguna cifra. Con ellos, muestra:
+
+- **Acuerdo entre revisores** en `worked`: en cuántos criterios coinciden y la kappa de Cohen, sin ponderar, para cada pareja de revisores y con las respuestas anteriores a la decisión.
+- **Tipología**, detectada sin declararla: en cuántos recursos acierta OA o SA y, en los OA, si incluyen evaluación. Una detección de confianza baja no cuenta como detección, porque las reglas tampoco la usan.
+- **Reglas**: los resultados esperados que salen, los que faltan y los que sobran, con la tipología que dieron los docentes, aunque `options` diga otra. No se comparan en un OA que los docentes ven sin evaluación y que tiene un apartado de evaluación: el revisor aplicaría las reglas de evaluación, y el error de tipología contaría dos veces.
+
+Antes de medir se comprueba que las etiquetas no se contradigan, también si se han editado a mano: respuestas y acuerdo, instrumentos que faltan o sobran, personas repetidas, criterios repetidos o un mismo `.elpx` con dos identificadores.
+
+La tipología y las reglas se miden aparte en `evaluation` y en `tuning`; solo la primera mide el acierto. Un recurso ficticio se marca con `source.synthetic: true`: sale en un apartado propio, nunca cuenta como dato docente y no puede estar en `evaluation/`.

@@ -14,8 +14,7 @@
       "required": [
         "id",
         "split",
-        "source",
-        "expected"
+        "source"
       ],
       "properties": {
         "id": {
@@ -73,6 +72,9 @@
         "mutation": {
           "$ref": "#/$defs/mutation"
         },
+        "resource_type": {
+          "$ref": "#/$defs/resourceType"
+        },
         "criteria": {
           "description": "Etiquetas docentes por criterio.",
           "type": "array",
@@ -81,7 +83,7 @@
           }
         },
         "expected": {
-          "description": "Resultados distintos de PASS que debe producir el validador. En una mutación, solo los que no da el recurso base.",
+          "description": "Resultados distintos de PASS que debe producir el validador. En una mutación, solo los que no da el recurso base. En un recurso real los rellena la coordinación; si faltan, sus reglas no se miden. Los NOT_APPLICABLE solo se comprueban si figuran aquí.",
           "type": "array",
           "items": {
             "type": "object",
@@ -171,14 +173,27 @@
       },
       "then": {
         "required": [
-          "mutation"
+          "mutation",
+          "expected"
         ]
       },
       "else": {
         "required": [
           "criteria",
-          "reviewers"
-        ]
+          "reviewers",
+          "resource_type"
+        ],
+        "properties": {
+          "criteria": {
+            "minItems": 1
+          },
+          "reviewers": {
+            "minItems": 2,
+            "uniqueItems": true
+          },
+          "mutation": false,
+          "fixed": false
+        }
       }
     },
     "resource": {
@@ -209,6 +224,10 @@
         "url": {
           "type": "string",
           "format": "uri"
+        },
+        "synthetic": {
+          "description": "Recurso ficticio, para pruebas. Nunca cuenta como dato docente.",
+          "type": "boolean"
         }
       }
     },
@@ -374,20 +393,18 @@
       "additionalProperties": false,
       "required": [
         "code",
-        "worked"
+        "worked",
+        "agreement",
+        "answers"
       ],
       "properties": {
         "code": {
           "type": "string",
-          "pattern": "^crit:"
+          "pattern": "^crit:[A-Z0-9]+CE\\d+\\.\\d+$"
         },
         "worked": {
-          "description": "Si el recurso trabaja el criterio, según el revisor.",
-          "enum": [
-            "yes",
-            "partial",
-            "no"
-          ]
+          "description": "Si el recurso trabaja el criterio: la respuesta común o la de quien decide. Sin una evidencia localizable, como mucho es partial.",
+          "$ref": "#/$defs/worked"
         },
         "evidence": {
           "type": "array",
@@ -413,6 +430,208 @@
             "unanimous",
             "adjudicated"
           ]
+        },
+        "answers": {
+          "description": "Lo que respondió cada revisor por separado, antes de comparar.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/workedAnswer"
+          }
+        },
+        "decision": {
+          "$ref": "#/$defs/workedAnswer"
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/agreed"
+        },
+        {
+          "if": {
+            "properties": {
+              "worked": {
+                "const": "yes"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "evidence"
+            ],
+            "properties": {
+              "evidence": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "worked": {
+                "const": "no"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "evidence": false
+            }
+          }
+        }
+      ]
+    },
+    "agreed": {
+      "description": "Acuerdo entre los dos revisores. Si no coinciden, decide una tercera persona (decision) y se conservan las dos respuestas.",
+      "if": {
+        "properties": {
+          "agreement": {
+            "const": "adjudicated"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "decision"
+        ]
+      },
+      "else": {
+        "properties": {
+          "decision": false
+        }
+      }
+    },
+    "resourceType": {
+      "description": "Tipología del recurso según los docentes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "agreement",
+        "answers"
+      ],
+      "allOf": [
+        {
+          "$ref": "#/$defs/agreed"
+        }
+      ],
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/typology"
+        },
+        "agreement": {
+          "description": "Cómo se llegó a la etiqueta.",
+          "enum": [
+            "unanimous",
+            "adjudicated"
+          ]
+        },
+        "answers": {
+          "description": "Lo que respondió cada revisor por separado, antes de comparar.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/typeAnswer"
+          }
+        },
+        "decision": {
+          "$ref": "#/$defs/typeAnswer"
+        }
+      }
+    },
+    "typology": {
+      "description": "Tipología: oa (OA sin evaluación), oa_with_evaluation (OA con evaluación) o sa.",
+      "enum": [
+        "oa",
+        "oa_with_evaluation",
+        "sa"
+      ]
+    },
+    "typeAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer",
+        "value"
+      ],
+      "properties": {
+        "reviewer": {
+          "description": "Seudónimo.",
+          "type": "string",
+          "pattern": "^R\\d+$"
+        },
+        "value": {
+          "$ref": "#/$defs/typology"
+        }
+      }
+    },
+    "worked": {
+      "enum": [
+        "yes",
+        "partial",
+        "no"
+      ]
+    },
+    "workedAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reviewer",
+        "worked"
+      ],
+      "properties": {
+        "reviewer": {
+          "description": "Seudónimo.",
+          "type": "string",
+          "pattern": "^R\\d+$"
+        },
+        "worked": {
+          "$ref": "#/$defs/worked"
+        },
+        "instruments": {
+          "description": "Lo que la guía declara para evaluar el criterio, en una SA o un OA con evaluación.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "instrument",
+              "technique",
+              "tool"
+            ],
+            "properties": {
+              "instrument": {
+                "description": "Instrumento de evaluación. null: la guía no lo declara.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "technique": {
+                "description": "Técnica. null: la guía no lo declara.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "tool": {
+                "description": "Herramienta. null: la guía no lo declara.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
         }
       }
     }
