@@ -136,6 +136,15 @@ const synthetic: ResourceLabel = {
   reviewers: ["R1", "R2"],
 };
 
+/** The same criterion, with what the guide declares to assess it. */
+const assessed: Criterion = {
+  ...synthetic.criteria[0]!,
+  answers: answers("partial", "partial").map((answer) => ({
+    ...answer,
+    instruments: [{ instrument: "Cuaderno", technique: null, tool: null }],
+  })),
+};
+
 test("a resource labelled by teachers keeps the answer of each pseudonymous reviewer", () => {
   const { expected: _, ...withoutExpected } = synthetic;
   const disputed = { ...synthetic.criteria[0]!, agreement: "adjudicated", answers: answers("yes", "no") };
@@ -180,6 +189,11 @@ test("a label cannot contradict itself", () => {
   expect(labelProblems([synthetic])).toEqual([]);
   expect(labelProblems([criteria({ ...disputed, decision: decision("R3", "partial") })])).toEqual([]);
   const twoTypes = [type.answers[0], { reviewer: "R2", value: "sa" }];
+  // What is not worked has nothing to declare.
+  const { evidence: _, ...unworked } = agreed("SBIG01CE1.1", "no");
+  const sa = { ...synthetic, resource_type: typed("sa") };
+  expect(labelProblems([{ ...sa, criteria: [assessed] }])).toEqual([]);
+  expect(labelProblems([{ ...sa, criteria: [unworked] }])).toEqual([]);
   const { mutation, fixed = [] } = LABELS[0]!;
   for (const [name, ...labels] of [
     ["unanimous with different answers", criteria({ answers: answers("yes", "partial") })],
@@ -197,6 +211,8 @@ test("a label cannot contradict itself", () => {
     ["a criterion twice", { ...synthetic, criteria: [criterion, criterion] }],
     ["a criterion without code", criteria({ code: "crit:" })],
     ["no criteria", { ...synthetic, criteria: [] }],
+    ["an SA without the instruments of its guide", sa],
+    ["an OA without assessment, with instruments", { ...synthetic, criteria: [assessed] }],
     ["no reviewers", { ...synthetic, reviewers: [] }],
     ["a reviewer who is not in the list", { ...synthetic, reviewers: ["R1", "R4"] }],
     ["a resource with a mutation", { ...synthetic, mutation }],
@@ -280,7 +296,9 @@ describe("the measurement", () => {
       const { file, sha256 } = corpus.cases.find((each) => each.id === id)!;
       await Bun.write(join(dir, "packages", file), await corpus.read(file));
       const { expected: _, ...unexpected } = synthetic;
-      return { ...unexpected, id, source: { ...synthetic.source, sha256 }, resource_type: typed(value), ...rest };
+      const criteria = value === "oa" ? synthetic.criteria : [assessed];
+      const own = { id, source: { ...synthetic.source, sha256 }, resource_type: typed(value), criteria };
+      return { ...unexpected, ...own, ...rest };
     };
     labels = await Promise.all([
       label("valid/oa-sin-evaluacion", "oa", { scope: ["PC9N06"] }),
@@ -331,6 +349,11 @@ describe("the measurement", () => {
     expect(evaluation).toContain(
       "Sin resultados esperados, así que no se comparan: valid/oa-sin-evaluacion, valid/oa-con-evaluacion",
     );
+    // The rules would assess an OA that teachers see without assessment: that is an error of detection, not of theirs.
+    const unlike = { ...labels[1]!, resource_type: typed("oa"), criteria: synthetic.criteria, expected: [] };
+    const apart = await run([join(dir, "packages")], await written([unlike]));
+    expect(apart.out).toContain("no se comparan: valid/oa-con-evaluacion");
+    expect(apart.out).not.toContain("sobra");
     // The type teachers gave wins over the options of the label.
     const other = { ...labels[2]!, options: { resourceType: "oa" as const, glossary: "canarias" as const } };
     const again = await run([join(dir, "packages")], await written([other]));

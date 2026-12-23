@@ -182,13 +182,16 @@ function compare(label: ResourceLabel, pkg: Package, curriculum: Curriculum) {
   const shown = detected
     ? `se detecta ${detected === "sa" ? TYPOLOGY.sa : TYPOLOGY[evaluated ? "oa_with_evaluation" : "oa"]}`
     : `no se detecta${unsure}`;
-  // The rules are measured with the type teachers gave, so that a wrong detection does not count twice.
+  // The rules are measured with the type teachers gave, so that a wrong detection does not count twice. But the rules
+  // assess an OA with a section about it whatever is declared: if teachers see none, they are not compared.
+  const comparable = !(value === "oa" && evaluated);
   const declared = { resourceType: kind, includesEvaluation: value === "oa_with_evaluation" };
   const { results } = check(pkg, curriculum, { ...label.options, ...declared, scope });
   const actual = new Set(results.map(findingKey));
   const reported = results.filter(({ status }) => status !== "PASS" && status !== "NOT_APPLICABLE").map(findingKey);
-  const expected = label.expected?.map(findingKey);
+  const expected = comparable ? label.expected?.map(findingKey) : undefined;
   return {
+    comparable,
     line: `${label.id}: ${TYPOLOGY[value]}; ${shown}.`,
     detected: detected !== null,
     typeHit: detected === kind,
@@ -209,8 +212,9 @@ function measureSplit(title: string, labels: readonly ResourceLabel[], packages:
   });
   if (!measured.length) return [];
   const evaluations = measured.flatMap(({ evaluationHit }) => evaluationHit ?? []);
-  const compared = measured.filter(({ label }) => label.expected);
-  const rest = measured.filter(({ label }) => !label.expected).map(({ label }) => label.id);
+  const compared = measured.filter(({ label, comparable }) => comparable && label.expected);
+  const unlike = measured.filter(({ comparable }) => !comparable).map(({ label }) => label.id);
+  const rest = measured.filter(({ label, comparable }) => comparable && !label.expected).map(({ label }) => label.id);
   const total = (key: "hits" | "missing" | "extra") => compared.reduce((sum, each) => sum + each[key].length, 0);
   return [
     `## ${title}`,
@@ -228,6 +232,11 @@ function measureSplit(title: string, labels: readonly ResourceLabel[], packages:
       ...missing.map((each) => `  - ${label.id}: falta ${each}`),
       ...extra.map((each) => `  - ${label.id}: sobra ${each}`),
     ]),
+    ...(unlike.length
+      ? [
+          `- El revisor ve un apartado de evaluación y los docentes no, así que sus reglas no se comparan: ${unlike.join(", ")}.`,
+        ]
+      : []),
     ...(rest.length ? [`- Sin resultados esperados, así que no se comparan: ${rest.join(", ")}.`] : []),
   ];
 }
@@ -290,6 +299,15 @@ export function labelProblems(labels: unknown): string[] {
   ];
   for (const { id, resource_type: type, criteria, reviewers } of resources) {
     problems.push(...repeated(criteria.map(({ code }) => code)).map((code) => `${id}: ${code} está repetido.`));
+    for (const { code, answers } of criteria) {
+      for (const { reviewer, worked, instruments = [] } of answers) {
+        const own = type.answers.find((each) => each.reviewer === reviewer)?.value;
+        const wrong = (message: string) => problems.push(`${id}: ${code}: ${reviewer} ${message}`);
+        if (own === "oa" && instruments.length) wrong("anota instrumentos en un OA sin evaluación.");
+        if (own && own !== "oa" && worked !== "no" && !instruments.length)
+          wrong("no anota los instrumentos de la guía.");
+      }
+    }
     const decided = [
       { ...type, name: "tipología" },
       ...criteria.map(({ code, worked, answers, decision }) => ({

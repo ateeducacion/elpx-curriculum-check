@@ -19,7 +19,7 @@ Hay dos tipos de elementos, con el mismo formato ([`schemas/labels.schema.json`]
 
 - `worked`: si el recurso trabaja el criterio (`yes`, `partial` o `no`). Se juzga el recurso, no la declaración del autor.
 - `evidence`: las actividades (página e iDevice) en las que lo ve. Un criterio trabajado sin una evidencia localizable se etiqueta como `partial`.
-- `instruments`: en una SA o un OA con evaluación, el instrumento, la técnica y la herramienta que declara la guía para ese criterio, estén o no en el `.elpx`. En un OA sin evaluación no se exigen.
+- `instruments`: en una SA o un OA con evaluación, el instrumento, la técnica y la herramienta que declara la guía para ese criterio, estén o no en el `.elpx`. En un OA sin evaluación no se anotan. Si los dos revisores anotan cosas distintas, se conservan las dos: es texto libre, no entra en el acuerdo ni en ninguna medida.
 
 También etiqueta la tipología del recurso (`resource_type`): OA sin evaluación (`oa`), OA con evaluación (`oa_with_evaluation`) o SA (`sa`).
 
@@ -93,8 +93,8 @@ bun scripts/labels.ts CARPETA
 
 - **Acuerdo entre revisores** en `worked`: en cuántos criterios coinciden y la kappa de Cohen, sin ponderar, para cada pareja de revisores y con las respuestas anteriores a la decisión.
 - **Tipología**, detectada sin declararla: en cuántos recursos acierta OA o SA y, en los OA, si incluyen evaluación. Una detección de confianza baja no cuenta como detección, porque las reglas tampoco la usan.
-- **Reglas**: los resultados esperados que salen, los que faltan y los que sobran, con la tipología que dieron los docentes, aunque `options` diga otra.
+- **Reglas**: los resultados esperados que salen, los que faltan y los que sobran, con la tipología que dieron los docentes, aunque `options` diga otra. No se comparan en un OA que los docentes ven sin evaluación y que tiene un apartado de evaluación: el revisor aplicaría las reglas de evaluación, y el error de tipología contaría dos veces.
 
-Antes de medir se comprueba que las etiquetas no se contradigan, también si se han editado a mano: respuestas y acuerdo, personas repetidas, criterios repetidos o un mismo `.elpx` con dos identificadores.
+Antes de medir se comprueba que las etiquetas no se contradigan, también si se han editado a mano: respuestas y acuerdo, instrumentos que faltan o sobran, personas repetidas, criterios repetidos o un mismo `.elpx` con dos identificadores.
 
 La tipología y las reglas se miden aparte en `evaluation` y en `tuning`; solo la primera mide el acierto. Un recurso ficticio se marca con `source.synthetic: true`: sale en un apartado propio, nunca cuenta como dato docente y no puede estar en `evaluation/`.
