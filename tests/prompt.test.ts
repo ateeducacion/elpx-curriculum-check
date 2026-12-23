@@ -1,8 +1,11 @@
-import { expect, spyOn, test } from "bun:test";
-import type { Idevice, Package } from "../src/core/elpx.ts";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
+import type { Curriculum } from "../src/core/curriculum.ts";
+import { type Idevice, type Package, readPackage } from "../src/core/elpx.ts";
+import { ElpxError } from "../src/core/errors.ts";
 import { render } from "../src/core/markdown.ts";
 import { buildPrompt } from "../src/core/prompt.ts";
-import { check } from "../src/core/rules/index.ts";
+import { check, type Options } from "../src/core/rules/index.ts";
+import { type Corpus, DOWNLOAD_TIMEOUT, loadCorpus, pinnedCurriculum } from "./corpus.ts";
 
 const START = "<<<INICIO DEL CONTENIDO DEL RECURSO>>>";
 const END = "<<<FIN DEL CONTENIDO DEL RECURSO>>>";
@@ -106,4 +109,65 @@ test("the Markdown of a package that cannot be read, with its text inert", () =>
     "# No se puede leer el paquete\n\n- Código: UNSAFE_PATH\n" +
       "- Detalle: UNSAFE\\_PATH: entry &lt;b&gt;\\[x\\](http:\\/\\/a)&lt;/b&gt; www\\.a b\n",
   );
+});
+
+describe("on the pinned corpus", () => {
+  let corpus: Corpus;
+  let pinned: Curriculum;
+  beforeAll(async () => {
+    [corpus, pinned] = await Promise.all([loadCorpus(), pinnedCurriculum()]);
+  }, DOWNLOAD_TIMEOUT);
+  const promptOf = (given: Package, options: Options) => buildPrompt(given, check(given, pinned, options), pinned)!;
+  /** What it asks for: neither the resource, fenced, nor the official texts. */
+  const requestOf = async (id: string, options: Options) => {
+    const text = promptOf(await readPackage(await corpus.read(`${id}.elpx`)), options);
+    const [asked] = text.split("## Contenido del recurso\n");
+    const official = /^(?:Texto oficial|Competencia específica|Explicación del bloque|Descriptores)[^\n]*$/gm;
+    return asked!.replace(official, "");
+  };
+  const ASSESSMENT = /instrumento|t[eé]cnica|herramienta/i;
+
+  test("an OA without assessment is not asked about instruments, techniques or tools", async () => {
+    for (const options of [{}, { resourceType: "oa" }]) {
+      const request = await requestOf("valid/oa-sin-evaluacion", options);
+      expect(request).toContain("Un docente ha preparado un Objeto de Aprendizaje (OA)");
+      expect(request).toContain("### Propuestas"); // it goes to the end of the request
+      expect(request).toContain("Sobre las «Recomendaciones para el profesorado»:");
+      expect(request).not.toMatch(ASSESSMENT);
+    }
+    expect(await requestOf("valid/oa-con-evaluacion", { resourceType: "oa", includesEvaluation: true })).toMatch(
+      ASSESSMENT,
+    );
+  });
+
+  test("the leftovers of the template are not content", async () => {
+    const text = promptOf(await readPackage(await corpus.read("edge/plantilla-sin-limpiar.elpx")), {
+      resourceType: "oa",
+    });
+    expect(text).toContain("## Página: Un archipiélago volcánico");
+    expect(text).not.toMatch(/borrar antes de publicar|Ejemplo de redacción|Escribir aquí|Ejemplo \(borrar\)/);
+  });
+
+  test("no encoded game or checklist of any package reaches it", async () => {
+    const encoded: string[] = [];
+    for (const { id, file } of corpus.cases) {
+      const given = await readPackage(await corpus.read(file)).catch((error: unknown) => {
+        if (error instanceof ElpxError) return null;
+        throw error;
+      });
+      if (!given) continue;
+      const text = promptOf(given, { scope: ["SBIG01"] });
+      expect([id, /(?:%[0-9A-F]{2}){2}/i.exec(text)?.[0]]).toEqual([id, undefined]);
+      // Nor with its percentages undone, which is still encoded. Each payload is the text of a hidden element.
+      const markup = given.idevices.map(({ htmlView, jsonProperties }) => `${htmlView}${jsonProperties}`).join("\n");
+      for (const [, payload] of markup.matchAll(/>((?:%[0-9A-F]{2}){3}[^<]*)</gi)) {
+        encoded.push(id);
+        expect([id, text.includes(unescape(payload!).slice(0, 12))]).toEqual([id, false]);
+      }
+    }
+    // The ones that have some, visible to learners or not.
+    expect([...new Set(encoded)]).toEqual(
+      expect.arrayContaining(["valid/game-quext-encrypted", "valid/all-idevices", "valid/oa-con-evaluacion"]),
+    );
+  });
 });
