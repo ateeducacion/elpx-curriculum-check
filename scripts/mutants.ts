@@ -297,6 +297,8 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["what is said not to be valued is valued", "if (NOT_VALUED.test(folded)) continue;", ""],
     ["«limpieza y conservación de la playa» is a neat work", "return shares ? [] : names;", "return names;"],
     ["an oral presentation is the look of a work", "(?! (?:oral|digital|multimedia", "(?! (?:multimedia"],
+    ["spelling is unrelated to writing a text", "`|${WRITTEN_PRODUCTION}`", '""'],
+    ["spelling is part of an oral text", " orales\\\\b(?!,?", " signados\\\\b(?!,?"],
     ["spelling is unrelated to the correctness of a text", '"|\\\\b(?:fluidez|adecuacion', '"|\\\\b(?:soltura'],
   ],
   "core/rules/tools.ts": [
