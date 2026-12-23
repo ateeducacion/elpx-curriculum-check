@@ -1,6 +1,6 @@
 /**
  * What the tests of the first version, in Python, checked, with the names they had, and what it answered (#68). The code
- * that wrote the fixture is under the tag python-final. A rule that changes on purpose changes its cases here too.
+ * that wrote the fixture is in commit a47f7e3. A rule that changes on purpose changes its cases here too.
  */
 import { expect, test } from "bun:test";
 import { join } from "node:path";
