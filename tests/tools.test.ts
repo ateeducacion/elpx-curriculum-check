@@ -479,6 +479,31 @@ describe("aspects that are not in the criterion", () => {
     expect(includes("Mediar con adecuación y con aceptable corrección una o más lenguas")).toEqual(["ortografia"]);
     expect(includes("Aplicar las normas gramaticales")).toEqual(["ortografia"]);
     expect(includes("Valorar la corrección matemática y medidas de corrección a largo plazo")).toEqual([]);
+    // Writing a text is writing it correctly (#77), whether or not the criterion says so.
+    for (const writing of [
+      "Organizar y redactar de forma guiada textos propios, sencillos, breves y comprensibles",
+      "Revisar los textos propios de manera guiada para mejorar las destrezas de producción oral y escrita",
+      "Producir, de forma guiada, palabras y frases breves y sencillas en textos orales, escritos y multimodales",
+      "Producir, de manera guiada, textos individuales o colectivos con intención literaria",
+      "Crear textos orales, escritos y multimodales con intención literaria",
+      "Aplicar estrategias elementales en la elaboración de textos comprensibles",
+      "Producir y evaluar discursos argumentativos, orales y escritos",
+      "Aplicar los étimos grecolatinos en la elaboración de textos escritos, orales o multimodales",
+    ]) {
+      expect([writing, includes(writing)]).toEqual([writing, ["ortografia"]]);
+    }
+    for (const other of [
+      "Producir textos orales y multimodales, planificando las diferentes fases de creación del texto",
+      "Producir discursos argumentativos orales",
+      "Elaborar y expresar oralmente textos sencillos",
+      "Leer textos escritos y multimodales de manera silenciosa o en voz alta",
+      "Elaborar interpretaciones personales a partir de la lectura autónoma de textos",
+      "Desarrollar producciones individuales o grupales, a partir de textos escritos, orales o multimodales",
+      "Exponer de forma oral, escrita o multimodal las conclusiones",
+      "Reconocer las producciones plásticas utilizando textos escritos",
+    ]) {
+      expect([other, includes(other)]).toEqual([other, []]);
+    }
     expect(includes("Adoptar una actitud crítica en la presentación de proyectos")).toEqual([
       "presentacion",
       "actitud",

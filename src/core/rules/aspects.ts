@@ -19,6 +19,13 @@ const CLASS = "(?:clases?|aula|sesion(?:es)?|grupo|equipo|taller|laboratorio)";
 const TOWARDS_LEARNING = `(?! (?:hacia|ante|por|con|frente a) (?!${THE}(?:${CLASS}|trabajo|tareas?|asignatura|materia|area|companer\\w+)\\b))`;
 const TO_CLASS = `(?! a (?!${THE}${CLASS}\\b))`;
 
+/** Producing written texts: not only oral ones, nor what is made from the texts of others. */
+const WRITTEN_PRODUCTION =
+  "\\bredact(?:ar|ando)\\b|\\bproduccion (?:oral y )?escrita\\b|\\b(?:revis|reformul|mejor)\\w* (?:\\w+ ){0,3}?textos propios\\b" +
+  "|\\b(?:produc(?:ir|iendo|cion),? (?:(?!oral|partir)\\w+,? ){0,10}?" +
+  "|(?:elabora(?:r|ndo|cion)|crea(?:r|ndo)|compon(?:er|iendo)) (?:(?!oral|partir)\\w+,? ){0,3}?)" +
+  "(?:textos?|discursos?)\\b(?!(?: (?!escritos)\\w+)?,? orales\\b(?!,? (?:\\w+,? )?escritos\\b))";
+
 interface Family {
   /** The name of a row, or one of those it joins: «Limpieza», but not «Limpieza de playas». */
   name?: string;
@@ -107,7 +114,8 @@ const FAMILIES = {
       "\\bortografi|\\bnormas (?:\\w+ ){0,3}?(?:gramaticales|linguisticas|de la lengua|de escritura)\\b" +
       // The correctness of a text or a language, not «la corrección matemática» nor «medidas de corrección».
       "|\\bcorreccion (?:\\w+ ){0,2}?(?:gramatical|linguistica|idiomatica|expresiva|textos?|lenguas?)\\b" +
-      "|\\b(?:fluidez|adecuacion|cohesion|eficacia|lexica)\\b[^.]{0,40}\\bcorreccion\\b",
+      "|\\b(?:fluidez|adecuacion|cohesion|eficacia|lexica)\\b[^.]{0,40}\\bcorreccion\\b" +
+      `|${WRITTEN_PRODUCTION}`,
   },
 } satisfies Record<string, Family>;
 
