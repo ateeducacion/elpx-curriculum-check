@@ -27,7 +27,7 @@ bun scripts/mutation.ts    # todos los mutantes deben morir
 bun scripts/fuzz.ts        # ningún paquete mutado rompe el contrato
 ```
 
-El comprobador se escribió primero en Python. Ese código está en el commit [`a47f7e3`](https://github.com/ateeducacion/elpx-curriculum-check/tree/a47f7e3fd576f41e20b3c952666b753a442d209a) (etiqueta `python-final`), y lo que respondía a sus propios tests se sigue comprobando en `tests/golden.test.ts`. Las diferencias aceptadas están en [docs/paridad.md](docs/paridad.md).
+El comprobador se escribió primero en Python. Ese código está en el commit [`a47f7e3`](https://github.com/ateeducacion/elpx-curriculum-check/tree/a47f7e3fd576f41e20b3c952666b753a442d209a), y lo que respondía a sus propios tests se sigue comprobando en `tests/golden.test.ts`. Las diferencias aceptadas están en [docs/paridad.md](docs/paridad.md).
 
 ### Mutantes de código
 

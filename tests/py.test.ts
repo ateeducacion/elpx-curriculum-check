@@ -18,7 +18,7 @@ import {
 } from "../src/core/py.ts";
 import tables from "./fixtures/unicode.json";
 
-/** Every character of a table of ranges written by scripts/unicode_tables.py, under the tag python-final. */
+/** Every character of a table of ranges written by scripts/unicode_tables.py, in commit a47f7e3. */
 function* characters(ranges: number[]): Generator<string> {
   for (let n = 0; n < ranges.length; n += 2) {
     for (let point = ranges[n]!; point <= ranges[n + 1]!; point++) yield String.fromCodePoint(point);
