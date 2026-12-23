@@ -18,6 +18,7 @@ import {
   isGuideName,
   isTeacherAdvice,
   isTemplateGuidance,
+  namesOf,
   type Paragraph,
   plainPunctuation,
   type RubricTable,
@@ -39,6 +40,8 @@ export interface Tool {
   idevice: Idevice;
   title: string;
   isRubric: boolean;
+  /** The heading of its part of the page, which may name the teacher's assessment too. */
+  section: string;
   /** Where the tool says its criterion: title, block name and what is over its rows. */
   about: string;
   rows: Row[];
@@ -89,11 +92,17 @@ function rubricRows({ categories, scores, descriptions }: RubricTable): Row[] {
   }));
 }
 
+/** The names of the levels of the official rubrics: nobody writes all of them as descriptors. */
+const OFFICIAL_LEVELS = ["insuficiente", "suficiente", "notable", "sobresaliente"];
+const namesOfficialLevels = (cells: readonly string[]) =>
+  OFFICIAL_LEVELS.every((level) => cells.some((cell) => bare(cell).startsWith(level)));
+
 /** Where the header is: the first row of levels, unless it names what it values and the row above heads it. */
 function headerIndex(rows: readonly string[][]): number {
   const first = rows.findIndex(isLevelRow);
   const [row, above] = [rows[first], rows[first - 1]];
-  return row?.[0] && !LEVEL.test(bare(row[0])) && above?.length === row.length ? first - 1 : first;
+  const isNamed = row?.[0] && !LEVEL.test(bare(row[0])) && !namesOfficialLevels(row);
+  return isNamed && above?.length === row.length ? first - 1 : first;
 }
 
 /**
@@ -141,8 +150,9 @@ const isWritten = ({ name, cells }: Row) => Boolean(name) || cells.some(Boolean)
 const isToolName = (text: string) => TOOL_FIRST.test(strip(fold(text)).replace(/^(?:el|la|los|las|una?) /, ""));
 
 function fromTable(idevice: Idevice, table: Table): Tool | null {
-  const { heading, caption } = table;
-  const title = [caption, heading].find(isToolName) ?? (TOOLS.test(fold(idevice.blockName)) ? idevice.blockName : "");
+  const { heading, section, caption } = table;
+  const title =
+    [caption, heading, section].find(isToolName) ?? (TOOLS.test(fold(idevice.blockName)) ? idevice.blockName : "");
   const hasLevels = table.rows.some(namesLevels);
   if (!hasLevels && !title && !TOOL_OR_SELF.has(idevice.type)) return null;
   if (!hasLevels && table.rows[0]?.some((cell) => PLAN_COLUMN.test(fold(cell)))) return null;
@@ -152,6 +162,7 @@ function fromTable(idevice: Idevice, table: Table): Tool | null {
     idevice,
     title: title || caption || idevice.blockName,
     isRubric: !OTHER_TOOLS.test(fold(title)),
+    section,
     about,
     rows,
     rest,
@@ -168,7 +179,7 @@ function fromGame(idevice: Idevice, game: Record<string, unknown>): Tool {
   const about = `${title} · ${idevice.blockName}`;
   // A name with no descriptors is text all the same.
   const rest = table ? notLevels([...table.scores, ...table.categories.slice(rows.length)].map(textOf)) : [];
-  return { idevice, title: title || idevice.blockName, isRubric: table !== null, about, rows, rest };
+  return { idevice, title: title || idevice.blockName, isRubric: table !== null, section: "", about, rows, rest };
 }
 
 /** The tools of an iDevice: what it saves encoded, or the tables of its HTML, as older versions and texts have it. */
@@ -186,9 +197,9 @@ function* toolsOf(idevice: Idevice): Generator<Tool> {
   }
 }
 
-/** «Evaluación y autoevaluación»: the page may also have what the teacher grades with. */
+/** «Evaluación y autoevaluación»: the page or its part may also have what the teacher grades with. */
 const TEACHERS = rx("(?<!-)\\b(?:hetero)?evaluacion\\b|\\bcalifica");
-const isFormativePage = (name: string) => mentionsSelfOrPeer(name) && !TEACHERS.test(fold(name));
+const isFormativePart = (name: string) => mentionsSelfOrPeer(name) && !TEACHERS.test(fold(name));
 
 /**
  * The tools the teacher grades with: rubrics and checklists in teacher mode, and the tables of the guide or in teacher
@@ -201,6 +212,7 @@ export function gradingTools(pkg: Package): {
   isCut: boolean;
 } {
   const guide = guidePages(pkg);
+  const byId = new Map(pkg.pages.map((page) => [page.pageId, page]));
   const tools: Tool[] = [];
   const unreadable: Idevice[] = [];
   let hasFormative = false;
@@ -214,7 +226,7 @@ export function gradingTools(pkg: Package): {
     for (const { rows, ...tool } of toolsOf(idevice)) {
       const written = rows.filter(isWritten);
       isRead = true;
-      if (mentionsSelfOrPeer(tool.about) || isFormativePage(idevice.pageName)) {
+      if (mentionsSelfOrPeer(tool.about) || [tool.section, ...namesOf(idevice, byId)].some(isFormativePart)) {
         hasFormative = true;
         continue;
       }
@@ -279,7 +291,7 @@ interface ToolCriteria {
 
 /** The criteria a tool may be for: those it names, those the guide says of it, or all the declared ones. */
 function criteriaOf(tool: Tool, mentions: readonly Mention[], criteria: readonly string[]): ToolCriteria {
-  const own = codesIn([tool.about, ...tool.rest, ...tool.rows.map(({ name }) => name)].join(" · "));
+  const own = codesIn([tool.section, tool.about, ...tool.rest, ...tool.rows.map(({ name }) => name)].join(" · "));
   if (own.length) return { codes: own, isAmbiguous: false };
   const told = new Set(mentions.flatMap(({ codes }) => codes));
   const codes = told.size ? [...told] : [...criteria];
@@ -321,6 +333,17 @@ function descriptorKey(text: string): { key: string; number: string } {
   return { key: key.slice(start.length), number };
 }
 const isOwn = (number: string, code: string) => !number || number === numberOf(code);
+/** «Criterio 6.1»: the number of a label. A long text says itself what it is, and an official table has one misnumbered. */
+const NUMBER = rx("^\\W*(?:criterio (?:de evaluacion )?)?(\\d+\\.\\d+)");
+const numberIn = (text: string) => (wordsOf(text).length > 3 ? "" : (NUMBER.exec(fold(text))?.[1] ?? ""));
+
+/** The criteria of a tool that a row may be for: those its name says, or all. */
+function codesOfRow({ name }: Row, codes: readonly string[]): readonly string[] {
+  const named = codesIn(name);
+  return named.length
+    ? codes.filter((code) => named.includes(code))
+    : codes.filter((code) => isOwn(numberIn(name), code));
+}
 
 /** Which official level a column is, by its name or its number from 1 to 4; -1 when it says neither. */
 function levelIndex(label: string, official: readonly string[]): number {
@@ -362,6 +385,8 @@ const HEADINGS = `del los las una con por para que criterio criterios evaluacion
   secundaria obligatoria eso bachillerato pdc`;
 const DESCRIPTOR_CODE = rx(whole("(?:ccl|cp|stem|cd|cpsaa|cc|ce|ccec)\\d"));
 
+const WEIGHT = rx("\\d ?%");
+
 /** A text beside the official descriptors that is not a heading of theirs: it may change what they value. */
 function textBeside(
   { rest }: Tool,
@@ -381,7 +406,12 @@ function textBeside(
   const words = new Set(
     [HEADINGS, ...about, ...official.flatMap(({ descriptors }) => descriptors)].flatMap((text) => wordsOf(text ?? "")),
   );
-  return rest.find((text) => wordsOf(text).some((word) => !words.has(word) && !DESCRIPTOR_CODE.test(word)));
+  return rest.find(
+    (text) =>
+      !codes.some((code) => isOwn(numberIn(text), code)) ||
+      WEIGHT.test(text) ||
+      wordsOf(text).some((word) => !words.has(word) && !DESCRIPTOR_CODE.test(word)),
+  );
 }
 
 /** By vocabulary: outside Canarias its official rubrics say nothing, and a tool is not called one. */
@@ -442,7 +472,10 @@ export function checkTools(pkg: Package, texts: readonly Paragraph[], context: T
     const about = mentionsOf(tool, mentions);
     const { codes, isAmbiguous } = criteriaOf(tool, about, criteria);
     // Who copies a rubric need not say whose it is: an official one of a declared criterion says it itself.
-    const matches = tool.rows.map((row) => official.match(row).filter((code) => codes.includes(code)));
+    const matches = tool.rows.map((row) => {
+      const ofRow = codesOfRow(row, codes);
+      return official.match(row).filter((code) => ofRow.includes(code));
+    });
     const matched = matches.every((each) => each.length) ? [...new Set(matches.flat())] : [];
     const claims = about.filter(({ isOfficial }) => isOfficial).map((mention) => mention.codes);
     const isSure = !isAmbiguous || matched.length > 0;
@@ -466,11 +499,16 @@ export function checkTools(pkg: Package, texts: readonly Paragraph[], context: T
   };
   for (const { tool, codes, isAmbiguous, matched, claims } of read) {
     const isKnown = codes.length > 0 && codes.every((code) => nodes[`crit:${code}`]?.definition);
-    const allowed = new Set(codes.flatMap((code) => [...aspectsIn(code)]));
+    const allowedFor = (some: readonly string[]) => new Set(some.flatMap((code) => [...aspectsIn(code)]));
+    const allowed = allowedFor(codes);
     const quotes = new Set(
-      [...tool.rows.map(({ name, cells }) => [name, ...cells]), ...tool.rest.map((text) => [text])].flatMap(
-        (texts) => texts.find((text) => unrelatedAspect(text, allowed) !== null) ?? [],
-      ),
+      [
+        ...tool.rows.map((row) => {
+          const ofRow = codesOfRow(row, codes);
+          return { texts: [row.name, ...row.cells], own: ofRow.length ? allowedFor(ofRow) : allowed };
+        }),
+        ...tool.rest.map((text) => ({ texts: [text], own: allowed })),
+      ].flatMap(({ texts, own }) => texts.find((text) => unrelatedAspect(text, own) !== null) ?? []),
     );
     const ofCodes = codes.flatMap((code) => rubrics?.byCriterion.get(`crit:${code}`) ?? []);
     const hasOfficial = codes.length > 0 && ofCodes.length === codes.length;
@@ -481,7 +519,7 @@ export function checkTools(pkg: Package, texts: readonly Paragraph[], context: T
       tool.isRubric &&
       !matched.length &&
       isComparable &&
-      (claimsOfficial(tool.about) ||
+      (claimsOfficial(`${tool.section} · ${tool.about}`) ||
         claims.some((said) =>
           said.length ? said.some((code) => codes.includes(code) && !proven.has(code)) : !proven.size,
         ));

@@ -309,7 +309,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ],
     [
       "a tool of peer assessment in teacher mode is read",
-      "if (mentionsSelfOrPeer(tool.about) || isFormativePage(idevice.pageName)) {",
+      "if (mentionsSelfOrPeer(tool.about) || [tool.section, ...namesOf(idevice, byId)].some(isFormativePart)) {",
       "if (!tool) {",
     ],
     ["the note about self-assessment is lost", "(hasFormative ? SELF_OR_PEER_NOTE : note)", '""'],
@@ -350,7 +350,20 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["the number of another criterion is nobody's", "!number || number === numberOf(code)", "true"],
     ["the criterion's number is text of its descriptors", "key: key.slice(start.length)", "key"],
     ["invisible spaces are text", 'text.replace(INVISIBLE, "")', "text"],
-    ["a merged cell is not looked at", "...tool.rest.map((text) => [text])", ""],
+    ["a merged cell is not looked at", "...tool.rest.map((text) => ({ texts: [text], own: allowed })),", ""],
+    ["a row is compared with the criterion of another", ".filter((code) => isOwn(numberIn(name), code))", ""],
+    [
+      "a row may have the aspects of the criterion of another",
+      "own: ofRow.length ? allowedFor(ofRow) : allowed",
+      "own: allowed",
+    ],
+    ["the names of the official levels are descriptors", " && !namesOfficialLevels(row)", ""],
+    [
+      "a label with the number of another criterion is a heading",
+      "!codes.some((code) => isOwn(numberIn(text), code)) ||",
+      "",
+    ],
+    ["a weight is a heading", "WEIGHT.test(text) ||", ""],
     [
       "an official rubric passes with a text nobody compared",
       "} else if (beside) {",
@@ -364,7 +377,8 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ],
     ["the operational descriptors are a text nobody compared", " && !DESCRIPTOR_CODE.test(word)", ""],
     ["a heading of self-assessment is not read", "mentionsSelfOrPeer(tool.about)", "mentionsSelfOrPeer(tool.title)"],
-    ["a page of self-assessment is not read", " || isFormativePage(idevice.pageName)", ""],
+    ["a page of self-assessment is not read", "[tool.section, ...namesOf(idevice, byId)].some", "[tool.section].some"],
+    ["a heading of self-assessment over instructions is not read", "[tool.section, ...namesOf", "[...namesOf"],
     ["the teacher's rubric is lost for its page", " && !TEACHERS.test(fold(name))", ""],
     [
       "a tool of a criterion that is not declared is of a declared one",
@@ -515,6 +529,7 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["text inside a script is visible", "if (!skipping && !hidden)", "if (!hidden)"],
     ["text in a hidden element is visible", "if (!skipping && !hidden)", "if (!skipping)"],
     ["a table inside a cell is another table", "depth++ === 0", "depth++ >= 0"],
+    ["a cell merged down is only of its first row", "until: n + span", "until: n"],
   ],
   "core/py.ts": [
     [
