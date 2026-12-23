@@ -790,7 +790,7 @@ test("long untrusted texts take linear time", () => {
 });
 
 test("the guide is read once, and not for each tool", () => {
-  const text = "<p>Se valora con una rúbrica.</p>".repeat(100_000);
+  const text = "<p>Se valora con una rúbrica.</p>".repeat(10_000);
   const tools = Array.from({ length: 100 }, () => rubric("Rúbrica", { x: MINE }));
   const time = (idevices: Idevice[]) => {
     const start = performance.now();
@@ -799,7 +799,7 @@ test("the guide is read once, and not for each tool", () => {
   };
   const long = idevice({ htmlView: text });
   const one = time([long, tools[0]!]);
-  expect(time([long, ...tools])).toBeLessThan(3 * one + 1000);
+  expect(time([long, ...tools])).toBeLessThan(2 * one + 500);
 }, 60_000);
 
 describe("the corpus", () => {
