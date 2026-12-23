@@ -5,7 +5,7 @@
  * encoded data of a game often lives in a hidden element, so callers that need it read the raw HTML too.
  */
 import { type Token, Tokenizer, TokenizerMode } from "parse5";
-import { collapse, rx } from "./py.ts";
+import { collapse, rx, slice } from "./py.ts";
 
 const SKIP = new Set(["script", "style", "template"]);
 /** Elements that start a new unit of text: paragraphs, headings, list items, table cells, sections and SVG lines. */
@@ -22,7 +22,7 @@ export interface TagHandler {
 }
 
 interface VisibleHandler {
-  start: (tag: string) => void;
+  start: (tag: string, attributes: ReadonlyMap<string, string>) => void;
   end: (tag: string) => void;
   text: (text: string) => void;
 }
@@ -82,7 +82,7 @@ function scanVisible(markup: string | null, skipHidden: boolean, handler: Visibl
   const open: { tag: string; hides: boolean }[] = [];
   scanHtml(markup ?? "", {
     start(tag, attributes, selfClosing) {
-      handler.start(tag);
+      handler.start(tag, attributes);
       if (selfClosing) return;
       if (SKIP.has(tag)) skipping++;
       if (VOID.has(tag)) return;
@@ -137,10 +137,16 @@ export function textBlocks(
 export interface Table {
   /** The last text before it: often its title. */
   heading: string;
+  /** The last real heading (h1 to h6) before it, if there is no other table between them. */
+  section: string;
   caption: string;
-  /** As written: a merged cell is one cell, and an empty one counts. */
+  /** As written: an empty cell counts, and one merged across is one. The first ones, merged down, are in each row. */
   rows: string[][];
 }
+
+/** Only the first columns name the rows, and with a short text: a long one must not be copied to thousands of them. */
+const MERGED_COLUMNS = 3;
+const MERGED_LENGTH = 200;
 
 /** The tables of an HTML fragment that a reader can see. One inside another is text of its cell. */
 export function tables(markup: string | null): Table[] {
@@ -149,26 +155,38 @@ export function tables(markup: string | null): Table[] {
   let depth = 0;
   let text = "";
   let heading = "";
+  let section = "";
+  /** The cells merged down, by column: their text, and the first row without them. */
+  let merged: { text: string; until: number }[] = [];
+  let span = 1;
   /** Where the text goes when its cell, its caption or, outside a table, its paragraph ends. */
   let into: "cell" | "caption" | null = null;
   function flush() {
     const all = collapse(text);
     text = "";
-    if (table && into === "cell") (table.rows.at(-1) ?? table.rows[table.rows.push([]) - 1]!).push(all);
-    else if (table && into === "caption") table.caption = all;
+    if (table && into === "cell") {
+      const row = table.rows.at(-1) ?? table.rows[table.rows.push([]) - 1]!;
+      const n = table.rows.length - 1;
+      for (let above = merged[row.length]; above && above.until > n; above = merged[row.length]) row.push(above.text);
+      if (span > 1 && row.length < MERGED_COLUMNS)
+        merged[row.length] = { text: slice(all, MERGED_LENGTH), until: n + span };
+      row.push(all);
+    } else if (table && into === "caption") table.caption = all;
     else if (!table && all) heading = all;
     into = null;
   }
   scanVisible(markup, true, {
-    start(tag) {
+    start(tag, attributes) {
       if (tag === "table" && depth++ === 0) {
         flush();
-        table = { heading, caption: "", rows: [] };
-        heading = "";
+        table = { heading, section, caption: "", rows: [] };
+        heading = section = "";
+        merged = [];
       } else if (depth === 1 && ["tr", "td", "th", "caption"].includes(tag)) {
         flush();
         if (tag === "tr") table?.rows.push([]);
         else into = tag === "caption" ? "caption" : "cell";
+        span = Number(attributes.get("rowspan")) || 1;
       } else if (!depth && BLOCKS.has(tag)) flush();
       else text += BLOCKS.has(tag) || tag === "br" ? " " : "";
     },
@@ -177,7 +195,10 @@ export function tables(markup: string | null): Table[] {
         flush();
         if (table?.rows.some((row) => row.some(Boolean))) found.push(table);
         table = null;
-      } else if (depth === 1 ? ["td", "th", "caption"].includes(tag) : !depth && BLOCKS.has(tag)) flush();
+      } else if (depth === 1 ? ["td", "th", "caption"].includes(tag) : !depth && BLOCKS.has(tag)) {
+        flush();
+        if (/^h[1-6]$/.test(tag)) section = heading;
+      }
     },
     text(more) {
       text += more;

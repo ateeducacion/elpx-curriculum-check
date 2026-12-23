@@ -797,8 +797,8 @@ test("the tables of an HTML fragment, with what is over them", () => {
     "<p>Uno</p><h2>Título</h2><table><caption>Pie</caption><tr><th>a<br>b</th><td></td></tr>" +
     "<tr><td><p>c</p><table><tr><td>d</td></tr></table></td></tr></table><table><td>e</table><table></table>";
   expect(tables(html)).toEqual([
-    { heading: "Título", caption: "Pie", rows: [["a b", ""], ["c d"]] },
-    { heading: "", caption: "", rows: [["e"]] },
+    { heading: "Título", section: "Título", caption: "Pie", rows: [["a b", ""], ["c d"]] },
+    { heading: "", section: "", caption: "", rows: [["e"]] },
   ]);
   expect(tables(null)).toEqual([]);
 });
@@ -846,5 +846,70 @@ describe("the corpus", () => {
     expect(reportErrors(answer)).toEqual([]);
     const without = check(resource, pinned, options).results.find(({ rule }) => rule === "SA-010")!;
     expect(without.status).toBe("UNKNOWN");
+  });
+});
+
+describe("found in review", () => {
+  const codes = [A, B];
+  const both = rubric("Rúbrica", { [`${A}`]: officialOf(B), [`${B}`]: officialOf(A) });
+  const own = "Comenta el paisaje.";
+  const header = ["Aspecto", ...LEVELS];
+  const cells = (texts: readonly string[]) => texts.map((text) => `<td>${text}</td>`).join("");
+
+  test("a row that names a criterion is only compared with that one", () => {
+    expect(only([both], { codes })[0]).toStartWith("REVIEW");
+    const numbers = rubric("Rúbrica", { "Criterio 6.1": officialOf(B), "1.1. Analizar": officialOf(A) });
+    expect(only([numbers], { codes })[0]).toStartWith("REVIEW");
+    const right = rubric("Rúbrica", { "Criterio 6.1": officialOf(A), "1.1. Analizar": officialOf(B) });
+    expect(only([right], { codes })[0]).toStartWith("PASS");
+  });
+  test("an aspect of the criterion of another row is unrelated", () => {
+    const attitude = [...MINE.slice(1), "Muestra una actitud positiva en clase."];
+    expect(only([rubric("Rúbrica", { [A]: attitude, [B]: MINE })], { codes })[1]).toContain("«Muestra una actitud");
+    expect(only([rubric("Rúbrica", { [A]: MINE, [B]: attitude })], { codes })[1]).not.toContain("«Muestra una");
+  });
+  test("the heading counts with a line of instructions under it", () => {
+    const under = (heading: string, head: readonly string[]) =>
+      idevice({
+        htmlView: `<h3>${heading}</h3><p>Marca lo que corresponda.</p>${table(head, ["Limpieza", own, own, own, own])}`,
+      });
+    expect(only([under("Autoevaluación", header)])[0]).toStartWith("NOT_APPLICABLE");
+    const written = `<p>Autoevaluación</p>${table(header, ["Limpieza", own, own, own, own])}`;
+    expect(only([idevice({ htmlView: written })])[0]).toStartWith("NOT_APPLICABLE");
+    expect(only([under("Evaluación y autoevaluación", header)])[1]).toContain("«Limpieza»");
+    expect(only([under("Rúbrica", ["", "4", "3", "2", "1"])])[1]).toContain("«Limpieza»");
+    expect(only([under("Rúbrica LOMLOE Canarias", header)])[1]).toContain("no coincide");
+  });
+  test("an official rubric may have numbers over the names of its levels", () => {
+    const html = table(["", "1", "2", "3", "4"], ["Criterio", ...LEVELS], ["6.1", ...officialOf(A)]);
+    expect(only([idevice({ htmlView: html })])[0]).toStartWith("PASS");
+  });
+  test("a cell merged down is also of the next row", () => {
+    const html = `<table><tr>${cells(["Criterio", "Indicador", ...LEVELS])}</tr><tr><td rowspan="2">Paisaje</td>${cells(["Uno", ...MINE])}</tr><tr>${cells(["Dos", ...MINE])}</tr></table>`;
+    expect(tables(html)[0]!.rows.map((row) => row.slice(0, 3))).toEqual([
+      ["Criterio", "Indicador", "Insuficiente"],
+      ["Paisaje", "Uno", MINE[0]!],
+      ["Paisaje", "Dos", MINE[0]!],
+    ]);
+  });
+  test("another number or a weight beside the official descriptors is not the official rubric", () => {
+    for (const [text, status] of [
+      ["Criterio 1.1", "REVIEW"],
+      ["40 %", "REVIEW"],
+      ["Criterio 6.1", "PASS"],
+      // As an official table has it.
+      ["1.1 Valorar la importancia del paisaje como patrimonio natural", "PASS"],
+    ] as const) {
+      const html = table(header, [text], ["Criterio", ...officialOf(A)]);
+      expect([text, only([idevice({ htmlView: html })])[0].split(" ")[0]]).toEqual([text, status]);
+    }
+  });
+  test("a tool under a page of self-assessment is formative", () => {
+    const page = (pageId: string, name: string, parentId: string | null) =>
+      ({ pageId, name, parentId }) as unknown as Page;
+    const pages = [page("p", "Autoevaluación", null), page("g", "Rúbrica", "p")];
+    expect(only([rubric("Rúbrica", { Puntualidad: MINE }, LEVELS, { pageName: "Rúbrica" })], { pages })[0]).toStartWith(
+      "NOT_APPLICABLE",
+    );
   });
 });
