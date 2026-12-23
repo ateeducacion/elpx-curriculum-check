@@ -175,6 +175,21 @@ describe("the labels", () => {
     expect(locatedIn(twins, "Uno (1)")).toBe("v");
   });
 
+  test("with several blocks of the same title, a number that could be of a block or of an iDevice is ambiguous", () => {
+    const page = ["a", "b", "c"].map((id) => ({ ...idevice("Inicio", "Juego", id), blockId: id === "c" ? "2" : "1" }));
+    expect(locatedIn(page, "Juego (2)")).toContain(
+      "escribe el identificador de la que es: «Juego (2)» (text, b), «Juego (3)» (text, c)",
+    );
+    expect(locatedIn(page, "Juego (3)")).toBe("c");
+    expect(locatedIn(page.slice(1), "Juego (2)")).toBe("c");
+  });
+
+  test("a page or an activity without letters or numbers is not the one without title", () => {
+    const page = [idevice("Inicio", "", "a"), idevice("Inicio", "Reto", "b"), idevice("", "Mapa", "c")];
+    expect(locatedIn(page, "?")).toContain("no hay ninguna actividad visible «?»");
+    expect(locatedIn(page, "Mapa", "?")).toContain("no hay ninguna página «?»");
+  });
+
   test("two pages with the same name are not one", () => {
     const pages = [
       { ...idevice("Inicio", "Reto", "a"), pageId: "p1" },

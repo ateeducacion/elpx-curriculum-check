@@ -135,21 +135,30 @@ export function readSheet(name: string, bytes: Uint8Array): Row[] {
  */
 function locate({ idevices }: Package, page: string, activity: string): Idevice | string {
   const byPageId = idevices.filter(({ pageId }) => pageId === page);
-  const inPage = byPageId.length ? byPageId : idevices.filter(({ pageName }) => key(pageName) === key(page));
+  // «?» has an empty key, as what has no name.
+  const named = (name: string, given: string) => key(given) !== "" && key(name) === key(given);
+  const inPage = byPageId.length ? byPageId : idevices.filter(({ pageName }) => named(pageName, page));
   if (!inPage.length) return `no hay ninguna página «${page}» con actividades en el .elpx.`;
   const byId = inPage.find(({ ideviceId }) => ideviceId === activity);
   if (byId) return byId;
   const pages = Object.values(Object.groupBy(inPage, ({ pageId }) => pageId)).map((all = []) =>
     all.filter(({ learnerVisible }) => learnerVisible),
   );
-  const titled = (visible: Idevice[], title: string) =>
-    visible.filter(({ blockName }) => key(blockName) === key(title));
+  const titled = (visible: Idevice[], title: string) => visible.filter(({ blockName }) => named(blockName, title));
+  /** The iDevice with that turn and, if several blocks have the title, those of the block with that turn. */
+  const inTurn = (visible: Idevice[], title: string, turn: number) => {
+    const same = titled(visible, title);
+    const blocks = [...new Set(same.map(({ blockId }) => blockId))];
+    return same.filter((each, n) => n === turn - 1 || (blocks.length > 1 && each.blockId === blocks[turn - 1]));
+  };
   const [, hash, brackets] = /^(?:#(\d+)|\((\d+)\))$/.exec(activity) ?? [];
   const [, title, turn] = /^(.+?) ?\((\d+)\)$/.exec(activity) ?? [];
   // A title may read like a number of another: both are candidates.
   const found = pages.flatMap((visible) => {
-    const numbered = title ? titled(visible, title)[Number(turn) - 1] : visible[Number(hash ?? brackets) - 1];
-    return [...new Set([...titled(visible, activity), ...(numbered ? [numbered] : [])])];
+    const numbered = title
+      ? inTurn(visible, title, Number(turn))
+      : visible.filter((_, n) => n === Number(hash ?? brackets) - 1);
+    return [...new Set([...titled(visible, activity), ...numbered])];
   });
   if (found.length === 1) return found[0]!;
   const nameOf = (idevice: Idevice) => {
