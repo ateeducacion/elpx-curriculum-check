@@ -231,6 +231,8 @@ test("the rows of a grading tool go inside the teacher's fence, and it asks abou
   expect(before).toContain(RULES_TOOLS);
   expect(before).toContain(ANSWER_TOOLS);
   expect(before).not.toContain("Uno propio");
+  // The same as SA-010, or the AI would object to what the check accepts.
+  expect(before).toContain("Si el criterio pide redactar, producir o componer textos escritos, la ortografía");
   // What the checks found is not given to the AI as if it were its own.
   expect(text).not.toContain("SA-010");
 });
