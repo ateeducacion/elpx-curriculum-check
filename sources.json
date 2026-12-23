@@ -4,6 +4,11 @@
     "url": "https://github.com/ateeducacion/curriculo_lomloe_canarias/releases/download/v1.1.5/curriculo.json",
     "sha256": "7ee3b1330a3e3feb52b3ec02c3a169a60ba82f9372efb76358687c2a7176aa27"
   },
+  "rubrics": {
+    "version": "9cb7799",
+    "url": "https://raw.githubusercontent.com/ateeducacion/curriculo_lomloe_canarias/9cb7799a8c48203058e8d5d7ab08392e92fa49f4/datos/rubricas.json",
+    "sha256": "58cdf5c4d780c5d7551348a232d6dd85eeaad34d152081fa1a06d8eb8f1c7a05"
+  },
   "corpus": {
     "version": "0.5.0",
     "url": "https://github.com/ateeducacion/elpx-test-corpus/releases/download/v0.5.0/elpx-test-corpus-v0.5.0.zip",

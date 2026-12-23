@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { extract, fetchSource, SOURCES } from "../src/cli/sources.ts";
 import { type Curriculum, loadCurriculum } from "../src/core/curriculum.ts";
 
-const CACHE = join(import.meta.dir, "../.cache");
+export const CACHE = join(import.meta.dir, "../.cache");
 /** For the hooks that download. */
 export const DOWNLOAD_TIMEOUT = 120_000;
 

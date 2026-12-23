@@ -18,7 +18,7 @@ import { buildSite } from "./build-site.ts";
 const BROWSERS = { chromium, firefox, webkit };
 const temporary = await mkdtemp(join(tmpdir(), "elpx-e2e-"));
 const site = join(temporary, "site");
-await buildSite(site);
+await withRubrics(undefined, () => buildSite(site));
 const compared = join(temporary, "compared");
 await withRubrics(RUBRICS, () => buildSite(compared));
 
