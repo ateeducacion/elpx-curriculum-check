@@ -41,6 +41,38 @@ Con esas etiquetas y la declaración del iDevice `lomloe`, la coordinación rell
 - Los elementos de `tuning` se pueden usar para escribir prompts y ajustar reglas.
 - Los de `evaluation` solo sirven para medir: nunca pasan a `tuning`. Si se usa uno para ajustar algo, se marca en `notes` y se sustituye por otro.
 
+## Guía para docentes
+
+1. **Abrir la plantilla.** Descargad [`plantilla-etiquetado.csv`](../evaluation/plantilla-etiquetado.csv) y abridla con Excel o LibreOffice. Cada docente rellena su propia copia, sin ver la de su pareja ni el informe de la herramienta.
+2. **Escribir una fila por criterio.** Hay que responder a todos los criterios de la materia y el curso del recurso, también a los que no trabaja. Una celda vacía no cuenta como «No»: queda pendiente.
+3. **Guardar como «CSV UTF-8»,** sin cambiar la cabecera, y enviarlo a la coordinación.
+
+| Columna | Qué se escribe |
+| --- | --- |
+| Recurso | El nombre que da la coordinación, igual en todas las filas. |
+| Licencia | Se puede dejar vacía: la comprueba la coordinación. |
+| Tipología | `OA sin evaluación`, `OA con evaluación` o `SA`. Basta con ponerla en una fila de cada recurso. |
+| Criterio | El código, como `SBIG01CE1.1`. |
+| Revisor | Vuestro seudónimo: `R1`, `R2`… |
+| ¿Lo trabaja? | `Sí`, `Parcialmente` o `No`. Cuenta lo que hace el recurso, no lo que dice que hace. |
+| Página y Actividad | El título de la página y el de la actividad, como se ven en el recurso. Con `Sí` son obligatorias. Si no se puede señalar una actividad, dejad las dos vacías y poned `Parcialmente`. |
+| Instrumento, Técnica y Herramienta | Solo en una SA o un OA con evaluación, y en los criterios que trabaja: lo que declara la guía didáctica, esté o no en el recurso. Si no lo dice, `no consta`. |
+| Comentarios | Lo que ayude a entender la respuesta. No se publica. |
+
+- **Varias actividades con el mismo título:** añadid cuál es, contando desde arriba en la página: `Juego (2)`. Si no tiene título, solo el número, con almohadilla: `#3` es la tercera actividad de la página. Contad solo lo que ve el alumnado.
+- **Más de una actividad o de un instrumento para un criterio:** otra fila con el mismo recurso, criterio y revisor. No hace falta repetir la respuesta.
+- **En un OA sin evaluación,** mirad si las actividades trabajan el criterio (la parte que indica la justificación). No se le exige evaluación ni la marca «Parcial».
+- **No escribáis** nombres, correos, centros ni datos del alumnado, y no peguéis fotos ni capturas.
+
+Ejemplo **ficticio** (el recurso no existe):
+
+| Recurso | Tipología | Criterio | Revisor | ¿Lo trabaja? | Página | Actividad | Instrumento | Técnica | Herramienta |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Recurso inventado | SA | SBIG01CE1.1 | R1 | Sí | Comprueba lo aprendido | Juego (2) | Cuaderno de campo | Análisis de producciones | no consta |
+| Recurso inventado | | SBIG01CE1.2 | R1 | No | | | | | |
+
+**Si los dos no coincidís,** no cambiéis las respuestas. La coordinación pasa la lista de diferencias a una tercera persona, que rellena otra copia **solo** con esas filas, con su seudónimo. Si la diferencia es la tipología, basta una fila con el recurso, la tipología y el revisor.
+
 ## Negativos por mutación
 
 Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/lomloe-with-quiz`: con el alcance `SBIG01`, ese caso da PASS en todas las reglas. Las cuatro últimas usan los casos de OA y SA de la v0.5.0: `valid/oa-sin-evaluacion` y `valid/sa-instrumentos-fuera`.
@@ -79,9 +111,33 @@ Parten de casos del corpus fijado en `sources.json`. Casi todas usan `valid/loml
 ## Cómo añadir un recurso
 
 1. Comprobar la licencia y que no tenga datos personales.
-2. Calcular su SHA-256 (`shasum -a 256 recurso.elpx`) y asignar el `split`.
-3. Recoger las etiquetas de los dos revisores y resolver los desacuerdos.
-4. Añadir la entrada a `evaluation/resources.json` (se crea con el primer recurso) y ejecutar `bun run test`. El test valida contra el esquema todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.
+2. Guardar el `.elpx` en una carpeta local que no entra en Git, como `local/recursos/`, y añadirlo a su `recursos.json`, con lo que no deciden los docentes. El `split` se asigna aquí, **antes** de ejecutar nada sobre el recurso:
+
+   ```json
+   [
+     {
+       "name": "Recurso inventado",
+       "file": "inventado.elpx",
+       "id": "res/inventado",
+       "split": "evaluation",
+       "license": "CC-BY-SA-4.0",
+       "redistributable": true,
+       "scope": ["SBIG01"],
+       "reviewers": ["R1", "R2"]
+     }
+   ]
+   ```
+
+   `name` es lo que los docentes escriben en «Recurso»; `reviewers`, los dos que revisan (cualquier otro seudónimo es quien decide). También admite `url`, `notes`, `options` y `expected`.
+3. Con las hojas de los docentes, ejecutar:
+
+   ```bash
+   bun scripts/annotations.ts local/recursos local/R1.csv local/R2.csv
+   ```
+
+   Con algún error (un criterio que no existe, una actividad que no se encuentra o que puede ser varias, un `Sí` sin actividad…) no escribe nada. Lo que falta por responder o por decidir sale como pendiente, y ese recurso no se escribe. Los completos van a `evaluation/resources.json`, con el SHA-256 y los identificadores de página e iDevice. Los comentarios no se copian. Donde el docente escribe la actividad, la coordinación puede poner el identificador del iDevice que da el mensaje; hace falta si está oculta para el alumnado, si hay dos páginas con el mismo nombre o si un título se confunde con un número. En «Página» también vale el identificador de la página.
+4. Rellenar `expected` en `recursos.json` con esas etiquetas, comprobarlo con los revisores y repetir el comando. Mientras falte, las reglas de ese recurso no se miden. Al repetir, `expected`, `notes`, `options` y `url` salen de `recursos.json`: si solo están en `resources.json`, el comando avisa y no escribe nada. Tampoco admite el mismo `.elpx` con otro `id`.
+5. Revisar el cambio, que será público, y ejecutar `bun run test`: valida todos los ficheros de `evaluation/` y rechaza las entradas incompletas o con identificadores repetidos.
 
 ## Medir
 

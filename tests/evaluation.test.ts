@@ -51,10 +51,6 @@ test("a fixed finding is not also expected", () => {
   }
 });
 
-test("the labels only name rules of the report", () => {
-  for (const { rule } of LABELS.flatMap(({ expected }) => expected)) expect(SCHEMA_RULES).toContain(rule);
-});
-
 test("both splits are used and most items are kept for evaluation", () => {
   const { tuning = [], evaluation = [] } = Object.groupBy(LABELS, ({ split }) => split);
   expect(tuning.length).toBeGreaterThan(0);
@@ -235,6 +231,7 @@ test("every file of the evaluation set is valid, with ids of its own and no made
   const all = (await Promise.all(files.map((file) => Bun.file(join(EVALUATION, file)).json()))).flat();
   expect(labelProblems(all)).toEqual([]);
   expect(all.filter((label) => label.source.synthetic)).toEqual([]);
+  for (const { rule } of all.flatMap(({ expected = [] }) => expected)) expect(SCHEMA_RULES).toContain(rule);
 });
 
 describe("the agreement between reviewers", () => {
