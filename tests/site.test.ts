@@ -8,6 +8,7 @@ import { SOURCES } from "../src/cli/sources.ts";
 import { sha256 } from "../src/core/elpx.ts";
 import { SELF_OR_PEER_NOTE } from "../src/core/rules/assessment.ts";
 import { DOWNLOAD_TIMEOUT, loadCorpus } from "./corpus.ts";
+import { RUBRICS, withRubrics } from "./official.ts";
 
 const WEB = join(import.meta.dir, "../web");
 const page = await Bun.file(join(WEB, "index.html")).text();
@@ -17,7 +18,7 @@ let site: string;
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "elpx-site-"));
   site = join(dir, "site");
-  await buildSite(site);
+  await withRubrics(undefined, () => buildSite(site));
 }, DOWNLOAD_TIMEOUT);
 afterAll(() => rm(dir, { recursive: true }));
 const hash = async (name: string) => sha256(await Bun.file(join(site, name)).bytes());
@@ -27,6 +28,7 @@ test("the site has the page, the checker and the pinned data, and nothing else",
   expect(names.sort()).toEqual(
     [...(await readdir(WEB)), "data", "examples", "licenses.txt", "site.json", "worker.js"].sort(),
   );
+  expect(await readdir(join(site, "data"))).toEqual(["curriculo.json"]);
   expect(await hash("data/curriculo.json")).toBe(SOURCES.curriculum.sha256);
   const { cases } = await loadCorpus();
   for (const [name, id] of Object.entries(EXAMPLES)) {
@@ -37,6 +39,14 @@ test("the site has the page, the checker and the pinned data, and nothing else",
     corpus: SOURCES.corpus.version,
     examples: EXAMPLES,
   });
+});
+
+test("the official rubrics are in the site, and site.json says so, if sources.json has them", async () => {
+  const other = join(dir, "rubrics");
+  await withRubrics(RUBRICS, () => buildSite(other));
+  expect(await sha256(await Bun.file(join(other, "data/rubricas.json")).bytes())).toBe(RUBRICS.sha256);
+  expect(await Bun.file(join(other, "site.json")).json()).toMatchObject({ rubrics: RUBRICS.version });
+  await rm(other, { recursive: true });
 });
 
 test("the checker is one file that asks for nothing outside, with the notices of what it includes", async () => {

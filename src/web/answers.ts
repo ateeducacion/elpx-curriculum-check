@@ -4,6 +4,7 @@ import { readPackage } from "../core/elpx.ts";
 import { ElpxError } from "../core/errors.ts";
 import { type ReadError, render } from "../core/markdown.ts";
 import { buildPrompt } from "../core/prompt.ts";
+import type { Rubrics } from "../core/rubrics.ts";
 import { check, type Report } from "../core/rules/index.ts";
 import { PREFIX } from "../core/rules/lomloe.ts";
 
@@ -64,12 +65,13 @@ export function details(report: Report, { nodes }: Curriculum): Details {
   );
 }
 
-async function answerCheck(request: CheckRequest, curriculum: Curriculum): Promise<Answer> {
+async function answerCheck(request: CheckRequest, curriculum: Curriculum, rubrics: Rubrics | null): Promise<Answer> {
   const { id, bytes, scope, resourceType = "auto", includesEvaluation = false, glossary } = request;
   try {
     const pkg = await readPackage(new Uint8Array(bytes));
-    const report = check(pkg, curriculum, { scope, resourceType, includesEvaluation, glossary: glossary || null });
-    const prompt = buildPrompt(pkg, report, curriculum);
+    const options = { scope, resourceType, includesEvaluation, glossary: glossary || null };
+    const report = check(pkg, curriculum, options, rubrics);
+    const prompt = buildPrompt(pkg, report, curriculum, undefined, rubrics);
     return { type: "result", id, report, markdown: render(report), details: details(report, curriculum), prompt };
   } catch (error) {
     if (!(error instanceof ElpxError)) throw error;
@@ -78,17 +80,34 @@ async function answerCheck(request: CheckRequest, curriculum: Curriculum): Promi
   }
 }
 
-/** Answers every request, in the order they come. The curriculum is loaded once; if that fails, the next one retries. */
-export function answerer(load: () => Promise<Curriculum>): (request: PageRequest) => Promise<Answer> {
+/**
+ * Answers every request, in the order they come. The curriculum is loaded once; if that fails, the next one retries.
+ *
+ * The official rubrics are asked for once it is ready, not to delay it, and before any file, to review without connection
+ * later. A review waits for them; without them it goes on, SA-010 says that it did not compare, and the next one retries.
+ */
+export function answerer(
+  load: () => Promise<Curriculum>,
+  loadOfficial: () => Promise<Rubrics | null> = async () => null,
+): (request: PageRequest) => Promise<Answer> {
   let curriculum: Promise<Curriculum> | null = null;
+  let rubrics: Promise<Rubrics | null> | null = null;
+  const official = () =>
+    (rubrics ??= loadOfficial().catch(() => {
+      rubrics = null;
+      return null;
+    }));
   return async (request) => {
     try {
       const loaded = await (curriculum ??= load().catch((error: unknown) => {
         curriculum = null;
         throw error;
       }));
-      if (request.type === "init") return { type: "ready", subjects: subjects(loaded) };
-      return await answerCheck(request, loaded);
+      if (request.type === "init") {
+        void official();
+        return { type: "ready", subjects: subjects(loaded) };
+      }
+      return await answerCheck(request, loaded, await official());
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return { type: "failure", ...("id" in request ? { id: request.id } : {}), message };

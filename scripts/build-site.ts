@@ -1,8 +1,8 @@
 /**
  * Builds the static web app: bun scripts/build-site.ts _site
  *
- * The page runs the checker in the browser. Everything it loads comes from the site itself: the curriculum and the
- * examples come from sources.json and are checked by SHA-256.
+ * The page runs the checker in the browser. Everything it loads comes from the site itself: the curriculum, the official
+ * rubrics, if there are, and the examples come from sources.json and are checked by SHA-256.
  */
 import { cp, mkdir, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -35,11 +35,20 @@ export async function buildSite(path: string): Promise<void> {
 
   await mkdir(join(next, "data"));
   await cp(await fetchSource(SOURCES.curriculum, join(CACHE, "sources")), join(next, "data/curriculo.json"));
+  if (SOURCES.rubrics) {
+    await cp(await fetchSource(SOURCES.rubrics, join(CACHE, "sources")), join(next, "data/rubricas.json"));
+  }
   const corpus = await extract(SOURCES.corpus, CACHE, "corpus");
   for (const [name, id] of Object.entries(EXAMPLES)) {
     await cp(join(corpus, `corpus/${id}.elpx`), join(next, `examples/${name}.elpx`));
   }
-  const versions = { curriculum: SOURCES.curriculum.version, corpus: SOURCES.corpus.version, examples: EXAMPLES };
+  // Without rubrics, no `rubrics`: the worker does not ask for them.
+  const versions = {
+    curriculum: SOURCES.curriculum.version,
+    corpus: SOURCES.corpus.version,
+    rubrics: SOURCES.rubrics?.version,
+    examples: EXAMPLES,
+  };
   await Bun.write(join(next, "site.json"), JSON.stringify(versions));
   await rm(out, { recursive: true, force: true });
   await rename(next, out);

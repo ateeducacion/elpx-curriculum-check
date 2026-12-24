@@ -6,6 +6,7 @@ import { loadCurriculum } from "../core/curriculum.ts";
 import { LIMITS, readPackage } from "../core/elpx.ts";
 import { ElpxError } from "../core/errors.ts";
 import { type ReadError, render } from "../core/markdown.ts";
+import { loadRubrics } from "../core/rubrics.ts";
 import { check, type Report } from "../core/rules/index.ts";
 import { fetchSource, SOURCES } from "./sources.ts";
 
@@ -91,13 +92,17 @@ export async function main(argv: string[], out: Stream, err: Stream): Promise<nu
       out.write(args.format === "markdown" ? render(data) : `${JSON.stringify(data, null, 2)}\n`);
     const curriculumPath = args.curriculum ?? (await fetchSource(SOURCES.curriculum, CACHE));
     const curriculum = await loadCurriculum(await Bun.file(curriculumPath).bytes());
+    const rubrics = SOURCES.rubrics
+      ? await loadRubrics(await Bun.file(await fetchSource(SOURCES.rubrics, CACHE)).bytes())
+      : null;
     try {
-      const report = check(await readResource(args.path), curriculum, {
+      const options = {
         scope: args.scope,
         resourceType: args.type,
         includesEvaluation: args["includes-evaluation"],
         glossary: args.glossary ?? null,
-      });
+      };
+      const report = check(await readResource(args.path), curriculum, options, rubrics);
       print(report);
       return report.results.some(({ status }) => status === "FAIL") ? 1 : 0;
     } catch (error) {

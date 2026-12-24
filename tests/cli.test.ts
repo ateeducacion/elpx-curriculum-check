@@ -4,9 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../src/cli/main.ts";
 import { LIMITS } from "../src/core/elpx.ts";
+import { CODE, graded, RUBRICS, withRubrics } from "./official.ts";
 import { zip } from "./zip.ts";
 
 const nodes = [
+  {
+    ...{ id: `crit:${CODE}`, tipo: "CriterioEvaluacion", notation: CODE, materia_curso: "asig:X01" },
+    definition: "Valorar la importancia del paisaje.",
+  },
   { id: "asig:X01", tipo: "MateriaCurso", notation: "X01", prefLabel: "Materia" },
   {
     id: "crit:X01CE1.1",
@@ -95,6 +100,27 @@ test("the options reach the rules", async () => {
   expect((await report(at("ok.elpx"))).resourceType.declared).toBeNull();
   expect((await report(at("ok.elpx"), "--glossary", "general")).glossary).toBe("general");
   expect((await run(at("ok.elpx"), ...curriculum, "--format", "markdown")).out).toStartWith("# Informe de alineación");
+});
+
+test("SA-010 compares with the official rubrics if sources.json has them, and says so if not", async () => {
+  await writeFile(at("graded.elpx"), graded);
+  const tool = async () => {
+    const { results } = await report(at("graded.elpx"), "--type", "oa", "--includes-evaluation");
+    return results.find(({ rule }: { rule: string }) => rule === "SA-010");
+  };
+  expect(await withRubrics(RUBRICS, tool)).toMatchObject({ status: "PASS", target: `crit:${CODE}` });
+  expect(await withRubrics(undefined, tool)).toMatchObject({
+    status: "REVIEW",
+    message: expect.stringContaining("No se dispone de la rúbrica oficial"),
+  });
+});
+
+test("rubrics that are not the pinned ones are an error, not a report without them", async () => {
+  const { code, out, err } = await withRubrics({ ...RUBRICS, sha256: "0".repeat(64) }, () =>
+    run(at("ok.elpx"), ...curriculum),
+  );
+  expect([code, out]).toEqual([2, ""]);
+  expect(err).toContain("SHA-256 mismatch");
 });
 
 test("wrong arguments say why and how it is used, and exit with 2", async () => {
