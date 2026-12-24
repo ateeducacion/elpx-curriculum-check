@@ -656,6 +656,13 @@ export async function problems(mutants: Record<string, Mutant[]> = MUTANTS, exem
   return found;
 }
 
+/** Part K of N («1/3»), for N machines. They are dealt one by one, so the slow ones of a file do not go together. */
+export function part<T>(all: T[], which: string): T[] {
+  const [, k, n] = (/^(\d+)\/(\d+)$/.exec(which) ?? []).map(Number);
+  if (!k || !n || k > n) throw new Error(`--part takes K/N, with K from 1 to N, not «${which}»`);
+  return all.filter((_, index) => index % n === k - 1);
+}
+
 export type Verdict = "killed" | "SURVIVED" | "BROKEN";
 
 /** What the exit codes of loading the modules and running the tests say; null is a run that was cut. */
