@@ -35,6 +35,11 @@ export const RULES_ADVICE = `Sobre las «Recomendaciones para el profesorado»: 
 /** Not for an OA without assessment, which declares none of this. */
 export const RULES_ADVICE_ASSESSMENT = `Si lo que produce el alumnado, una técnica o el soporte con el que se valora solo aparece en ellas, señálalo como pendiente de llevar a la evaluación de la guía, no como declarado.`;
 
+/** Only when a tool the teacher grades with can be read. The words suit both vocabularies. */
+export const TOOLS_TITLE = `## Rúbricas y listas de cotejo con las que se califica`;
+
+export const RULES_TOOLS = `Rúbricas y listas de cotejo del profesorado: al final de la guía docente van las filas y los descriptores de aquello con lo que se califica. Solo deben valorar los aprendizajes que describe el criterio. Compara cada fila con el texto oficial de su criterio y señala, con cita literal, las que no tengan relación con él: por ejemplo, la puntualidad, la limpieza, la presentación, la actitud o la ortografía cuando el criterio no las menciona. Si el criterio pide redactar, producir o componer textos escritos, la ortografía cuenta como incluida aunque no la nombre. Si no consta a qué criterio corresponde una tabla, dilo y no lo supongas. Si arriba aparece la rúbrica oficial del criterio, di en qué se aparta la del recurso; si no aparece, no afirmes que es o no es la oficial. Los puntos del 1 al 4 son los cuatro niveles de logro, no una ponderación. Las de autoevaluación y coevaluación son formativas y no van aquí. Es tu opinión, aparte de las comprobaciones automáticas del revisor.`;
+
 export const RULES_METACOGNITION = `Metacognición: en un OA o una SA comprueba que hay al menos un momento visible en el que el alumnado reflexione sobre su propio aprendizaje: qué ha aprendido, cómo, qué dificultades ha encontrado, qué estrategias le han ayudado o qué cambiaría. Identifica la página y la actividad concreta. Una mención a la metacognición no es una actividad, y el título de la página, un texto curricular o una recomendación para el profesorado no son prueba suficiente. Distínguelo de comprobar conocimientos, de una autoevaluación o coevaluación que solo puntúa y de una recomendación docente; una autoevaluación o una coevaluación solo cuentan si su contenido invita de verdad a esa reflexión. No exijas una actividad de metacognición por cada criterio, saber o bloque: basta una en la propuesta. No la uses para calificar. Si una actividad no se puede interpretar, dilo en «Límites» en vez de afirmar que no existe.`;
 
 export const RULES_ASSESSMENT = `11. Distingue el instrumento (lo que produce el alumnado: una exposición, una maqueta, un cuaderno), la técnica (cómo recoge la información el profesorado: análisis de producciones, observación sistemática, encuesta, entrevista) y la herramienta (con qué valora el logro: rúbrica, lista de cotejo, escala de valoración, diana).
@@ -64,6 +69,9 @@ Una tabla por criterio: Criterio | Instrumento | Dónde se realiza (en qué pág
 
 export const ANSWER_ASSESSMENT_GENERAL = `### Evaluación
 Una tabla por criterio: Criterio | Lo que produce el alumnado | Dónde se realiza (en qué página del recurso o fuera) | Cómo recoge la información el profesorado | Con qué valora el logro. Lo que no conste, «no consta».`;
+
+export const ANSWER_TOOLS = `### Qué valora cada rúbrica o lista de cotejo
+Una tabla, una fila por cada fila de la rúbrica o lista: Tabla | Fila (cita literal) | Criterio | ¿Valora lo que describe el criterio? (sí, en parte, no o no se sabe) | Por qué.`;
 
 export const ANSWER_TAIL = `### Fundamento normativo
 Las normas en que te apoyas, con su denominación oficial, localización y enlace.

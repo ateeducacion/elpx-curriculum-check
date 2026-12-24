@@ -555,6 +555,20 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["a page name may inject HTML", '.replaceAll("<", "&lt;")', ""],
   ],
   "core/prompt.ts": [
+    [
+      "the rows of a grading tool are not asked about",
+      "assessed && isDeclared ? gradingTools",
+      "!isDeclared ? gradingTools",
+    ],
+    ["an OA without assessment is asked about its tools", "assessed && isDeclared ?", "isDeclared ?"],
+    ["a merged cell of a tool is not in the prompt", "...rest.map((text) =>", "...[].map((text) =>"],
+    ["a row may write a fence marker", "cut(withoutMarkers(describeTools(tools))", "cut(describeTools(tools)"],
+    ["official rubrics go into every prompt", "if (tools.length && rubrics && !general)", "if (rubrics && !general)"],
+    [
+      "the rubrics of Canarias are official elsewhere",
+      "if (tools.length && rubrics && !general)",
+      "if (tools.length && rubrics)",
+    ],
     ["an iDevice's JSON reaches the prompt without the depth limit", "= loadJson(", "= JSON.parse("],
     ["an OA without assessment is asked about techniques and tools", 'type === "oa" && !assessed ?', "false ?"],
     ["teacher recommendations lose their label in the prompt", '"Recomendación para el profesorado: "', '""'],
