@@ -1,0 +1,2 @@
+# Same line endings on every system: scripts/mutants.ts looks for exact text of several lines in the sources.
+* text=auto eol=lf
