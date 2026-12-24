@@ -10,7 +10,7 @@ const FIXTURE = join(import.meta.dir, "fixtures/rubrics.json");
 const bytes = await Bun.file(FIXTURE).bytes();
 export const rubrics = await loadRubrics(bytes);
 export const RUBRICS: Source = {
-  version: rubrics.version,
+  version: "fixture",
   url: pathToFileURL(FIXTURE).href,
   sha256: await sha256(bytes),
 };

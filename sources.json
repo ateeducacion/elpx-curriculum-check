@@ -1,8 +1,13 @@
 {
   "curriculum": {
-    "version": "1.1.5",
-    "url": "https://github.com/ateeducacion/curriculo_lomloe_canarias/releases/download/v1.1.5/curriculo.json",
-    "sha256": "7ee3b1330a3e3feb52b3ec02c3a169a60ba82f9372efb76358687c2a7176aa27"
+    "version": "1.1.7",
+    "url": "https://github.com/ateeducacion/curriculo_lomloe_canarias/releases/download/v1.1.7/curriculo.json",
+    "sha256": "5f47b274311a80fd7f2d5610bd41adabcd98ee1cbae6b97e1f8362aa9097da1c"
+  },
+  "rubrics": {
+    "version": "1.1.7",
+    "url": "https://github.com/ateeducacion/curriculo_lomloe_canarias/releases/download/v1.1.7/rubricas.json",
+    "sha256": "062083e87f46b14aa86f356df53dcf331effeb2f4c9fecde590e45f5253d71f6"
   },
   "corpus": {
     "version": "0.5.0",

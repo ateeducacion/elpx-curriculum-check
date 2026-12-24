@@ -179,7 +179,6 @@ const TEACHER_END = "<<<FIN DE LA GUÍA DOCENTE>>>";
 const OFFICIAL = ["Oficial uno.", "Oficial dos.", "Oficial tres.", "Oficial cuatro."];
 const LEVELS = ["Insuficiente", "Suficiente/Bien", "Notable", "Sobresaliente"];
 const rubrics: Rubrics = {
-  version: "1",
   sha256: "0",
   byCriterion: new Map(
     ["X01CE1.1", "X01CE1.2"].map((code) => [
