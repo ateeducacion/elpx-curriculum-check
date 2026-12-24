@@ -1,6 +1,8 @@
 /** Orientations for the assessment of a learning situation (SA). Never a FAIL. */
+import type { Curriculum } from "../curriculum.ts";
 import type { Idevice, Package } from "../elpx.ts";
 import { collapse, cutAtSpace, escape, fold, length, rx, strip } from "../py.ts";
+import type { Rubrics } from "../rubrics.ts";
 import { hasSelfOrPeer, SELF_OR_PEER, SELF_OR_PEER_NOTE } from "./assessment.ts";
 import { checkMetacognition } from "./oa.ts";
 import { type Result, result, unique, where } from "./result.ts";
@@ -9,9 +11,12 @@ import {
   isTeacherAdvice,
   isUnwrittenChecklist,
   type Paragraph,
+  TOOL_FIRST,
   TOOL_OR_SELF,
+  TOOLS,
   visibleActivities,
 } from "./text.ts";
+import { checkTools } from "./tools.ts";
 
 export type Glossary = "canarias" | "general";
 
@@ -55,12 +60,9 @@ const MESSAGES = {
 } as const;
 
 /**
- * Vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools are what
+ * Vocabulary, matched on lowercase text without accents. Instruments are what learners produce; tools (TOOLS) are what
  * teachers use to value them; techniques are how teachers gather the information.
  */
-const TOOL_NAMES = "\\brubricas?\\b|\\blistas? de cotejo\\b|\\bescalas? de valoracion\\b|\\bdianas?\\b";
-const TOOLS = rx(TOOL_NAMES);
-const TOOL_FIRST = rx(`^(?:${TOOL_NAMES})`);
 const TECHNIQUES = rx(
   "\\banalisis de (las )?producciones\\b|\\bobservacion sistematica\\b|\\bencuestas?\\b|\\bcuestionarios?\\b" +
     "|\\bentrevistas?\\b",
@@ -85,7 +87,7 @@ const OUTSIDE = rx(
     "|\\bcartel|\\bdramatizacion|\\bexperimento|\\ben clase\\b|\\bfuera del recurso\\b|\\ben papel\\b" +
     "|\\bpropuesta de conservacion\\b",
 );
-const ARTICLE = rx("^(?:el|la|los|las|un|una|unos|unas)\\s+");
+export const ARTICLE = rx("^(?:el|la|los|las|un|una|unos|unas)\\s+");
 const DESCRIBED = rx("\\b(?:descrit[ao]|mencionad[ao]|explicad[ao]|referid[ao]|citad[ao])\\b");
 /** «de la página X»: a masked page name that the instrument calls a page. */
 const CALLED_PAGE = rx("\\bpagina\\W*\\0(\\d+)\\0", "g");
@@ -205,22 +207,24 @@ function assessmentRows(declared: readonly Declared[], criteria: readonly string
   });
 }
 
-export const SA_RULES = Array.from({ length: 9 }, (_, n) => `SA-00${n + 1}`);
+export const SA_RULES = Array.from({ length: 10 }, (_, n) => `SA-${`${n + 1}`.padStart(3, "0")}`);
 /**
  * Those about assessment, which also apply to an OA that includes it. SA-006 (variety of instruments) is a requirement
  * of an SA, not of an OA with assessment.
  */
-export const SA_ASSESSMENT = ["SA-003", "SA-004", "SA-005", "SA-007", "SA-009"];
+export const SA_ASSESSMENT = ["SA-003", "SA-004", "SA-005", "SA-007", "SA-009", "SA-010"];
 const PENDING = " Aparece en las recomendaciones para el profesorado: llévalo a la evaluación de la guía didáctica.";
 const PENDING_INSTRUMENTS =
   " Las recomendaciones para el profesorado nombran instrumentos: llévalos a la evaluación de la guía didáctica.";
 
-/** SA-001 to SA-009, and what each criterion is assessed with. */
+/** SA-001 to SA-010, and what each criterion is assessed with. */
 export function checkSa(
   pkg: Package,
   texts: readonly Paragraph[],
   criteria: readonly string[],
   glossary: Glossary,
+  nodes: Curriculum["nodes"],
+  rubrics: Rubrics | null,
 ): { results: Result[]; assessment: AssessmentRow[] } {
   const words = MESSAGES[glossary];
   // Recommendations are teacher context: they never declare the SA's assessment. They are read only for terminology
@@ -287,6 +291,7 @@ export function checkSa(
     // One visible reflection on the learning process is enough: the same check as OA-004.
     checkMetacognition("SA-008", pkg),
     checkInIdevice([...declared, ...advised], words),
+    ...checkTools(pkg, teacherText, { criteria, nodes, rubrics, glossary, note }),
   ];
   return { results, assessment: assessmentRows(declared, criteria) };
 }

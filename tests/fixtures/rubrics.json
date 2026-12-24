@@ -1,0 +1,60 @@
+{
+  "version": "0.0.0-fixture",
+  "niveles": [
+    "Insuficiente",
+    "Suficiente/Bien",
+    "Notable",
+    "Sobresaliente"
+  ],
+  "fuentes": {
+    "eso-biologia": {
+      "titulo": "Rúbricas de Biología y Geología (ESO)",
+      "url": "https://www.gobiernodecanarias.org/cmsgob1/export/sites/educacion/web/_galerias/descargas/rubricas/eso-2025/20250515_rubricas-secundaria-biologiaygeologia.odt",
+      "sha256": "516ebfc97299352a21603367f8f8f2488879422be036605a5b0b3f46a16f2a98"
+    },
+    "primaria-conocimiento-3": {
+      "titulo": "Rúbricas de Conocimiento del Medio Natural, Social y Cultural (tercer ciclo de Primaria)",
+      "url": "https://www.gobiernodecanarias.org/cmsgob1/export/sites/educacion/web/_galerias/descargas/rubricas/primaria-2025/20250515_rubricas-primaria-conocimientodelmedio-tercer-ciclo.odt",
+      "sha256": "501331adfbfbfe022982386bab7e79ccea9bc0e579ce71fe8e34c553c60707a8"
+    }
+  },
+  "rubricas": [
+    {
+      "criterios": [
+        "crit:SBIG01CE1.1"
+      ],
+      "fuente": "eso-biologia",
+      "descriptores": [
+        "Explica con mínima precisión conceptos y procesos biológicos y geológicos interpretando información con incorrecciones relevantes con actitud abierta en diferentes formatos (gráficos, tablas, diagramas, fórmulas, esquemas, símbolos), con el fin de elaborar conclusiones y compartir conocimiento con actitud cooperativa y respetuosa.",
+        "Explica conceptos y procesos biológicos y geológicos interpretando información con actitud abierta en diferentes formatos (gráficos, tablas, diagramas, fórmulas, esquemas, símbolos), con el fin de elaborar conclusiones y compartir conocimiento con actitud cooperativa y respetuosa.",
+        "Explica con precisión conceptos y procesos biológicos y geológicos interpretando información de manera correcta, con actitud abierta, en diferentes formatos (gráficos, tablas, diagramas, fórmulas, esquemas, símbolos), con el fin de elaborar conclusiones y compartir conocimiento con actitud cooperativa y respetuosa.",
+        "Explica con máxima precisión conceptos y procesos biológicos y geológicos interpretando información con plena corrección, con actitud abierta, en diferentes formatos (gráficos, tablas, diagramas, fórmulas, esquemas, símbolos), con el fin de elaborar conclusiones y compartir conocimiento con actitud cooperativa y respetuosa."
+      ]
+    },
+    {
+      "criterios": [
+        "crit:SBIG01CE6.1"
+      ],
+      "fuente": "eso-biologia",
+      "descriptores": [
+        "Valora de forma superficial la importancia del paisaje de las islas Canarias como patrimonio natural a través del estudio de algunos ecosistemas y analiza sin suficiente detalle, mediante el uso de diferentes estrategias para resolver problemas, la fragilidad de los elementos que lo componen, comprendiendo con dificultad las relaciones sistémicas de interdependencia, ecodependencia e interconexión, con el fin de planificar acciones preventivas fundamentadas científicamente y relacionadas con los impactos generados por el ser humano en el medio ambiente y los seres vivos, adoptando una postura crítica ante las alteraciones del medio natural.",
+        "Valora la importancia del paisaje de las islas Canarias como patrimonio natural a través del estudio de algunos ecosistemas y analiza, mediante el uso de diferentes estrategias para resolver problemas, la fragilidad de los elementos que lo componen, comprendiendo las relaciones sistémicas de interdependencia, ecodependencia e interconexión, con el fin de planificar acciones preventivas fundamentadas científicamente y relacionadas con los impactos generados por el ser humano en el medio ambiente y los seres vivos, adoptando una postura crítica ante las alteraciones del medio natural.",
+        "Valora con profundidad la importancia del paisaje de las islas Canarias como patrimonio natural a través del estudio de algunos ecosistemas y analiza de forma detallada, mediante el uso de diferentes estrategias para resolver problemas, la fragilidad de los elementos que lo componen, comprendiendo con facilidad las relaciones sistémicas de interdependencia, ecodependencia e interconexión, con el fin de planificar acciones preventivas fundamentadas científicamente y relacionadas con los impactos generados por el ser humano en el medio ambiente y los seres vivos, adoptando una postura crítica ante las alteraciones del medio natural.",
+        "Valora con amplia profundidad la importancia del paisaje de las islas Canarias como patrimonio natural a través del estudio de algunos ecosistemas y analiza de forma muy detallada, mediante el uso de diferentes estrategias para resolver problemas, la fragilidad de los elementos que lo componen, comprendiendo con facilidad destacable las relaciones sistémicas de interdependencia, ecodependencia e interconexión, con el fin de planificar acciones preventivas fundamentadas científicamente y relacionadas con los impactos generados por el ser humano en el medio ambiente y los seres vivos, adoptando una postura crítica ante las alteraciones del medio natural."
+      ]
+    },
+    {
+      "criterios": [
+        "crit:PC9N05CE5.1",
+        "crit:PC9N06CE5.1"
+      ],
+      "fuente": "primaria-conocimiento-3",
+      "descriptores": [
+        "Identifica y analiza con falta de claridad y con incorreciones relevantes las características, la organización y las propiedades fundamentales de los elementos del medio natural, social y cultural, partiendo de la biodiversidad del archipiélago canario, a través de la indagación, la búsqueda guiada de información sencilla evaluando su fiabilidad y utilidad, y el pensamiento científico de manera ineficaz, empleando de modo poco pertinente algunas estrategias para resolver problemas, reflexionando superficialmente sobre las soluciones obtenidas y utilizando con escasa frecuencia las herramientas, los instrumentos y los procesos adecuados impidiendo transmitir y compartir los conocimientos en diferentes formatos.",
+        "Identifica y analiza las características, la organización y las propiedades de los elementos fundamentales del medio natural, social y cultural, partiendo de la biodiversidad del archipiélago canario, a través de la indagación, la búsqueda guiada de información sencilla evaluando su fiabilidad y utilidad, y el pensamiento científico, empleando algunas estrategias para resolver problemas, reflexionando sobre las soluciones obtenidas y utilizando las herramientas, los instrumentos y los procesos adecuados para transmitir y compartir los conocimientos en diferentes formatos.",
+        "Identifica y analiza con claridad y corrección las características, la organización y las propiedades fundamentales de los elementos del medio natural, social y cultural, partiendo de la biodiversidad del archipiélago canario, a través de la indagación, la búsqueda guiada de información sencilla evaluando su fiabilidad y utilidad, y el pensamiento científico con eficacia, empleando de modo muy pertinente algunas estrategias para resolver problemas, reflexionando con detalle sobre las soluciones obtenidas y utilizando habitualmente las herramientas, los instrumentos y los procesos adecuados para transmitir y compartir los conocimientos en diferentes formatos.",
+        "Identifica y analiza con total corrección y precisión las características, la organización y las propiedades fundamentales de los elementos del medio natural, social y cultural, partiendo de la biodiversidad del archipiélago canario, a través de la indagación, la búsqueda guiada de información sencilla evaluando su fiabilidad y utilidad, y el pensamiento científico con destacada eficacia, empleando de modo altamente pertinente y riguroso algunas estrategias para resolver problemas, reflexionando con profundidad sobre las soluciones obtenidas y utilizando siempre las herramientas, los instrumentos y los procesos adecuados para transmitir y compartir los conocimientos en diferentes formatos."
+      ]
+    }
+  ]
+}

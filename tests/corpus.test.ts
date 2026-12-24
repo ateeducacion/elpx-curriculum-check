@@ -59,10 +59,16 @@ test("the schema lists exactly the rules there are", async () => {
 const oa = { resourceType: "oa" };
 const sa = { resourceType: "sa" };
 const each = (prefix: string, count: number, status: string) =>
-  Object.fromEntries(Array.from({ length: count }, (_, n) => [`${prefix}-00${n + 1}`, status]));
+  Object.fromEntries(Array.from({ length: count }, (_, n) => [`${prefix}-${String(n + 1).padStart(3, "0")}`, status]));
 const FINISHED = { "TERM-001": "PASS", "TPL-001": "PASS", "CUR-006": "PASS" };
-const OA_ONLY = { ...FINISHED, ...each("OA", 5, "PASS"), ...each("SA", 9, "NOT_APPLICABLE") };
-const SA_ONLY = { ...FINISHED, ...each("OA", 5, "NOT_APPLICABLE"), ...each("SA", 9, "PASS") };
+const OA_ONLY = { ...FINISHED, ...each("OA", 5, "PASS"), ...each("SA", 10, "NOT_APPLICABLE") };
+/** Two of the guides name a checklist and the official rubric, but none is in the resource: SA-010 has none to read. */
+const SA_ONLY = {
+  ...FINISHED,
+  ...each("OA", 5, "NOT_APPLICABLE"),
+  ...each("SA", 9, "PASS"),
+  "SA-010": "NOT_APPLICABLE",
+};
 const NATURE = ["DEC-001 crit:PC9N06CE5.1", "DEC-001 crit:PC9N06CE5.3"];
 
 /**
@@ -83,6 +89,8 @@ const AGREED: [file: string, options: Options, detected: string | null, statuses
       // The rules about assessment answer instead of it.
       "OA-003": "NOT_APPLICABLE",
       ...{ "SA-003": "PASS", "SA-004": "PASS", "SA-005": "PASS", "SA-007": "PASS", "SA-009": "PASS" },
+      // The guide says that its rubric is the official one, and `run` has none to compare it with.
+      "SA-010": "UNKNOWN",
     },
     [],
   ],

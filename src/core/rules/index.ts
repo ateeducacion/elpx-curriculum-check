@@ -2,6 +2,7 @@
 import type { Curriculum } from "../curriculum.ts";
 import type { Package } from "../elpx.ts";
 import { compareCodePoints } from "../py.ts";
+import type { Rubrics } from "../rubrics.ts";
 import { checkCover } from "./cover.ts";
 import { type Activities, checkCourse, checkIdevice, DATASET, type Declaration } from "./lomloe.ts";
 import { checkOa, OA_RULES } from "./oa.ts";
@@ -12,7 +13,7 @@ import { activityKind, isTeacherAdvice, paragraphs, visibleActivities } from "./
 import { checkType, declaredCriteria, effectiveType, type ResourceType, resourceType, sections } from "./type.ts";
 
 export const REPORT_VERSION = "0.6.0";
-export const RULESET_VERSION = "0.18.0";
+export const RULESET_VERSION = "0.19.0";
 /** Rules each lomloe iDevice answers. The others are about the whole resource and are answered once. */
 const DECLARATION_RULES = ["DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003"];
 /** Rules about the scope the user declares: checked once per resource, never inferred from the declarations. */
@@ -65,7 +66,13 @@ function chooseGlossary(given: string | null | undefined, declarations: readonly
   return datasets.length && !datasets.includes(DATASET) ? "general" : "canarias";
 }
 
-export function check(pkg: Package, curriculum: Curriculum, options: Options = {}): Report {
+/** Without the official rubrics, SA-010 says that it could not compare with them. */
+export function check(
+  pkg: Package,
+  curriculum: Curriculum,
+  options: Options = {},
+  rubrics: Rubrics | null = null,
+): Report {
   const scope = (options.scope ?? []).map((code) => (code.startsWith("asig:") ? code : `asig:${code}`));
   // Without a scope, CUR-002 is answered once for the resource.
   const rules = scope.length ? [...DECLARATION_RULES, "CUR-002"] : DECLARATION_RULES;
@@ -105,13 +112,13 @@ export function check(pkg: Package, curriculum: Curriculum, options: Options = {
     const others = SA_RULES.filter((rule) => !applied.includes(rule));
     results.push(...notApplicable(others, "No se exige en un Objeto de Aprendizaje."));
     if (evaluated) {
-      const sa = checkSa(pkg, texts, criteria, glossary);
+      const sa = checkSa(pkg, texts, criteria, glossary, curriculum.nodes, rubrics);
       assessment = sa.assessment;
       results.push(...sa.results.filter(({ rule }) => applied.includes(rule)));
     }
   } else if (effective === "sa") {
     results.push(...notApplicable(OA_RULES, "No se exige en una Situación de Aprendizaje."));
-    const sa = checkSa(pkg, texts, criteria, glossary);
+    const sa = checkSa(pkg, texts, criteria, glossary, curriculum.nodes, rubrics);
     assessment = sa.assessment;
     results.push(...sa.results);
   }
