@@ -14,7 +14,7 @@ El objetivo es una prueba de concepto local, reproducible y pequeña antes de in
 
 ## Fase 1 en detalle
 
-**Alcance inicial:** ESO (Decreto 30/2023), Biología y Geología y Matemáticas de 1.º, con el corpus curricular v1.1.5. Basta para ejercitar todas las reglas candidatas. Infantil y Primaria quedan fuera hasta tener resultados (véase el [marco normativo](marco-normativo.md)).
+**Alcance inicial:** ESO (Decreto 30/2023), Biología y Geología y Matemáticas de 1.º, con el corpus curricular v1.1.7. Basta para ejercitar todas las reglas candidatas. Infantil y Primaria quedan fuera hasta tener resultados (véase el [marco normativo](marco-normativo.md)).
 
 **Dos conjuntos de datos, separados por su función:**
 
