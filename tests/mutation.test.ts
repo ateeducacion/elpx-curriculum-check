@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { problems, verdict } from "../scripts/mutants.ts";
+import { MUTANTS, part, problems, verdict } from "../scripts/mutants.ts";
 
 test("every mutant is unambiguous and every module is guarded", async () => {
   expect(await problems()).toEqual([]);
@@ -29,4 +29,15 @@ test("only a test that fails or hangs kills a mutant that loads", () => {
   expect(verdict(0, null)).toBe("killed");
   expect(verdict(0, 0)).toBe("SURVIVED");
   expect(verdict(1, null)).toBe("BROKEN");
+});
+
+test("the parts of the gate have every mutant once, and a part that does not exist is refused", () => {
+  const names = Object.values(MUTANTS).flatMap((all) => all.map(([name]) => name));
+  for (const total of [1, 3, 4]) {
+    const parts = Array.from({ length: total }, (_, n) => part(names, `${n + 1}/${total}`));
+    expect(parts.flat().sort()).toEqual([...names].sort());
+    const sizes = parts.map((some) => some.length);
+    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+  }
+  for (const wrong of ["0/3", "4/3", "1/0", "1", "1/3/2", "", "a/b"]) expect(() => part(names, wrong)).toThrow("K/N");
 });

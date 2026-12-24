@@ -48,9 +48,15 @@ jobs:
           fail_ci_if_error: false
 
   mutation:
-    name: Mutantes de código
+    name: Mutantes de código (${{ matrix.part }} de ${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      # Every part says which of its mutants survive.
+      fail-fast: false
+      matrix:
+        # To add a machine, add its number: the total is the length of this list.
+        part: [1, 2, 3]
     permissions:
       contents: read
     steps:
@@ -62,7 +68,7 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       # Each mutant is an exact substitution in src; every one must make the tests fail (CONTRIBUTING.md).
-      - run: bun scripts/mutation.ts
+      - run: bun scripts/mutation.ts --part ${{ matrix.part }}/${{ strategy.job-total }}
 
   fuzz:
     name: Fuzz del lector y las reglas

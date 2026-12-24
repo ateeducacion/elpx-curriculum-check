@@ -12,12 +12,14 @@
  *
  *     bun scripts/mutation.ts            # every mutant
  *     bun scripts/mutation.ts cover      # only those whose name or file contains «cover»
+ *     bun scripts/mutation.ts --part 1/3 # the first of three parts: CI runs each one on a machine
  */
 import { cp, mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
 import { loadCorpus, pinnedCurriculum } from "../tests/corpus.ts";
-import { MUTANTS, problems, type Verdict, verdict } from "./mutants.ts";
+import { MUTANTS, part, problems, type Verdict, verdict } from "./mutants.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const COPIED = ["src", "tests", "scripts", "package.json", "bunfig.toml", "tsconfig.json", "sources.json", "web"];
@@ -61,17 +63,18 @@ async function copyTree(directory: string): Promise<void> {
   for (const name of [...LINKED, ".cache"]) await symlink(join(ROOT, name), join(directory, name));
 }
 
-async function main(filters: string[]): Promise<number> {
+async function main(filters: string[], which: string): Promise<number> {
   const found = await problems();
   if (found.length) {
     console.log(found.join("\n"));
     return 1;
   }
-  const selected = Object.entries(MUTANTS)
+  const matching = Object.entries(MUTANTS)
     .flatMap(([file, all]) => all.map((mutant) => ({ file, mutant })))
     .filter(({ file, mutant: [name] }) => !filters.length || filters.some((f) => name.includes(f) || file.includes(f)));
+  const selected = part(matching, which);
   if (!selected.length) {
-    console.log(`No mutant contains ${filters.join(" or ")}.`);
+    console.log(`No mutant contains ${filters.join(" or ")} in part ${which}.`);
     return 1;
   }
   // Once, into the folder that every copy links.
@@ -119,4 +122,10 @@ async function main(filters: string[]): Promise<number> {
   return failed.length ? 1 : 0;
 }
 
-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));
+if (import.meta.main) {
+  const { values, positionals } = parseArgs({
+    options: { part: { type: "string", default: "1/1" } },
+    allowPositionals: true,
+  });
+  process.exitCode = await main(positionals, values.part);
+}

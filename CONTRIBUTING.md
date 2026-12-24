@@ -43,6 +43,7 @@ La cobertura dice que una línea se ejecutó, no que un test fallaría si estuvi
 - **Al añadir una regla o un filtro,** añade el mutante de la propiedad que protege. Cada módulo de `src` necesita al menos uno, salvo los exentos de `EXEMPT`.
 - **El texto sustituido aparece una sola vez en su archivo.** Si alguien reformatea esa línea, el mutante se rompe (`tests/mutation.test.ts` lo detecta) y hay que volver a revisarlo.
 - **Para probar solo unos pocos,** pasa parte de sus nombres: `bun scripts/mutation.ts cover`.
+- **La CI los reparte entre varias máquinas** con `--part K/N` (por ejemplo, `--part 1/3`). Sin esa opción se ejecutan todos.
 - **Antes de aplicar ningún mutante, y al terminar,** los tests tienen que pasar sin mutar y con la misma carga: uno que falle porque la máquina está ocupada daría por muertos mutantes que nadie comprueba. Un filtro que no casa con ningún nombre falla.
 - **Un mutante muere** si los tests fallan o se cuelgan. Si no se puede cargar, por un error de sintaxis o de importación, no cuenta como muerto y hay que corregirlo.
 
