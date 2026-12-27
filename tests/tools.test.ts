@@ -751,6 +751,8 @@ test("the levels of a rubric are not a weighting, and a percentage of an instrum
     report([guide(text), maqueta]).results.find(({ rule }) => rule === "SA-007")!.status;
   expect(weighting("Instrumento: maqueta")).toBe("PASS");
   expect(weighting("Instrumento: maqueta: 40 %")).toBe("REVIEW");
+  // «1.º ESO» in the instructions of a rubric, which eXeLearning saves encoded: «1%BA».
+  expect(weighting(`Instrumento: maqueta</p><p>${escape("<p>Rúbrica de la maqueta de 1º ESO</p>")}`)).toBe("PASS");
 });
 
 test("a rubric is not text of an activity: neither a reflection nor content", () => {

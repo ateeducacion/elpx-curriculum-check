@@ -10,8 +10,8 @@
     "sha256": "062083e87f46b14aa86f356df53dcf331effeb2f4c9fecde590e45f5253d71f6"
   },
   "corpus": {
-    "version": "0.5.0",
-    "url": "https://github.com/ateeducacion/elpx-test-corpus/releases/download/v0.5.0/elpx-test-corpus-v0.5.0.zip",
-    "sha256": "3f92b9ad78ce045186e7934d8918df95e3dd0652111c08cd4f8f8ffecbd8d90d"
+    "version": "0.6.1",
+    "url": "https://github.com/ateeducacion/elpx-test-corpus/releases/download/v0.6.1/elpx-test-corpus-v0.6.1.zip",
+    "sha256": "061550c6b42127349a17fd29a01cd5252eb9c56a935cf23da5173c126747324c"
   }
 }
