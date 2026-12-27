@@ -1,8 +1,8 @@
 /**
  * Text of an HTML fragment that a reader can see, shared by the rules and the prompt.
  *
- * Scripts, styles, templates and comments are never text. Hidden elements can be left out when the caller asks: the
- * encoded data of a game often lives in a hidden element, so callers that need it read the raw HTML too.
+ * Scripts, styles, templates, comments and the data of a game are never text. Hidden elements can be left out when the
+ * caller asks.
  */
 import { type Token, Tokenizer, TokenizerMode } from "parse5";
 import { collapse, rx, slice } from "./py.ts";
@@ -10,6 +10,8 @@ import { collapse, rx, slice } from "./py.ts";
 const SKIP = new Set(["script", "style", "template"]);
 /** Elements that start a new unit of text: paragraphs, headings, list items, table cells, sections and SVG lines. */
 const BLOCKS = new Set("p div li tr h1 h2 h3 h4 h5 h6 td th section blockquote figcaption text tspan".split(" "));
+/** What ends a paragraph, besides <br>. */
+const PARAGRAPHS = new Set("p li tr h1 h2 h3 h4 h5 h6 div td".split(" "));
 const VOID = new Set("br img hr input meta link source track wbr area base col embed param".split(" "));
 const RAW = new Set(["script", "style", "xmp", "iframe", "noembed", "noframes"]);
 const RAW_WITH_REFERENCES = new Set(["textarea", "title"]);
@@ -69,8 +71,41 @@ function scanToCdata(markup: string, handler: TagHandler): string | null {
   return rest;
 }
 
+/** The element where eXeLearning saves the data of a game: «quext-DataGame», «relaciona-DataGame»... */
+const isGameData = (attributes: ReadonlyMap<string, string>) => /-DataGame(?!\S)/.test(attributes.get("class") ?? "");
+
+/** The data of each game of an HTML fragment, as eXeLearning reads them: the text of their element. */
+export function gameTexts(markup: string | null): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let element = "";
+  const add = (text: string) => void (found[found.length - 1] += text);
+  scanHtml(markup ?? "", {
+    start(tag, attributes, selfClosing) {
+      if (depth) {
+        if (tag === element && !selfClosing) depth++;
+        // The data may hold HTML: the words of two paragraphs stay apart.
+        if (BLOCKS.has(tag) || tag === "br") add(" ");
+      } else if (!selfClosing && isGameData(attributes)) {
+        element = tag;
+        depth = 1;
+        found.push("");
+      }
+    },
+    end(tag) {
+      if (depth && tag === element) depth--;
+    },
+    text(text) {
+      if (depth) add(text);
+    },
+  });
+  return found;
+}
+
 export interface TextOptions {
   skipHidden?: boolean;
+  /** One string per paragraph instead: what goes before the end of one, or before a <br>. */
+  byParagraph?: boolean;
   /** Keeps each side of a <br> apart, for callers that classify line by line. */
   splitBreaks?: boolean;
 }
@@ -87,10 +122,11 @@ function scanVisible(markup: string | null, skipHidden: boolean, handler: Visibl
       if (SKIP.has(tag)) skipping++;
       if (VOID.has(tag)) return;
       const hides =
-        skipHidden &&
-        (attributes.has("hidden") ||
-          attributes.get("aria-hidden") === "true" ||
-          HIDDEN_STYLE.test(attributes.get("style") ?? ""));
+        isGameData(attributes) ||
+        (skipHidden &&
+          (attributes.has("hidden") ||
+            attributes.get("aria-hidden") === "true" ||
+            HIDDEN_STYLE.test(attributes.get("style") ?? "")));
       open.push({ tag, hides });
       if (hides) hidden++;
     },
@@ -110,7 +146,7 @@ function scanVisible(markup: string | null, skipHidden: boolean, handler: Visibl
 /** Visible text of an HTML fragment, one string per paragraph, heading, cell or line. */
 export function textBlocks(
   markup: string | null,
-  { skipHidden = false, splitBreaks = false }: TextOptions = {},
+  { skipHidden = false, splitBreaks = false, byParagraph = false }: TextOptions = {},
 ): string[] {
   const blocks: string[] = [];
   let block = "";
@@ -120,11 +156,12 @@ export function textBlocks(
   }
   scanVisible(markup, skipHidden, {
     start(tag) {
-      if (tag === "br") block += " ";
-      if (BLOCKS.has(tag) || (tag === "br" && splitBreaks)) next();
+      if (tag === "br" || BLOCKS.has(tag)) block += " ";
+      if (tag === "br" ? splitBreaks || byParagraph : BLOCKS.has(tag) && !byParagraph) next();
     },
     end(tag) {
-      if (BLOCKS.has(tag)) next();
+      if (BLOCKS.has(tag)) block += " ";
+      if ((byParagraph ? PARAGRAPHS : BLOCKS).has(tag)) next();
     },
     text(text) {
       block += text;

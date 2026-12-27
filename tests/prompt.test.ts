@@ -160,6 +160,40 @@ describe("on the pinned corpus", () => {
     expect(text).not.toMatch(/borrar antes de publicar|Ejemplo de redacción|Escribir aquí|Ejemplo \(borrar\)/);
   });
 
+  test("the questions, clues and cards of the games reach it", async () => {
+    const text = promptOf(await readPackage(await corpus.read("valid/graded-idevices.elpx")), { scope: ["SBIG01"] });
+    for (const [type, content] of Object.entries({
+      "3dmol": "This is a water molecule, the smallest",
+      "az-quiz-game": "A white or grey shape in the sky",
+      beforeafter: "The same valley, twelve hours later",
+      challenge: 'It starts like "Saturday".',
+      classify: "Falls from clouds",
+      complete: "The sun heats the",
+      crossword: "Seven colours in the sky",
+      discover: "Find the pairs: each picture goes with the word",
+      dragdrop: "Drag each picture to its name.",
+      "electrical-circuits": "This is a rain alarm.",
+      flipcards: "Find the pairs: match each picture",
+      guess: "An arch of colours in the sky",
+      "hidden-image": "Which weather is hidden in this picture",
+      identify: "I make it hard to see the road.",
+      map: "What heats the land and the sea?",
+      "map, a point": "The sun heats the land and the sea.",
+      mathproblems: "In the morning it is",
+      puzzle: "The Sun is up: it is day.",
+      "quick-questions": "What is the weather like in this picture",
+      "quick-questions-multiple-choice": "Which of these can fall from a cloud?",
+      "quick-questions-video": "This is a TV test pattern.",
+      relate: "\nIt gives us light and heat\n",
+      "select-media-files": "Select the weather that makes you wet.",
+      sort: "Put the water cycle in order.",
+      trivial: "\nWhich weather is this?\n",
+      "word-search": "It gives us light and heat",
+    })) {
+      expect([type, text.includes(content)]).toEqual([type, true]);
+    }
+  });
+
   test("no encoded game or checklist of any package reaches it", async () => {
     const encoded: string[] = [];
     for (const { id, file } of corpus.cases) {
@@ -170,6 +204,8 @@ describe("on the pinned corpus", () => {
       if (!given) continue;
       const text = promptOf(given, { scope: ["SBIG01"] });
       expect([id, /(?:%[0-9A-F]{2}){2}/i.exec(text)?.[0]]).toEqual([id, undefined]);
+      // Nor the data of one that is saved as it is.
+      expect([id, /"\w+":/.exec(text)?.[0]]).toEqual([id, undefined]);
       // Nor with its percentages undone, which is still encoded. Each payload is the text of a hidden element.
       const markup = given.idevices.map(({ htmlView, jsonProperties }) => `${htmlView}${jsonProperties}`).join("\n");
       for (const [, payload] of markup.matchAll(/>((?:%[0-9A-F]{2}){3}[^<]*)</gi)) {

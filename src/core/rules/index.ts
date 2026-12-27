@@ -13,7 +13,7 @@ import { activityKind, isTeacherAdvice, paragraphs, visibleActivities } from "./
 import { checkType, declaredCriteria, effectiveType, type ResourceType, resourceType, sections } from "./type.ts";
 
 export const REPORT_VERSION = "0.6.0";
-export const RULESET_VERSION = "0.19.1";
+export const RULESET_VERSION = "0.19.2";
 /** Rules each lomloe iDevice answers. The others are about the whole resource and are answered once. */
 const DECLARATION_RULES = ["DEC-003", "CUR-001", "CUR-004", "DEC-001", "DEC-002", "EVD-003"];
 /** Rules about the scope the user declares: checked once per resource, never inferred from the declarations. */

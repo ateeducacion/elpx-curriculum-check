@@ -40,7 +40,11 @@ const groups = Map.groupBy(cases, ({ id }) => id.replace(/[#[].*$/s, ""));
  * - OA-003 names the rules that review an OA with assessment, and SA-010 is one more.
  * - The prompt of an OA without assessment does not ask where its technique or tool is (#39).
  * - The prompt asks what each grading tool values (#77), only when there is one to read: tested in prompt.test.ts.
+ * - The prompt has the texts of the games under eXeLearning's own names, such as «quextion»: here, these two.
+ * - A game may be longer: a question about an electrical circuit was over the limit. Tested in rules.test.ts.
  */
+const NO_LONGER = "test_a_game_longer_than_the_limit_is_dropped";
+const GAME_TEXTS = /^(?:Elemento uno|River cycle energy energy poem water river cycle energy water\.)\n/m;
 const OA_003 = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007 y SA-009.";
 const OA_003_NOW = "El OA incluye evaluación: se revisa con las reglas SA-003 a SA-005, SA-007, SA-009 y SA-010.";
 const withoutNew = (report: Report): Report => ({
@@ -64,9 +68,10 @@ const withoutTools = (prompt: string | null) =>
   prompt
     ?.replace(`${RULES_TOOLS}\n`, "")
     .replace(`${ANSWER_TOOLS}\n`, "")
+    .replace(GAME_TEXTS, "")
     .replace(new RegExp(`\n\n${TOOLS_TITLE}\n[^]*(?=\n<<<FIN DE LA GUÍA DOCENTE>>>)`), "") ?? null;
 
-test.each([...groups.keys()])("%s", (name) => {
+test.each([...groups.keys()].filter((name) => name !== NO_LONGER))("%s", (name) => {
   for (const { id, input, options, curriculum, expected } of groups.get(name)!) {
     // As text: the order of the keys is part of the contract.
     const now = check(input, curriculum ?? pinned, options);

@@ -131,6 +131,22 @@ test("OA-004 reads JSON properties and encoded games, but not their settings", (
   const game = encode({ typeGame: "x", levels: [{ item: `${question} 🙂` }] });
   expect(reads({ htmlView: `<div hidden>${game}</div>` })).toBe("PASS");
   expect(decodedBlocks(`<p>${game}</p>`)).toEqual([`${question} 🙂`]);
+  // A game's own names for its texts, some of them escaped too; and a game that is not encoded.
+  expect(
+    reads({ htmlView: `<div>${encode({ typeGame: "QuExt", questionsGame: [{ quextion: question }] })}</div>` }),
+  ).toBe("PASS");
+  const instructions = "<div>Une las parejas.</div><p>Suerte.</p>";
+  const plain = {
+    typeGame: "Relaciona",
+    instructions,
+    cardsGame: [{ eTextBk: escape("<p>Dos días</p><p>y más</p>"), url: "a b" }],
+  };
+  expect(decodedBlocks(`<div class="x-DataGame">${JSON.stringify(plain)}</div><p>c d</p>`)).toEqual([
+    "Une las parejas. Suerte.",
+    "Dos días",
+    "y más",
+  ]);
+  expect(decodedBlocks(`<div>${JSON.stringify(plain)}</div>`)).toEqual([]);
   expect(decodedBlocks(`<p>${encode({ typeGame: "x", title: "T", text: "a" })}</p>`, { includeTitle: true })).toEqual([
     "T",
     "a",
@@ -146,7 +162,8 @@ test("only a game is a game", () => {
   expect(gameData(half)).toEqual({ typeGame: "\ufffd" });
   const long = (size: number) => encode({ typeGame: "" }) + "%B2".repeat(size);
   expect(gameData(long(100))).toEqual({ typeGame: "" });
-  expect(gameData(long(20_000))).toBeNull();
+  expect(gameData(long(20_000))).not.toBeNull();
+  expect(gameData(long(333_334))).toBeNull();
 });
 
 test("the template's checklist is the template's until a statement is the author's", () => {

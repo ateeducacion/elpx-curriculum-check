@@ -1,6 +1,6 @@
 /** What a package says: its texts, encoded games included, and which of them are the author's and not the template's. */
 import type { Idevice, Package, Page } from "../elpx.ts";
-import { plainText, textBlocks } from "../html-text.ts";
+import { gameTexts, plainText, textBlocks } from "../html-text.ts";
 import { loadJson } from "../json.ts";
 import { casefold, collapse, fold, length, rx, split, strip, whole } from "../py.ts";
 
@@ -198,23 +198,32 @@ const NON_CONTENT_KEYS = new Set(
   "configuration config settings metadata meta msgs messages ideviceid fabric".split(" "),
 );
 
+/** How the data of the games call theirs, too: «quextion» is a question, and in a trivial, «q» and its options, «o». */
+const GAME_KEYS = new Set([
+  ...CONTENT_KEYS,
+  ...(
+    "wordsgame selectsgame phrasesgame cardsgame puzzlesgame challengesgame temas nombrestemas cards data groups clues " +
+    "points map pts slides quextion q o definition wording clue etext etextbk texttext subtitle footer"
+  ).split(" "),
+]);
+
 /** A key that names content an iDevice shows: the known ones, and padlock fields except its messages. */
-function isContentKey(name: string): boolean {
-  return CONTENT_KEYS.has(name) || (name.startsWith("candado") && !name.includes("msg"));
+function isContentKey(name: string, keys: ReadonlySet<string>): boolean {
+  return keys.has(name) || (name.startsWith("candado") && !name.includes("msg"));
 }
 
 /** Strings under a key that names content an iDevice shows; metadata and unknown branches are left out. */
-export function* jsonContent(data: unknown, key = ""): Generator<string> {
+export function* jsonContent(data: unknown, key = "", keys = CONTENT_KEYS): Generator<string> {
   if (typeof data === "string") {
-    if (isContentKey(key)) yield data;
+    if (isContentKey(key, keys)) yield data;
   } else if (Array.isArray(data)) {
-    for (const value of data) yield* jsonContent(value, key);
+    for (const value of data) yield* jsonContent(value, key, keys);
   } else if (typeof data === "object" && data !== null) {
     for (const [original, value] of Object.entries(data)) {
       const name = casefold(original);
       if (NON_CONTENT_KEYS.has(name)) continue;
       // «levels» holds content below it, but its own strings are not.
-      if (isContentKey(name) || name === "levels") yield* jsonContent(value, name);
+      if (isContentKey(name, keys) || name === "levels") yield* jsonContent(value, name, keys);
     }
   }
 }
@@ -225,9 +234,8 @@ const ENCODED_BLOB = /^(?:%[0-9A-Fa-f]{2}){2}/;
 const ESCAPED = /^(?!https?:)\S*?%[0-9A-F]{2}\S*?%[0-9A-F]{2}/i;
 /** Text that eXeLearning saves encoded: a single word, but neither a web address nor a short text such as «%15». */
 export const isEncoded = (text: string): boolean => !text.includes(" ") && ESCAPED.test(text);
-const MAX_GAME_CHARACTERS = 60_000;
-/** A rubric is saved twice, whole, and each official row takes some 7,000 characters. */
-const MAX_RUBRIC_CHARACTERS = 240_000;
+/** Encoded, a question about an electrical circuit takes some 70,000 with its drawing, and an official rubric, more. */
+const MAX_GAME_CHARACTERS = 1_000_000;
 /** How «{» starts a payload that eXeLearning only escapes: with the key, it starts otherwise. */
 const PLAIN_JSON = /^%7B/i;
 /**
@@ -238,11 +246,8 @@ const UNWRITTEN = "se (?:\\.{3}|…) \\(aprendizaje \\d+ del bloque\\)\\.?";
 const UNWRITTEN_STATEMENT = rx(whole(UNWRITTEN));
 const TEMPLATE_STATEMENT = rx(whole(`${UNWRITTEN}|se explicar como lo he conseguido\\.?`));
 
-/** What eXeLearning's decrypt() gives: JavaScript's unescape(), with each unit XOR 146. A rubric has no key. */
-function gameText(encoded: string): string {
-  const isPlain = PLAIN_JSON.test(encoded);
-  if (length(encoded) > (isPlain ? MAX_RUBRIC_CHARACTERS : MAX_GAME_CHARACTERS)) return "";
-  const key = isPlain ? 0 : 146;
+/** What eXeLearning's decrypt() gives: JavaScript's unescape(), with each unit XOR 146. Without the key, unescape(). */
+function unescaped(encoded: string, key: number): string {
   return encoded
     .replace(/%u([0-9A-Fa-f]{4})|%([0-9A-Fa-f]{2})|[^]/gu, (character, long?: string, short?: string) => {
       const code = long ?? short;
@@ -251,9 +256,15 @@ function gameText(encoded: string): string {
     .toWellFormed();
 }
 
+/** The JSON of a game. A rubric has no key, and nine kinds of games, such as the trivial, are not encoded at all. */
+function gameText(saved: string): string {
+  if (saved.startsWith("{")) return saved;
+  return length(saved) > MAX_GAME_CHARACTERS ? "" : unescaped(saved, PLAIN_JSON.test(saved) ? 0 : 146);
+}
+
 /**
- * Data of a game, checklist or rubric, which eXeLearning saves encoded in the HTML. Null when it is not one. Padlock
- * games («candado») have no typeGame: their keys say what they are.
+ * Data of a game, checklist or rubric, as eXeLearning saves it in the HTML, encoded or not. Null when it is not one.
+ * Padlock games («candado») have no typeGame: their keys say what they are.
  */
 export function gameData(encoded: string): Record<string, unknown> | null {
   let data: unknown;
@@ -283,9 +294,11 @@ export function rubricTable(game: Record<string, unknown>): RubricTable | null {
   return isTable ? (table as unknown as RubricTable) : null;
 }
 
-export function* gamesIn(text: string): Generator<Record<string, unknown>> {
-  for (const token of split(text)) {
-    const game = ENCODED_BLOB.test(token) ? gameData(token) : null;
+/** The games of an HTML fragment: in the element of their data, or encoded anywhere else. */
+export function* gamesIn(markup: string | null): Generator<Record<string, unknown>> {
+  const loose = split(plainText(markup)).filter((token) => ENCODED_BLOB.test(token));
+  for (const saved of [...gameTexts(markup), ...loose]) {
+    const game = gameData(saved.trim());
     if (game) yield game;
   }
 }
@@ -295,18 +308,18 @@ const bare = (markup: string) => collapse(fold(plainText(markup)));
 /** Read payloads even in hidden containers, but only visible text inside each decoded activity. */
 export function decodedBlocks(markup: string | null, { includeTitle = false } = {}): string[] {
   const decoded: string[] = [];
-  for (const line of textBlocks(markup)) {
-    for (const game of gamesIn(line)) {
-      // A rubric values what learners do; its rows are neither an activity nor a reflection. See tools.ts.
-      if (rubricTable(game)) continue;
-      const values = [...jsonContent(game)];
-      // The title provides context in the prompt but is not evidence of reflection.
-      if (includeTitle && typeof game["title"] === "string") values.unshift(game["title"]);
-      for (const value of values) {
-        // A statement of the template's checklist left to write is nobody's text.
-        for (const part of textBlocks(value, { skipHidden: true })) {
-          if (!UNWRITTEN_STATEMENT.test(bare(part))) decoded.push(part);
-        }
+  for (const game of gamesIn(markup)) {
+    // A rubric values what learners do; its rows are neither an activity nor a reflection. See tools.ts.
+    if (rubricTable(game)) continue;
+    const values = [...jsonContent(game, "", GAME_KEYS)];
+    // The title provides context in the prompt but is not evidence of reflection.
+    if (includeTitle && typeof game["title"] === "string") values.unshift(game["title"]);
+    for (const value of values) {
+      // Some texts are escaped inside the data, too: the cards of «relate», the text of «complete».
+      const text = value.includes(" ") ? value : unescaped(value, 0);
+      // A statement of the template's checklist left to write is nobody's text.
+      for (const part of textBlocks(text, { skipHidden: true })) {
+        if (!UNWRITTEN_STATEMENT.test(bare(part))) decoded.push(part);
       }
     }
   }
@@ -337,7 +350,7 @@ export function readableBlocks(idevice: Idevice): string[] {
 export function isUnwrittenChecklist(idevice: Idevice): boolean {
   if (idevice.type !== "checklist") return false;
   const statements: string[] = [];
-  for (const { levels } of gamesIn(plainText(idevice.htmlView))) {
+  for (const { levels } of gamesIn(idevice.htmlView)) {
     for (const level of Array.isArray(levels) ? (levels as unknown[]) : []) {
       const item = typeof level === "object" && level !== null && "item" in level ? level.item : null;
       if (typeof item === "string" && strip(item)) statements.push(item);
@@ -350,8 +363,6 @@ export function isUnwrittenChecklist(idevice: Idevice): boolean {
 export function visibleActivities({ idevices }: Package): Idevice[] {
   return idevices.filter((i) => i.learnerVisible && activityKind(i) === "actividad" && !isTeacherAdvice(i));
 }
-
-const PARAGRAPH_END = rx("</(?:p|li|tr|h\\d|div|td)>|<br\\s*/?>");
 
 export type Paragraph = readonly [idevice: Idevice, text: string];
 
@@ -367,11 +378,10 @@ export function paragraphs({ idevices }: Package): Paragraph[] {
       for (const unit of adviceText(idevice)) found.push([idevice, unit]);
       continue;
     }
-    for (const part of (idevice.htmlView ?? "").split(PARAGRAPH_END)) {
-      const text = plainText(part);
+    for (const text of textBlocks(idevice.htmlView, { byParagraph: true })) {
       // The «%20» of an encoded payload are no percentages.
       if (isEncoded(text)) continue;
-      if (text && !TEMPLATE_HINT.test(fold(text))) found.push([idevice, text]);
+      if (!TEMPLATE_HINT.test(fold(text))) found.push([idevice, text]);
     }
   }
   return found;
