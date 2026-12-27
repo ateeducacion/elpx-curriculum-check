@@ -19,7 +19,7 @@ import { PREFIX, type Selection } from "./rules/lomloe.ts";
 import {
   adviceText,
   decodedBlocks,
-  ENCODED_BLOB,
+  isEncoded,
   isTeacherAdvice,
   isTemplateGuidance,
   jsonContent,
@@ -278,7 +278,7 @@ function linesOf({ htmlView, jsonProperties }: Idevice): string[] {
   const gameLines = (markup: string | null) => decodedBlocks(markup, { includeTitle: true }).filter(isSentence);
   // Short percentages stay; raw encoded blobs do not, not even the unreadable ones.
   const visible = textBlocks(htmlView, { skipHidden: true });
-  const lines = visible.filter((line) => isSentence(line) || !ENCODED_BLOB.test(line));
+  const lines = visible.filter((line) => !isEncoded(line));
   for (const line of gameLines(htmlView)) lines.push(line);
   let data: unknown = null;
   try {

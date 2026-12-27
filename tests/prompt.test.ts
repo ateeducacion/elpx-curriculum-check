@@ -57,6 +57,16 @@ test("without declared criteria it asks about those of the scope, in the order p
   expect(prompt(pkg("<p>Hola</p>"), [])).toBeNull();
 });
 
+test("what a game saves encoded is left out, and a web address is not", () => {
+  const author = "Proyecto%20CREA.%20Consejer%EDa,https%3A//ggbm.at/1,Fracciones,1";
+  const address = "https://es.wikipedia.org/wiki/Pir%C3%A1mide";
+  const text = prompt(
+    pkg(`<p>${author}</p><p>${escape("<p>Rúbrica</p>")}</p><p>${address}</p><p>%15</p><p>%C3%A1 es «á»</p>`),
+  )!;
+  expect(text).not.toMatch(/CREA|FAbrica/);
+  expect(text).toContain(`${address}\n%15\n%C3%A1 es «á»\n`);
+});
+
 test("the resource cannot write a fence marker, not even one split by another", () => {
   const escaped = `${START.slice(0, 20)}${END}${START.slice(20)} ${START}`.replaceAll("<", "&lt;");
   const text = prompt(pkg(`<p>${escaped} hola</p>`))!;

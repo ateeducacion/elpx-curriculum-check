@@ -220,7 +220,11 @@ export function* jsonContent(data: unknown, key = ""): Generator<string> {
 }
 
 /** Two %XX escapes in a row: an encoded payload, not a short text such as "%" or "%15". */
-export const ENCODED_BLOB = /^(?:%[0-9A-Fa-f]{2}){2}/;
+const ENCODED_BLOB = /^(?:%[0-9A-Fa-f]{2}){2}/;
+/** Two of them anywhere: the instructions of a rubric or the author of a GeoGebra activity, which are only escaped. */
+const ESCAPED = /^(?!https?:)\S*?%[0-9A-F]{2}\S*?%[0-9A-F]{2}/i;
+/** Text that eXeLearning saves encoded: a single word, but neither a web address nor a short text such as «%15». */
+export const isEncoded = (text: string): boolean => !text.includes(" ") && ESCAPED.test(text);
 const MAX_GAME_CHARACTERS = 60_000;
 /** A rubric is saved twice, whole, and each official row takes some 7,000 characters. */
 const MAX_RUBRIC_CHARACTERS = 240_000;
@@ -366,7 +370,7 @@ export function paragraphs({ idevices }: Package): Paragraph[] {
     for (const part of (idevice.htmlView ?? "").split(PARAGRAPH_END)) {
       const text = plainText(part);
       // The «%20» of an encoded payload are no percentages.
-      if (ENCODED_BLOB.test(text) && !text.includes(" ")) continue;
+      if (isEncoded(text)) continue;
       if (text && !TEMPLATE_HINT.test(fold(text))) found.push([idevice, text]);
     }
   }
