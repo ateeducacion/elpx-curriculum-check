@@ -186,7 +186,7 @@ function fromGame(idevice: Idevice, game: Record<string, unknown>): Tool {
 function* toolsOf(idevice: Idevice): Generator<Tool> {
   let isEncoded = false;
   if (TOOL_OR_SELF.has(idevice.type)) {
-    for (const game of gamesIn(plainText(idevice.htmlView))) {
+    for (const game of gamesIn(idevice.htmlView)) {
       isEncoded = true;
       yield fromGame(idevice, game);
     }

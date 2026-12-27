@@ -58,8 +58,8 @@ const rubric = (title: string, rows: Rows, scores?: readonly unknown[], changes:
   idevice({
     type: "rubric",
     ideviceId: "r",
-    // As eXeLearning saves it: the table, and its fields again for older versions.
-    htmlView: payload({ typeGame: "Rubric", table: data(title, rows, scores), ...data(title, rows, scores) }),
+    // As eXeLearning saves it: its instructions, and the table, with its fields again for older versions.
+    htmlView: `<p>Marca un nivel por fila.</p>${payload({ typeGame: "Rubric", table: data(title, rows, scores), ...data(title, rows, scores) })}`,
     ...changes,
   });
 const encode = (value: unknown) =>
@@ -751,6 +751,12 @@ test("the levels of a rubric are not a weighting, and a percentage of an instrum
     report([guide(text), maqueta]).results.find(({ rule }) => rule === "SA-007")!.status;
   expect(weighting("Instrumento: maqueta")).toBe("PASS");
   expect(weighting("Instrumento: maqueta: 40 %")).toBe("REVIEW");
+  const cells = "<table><tr><th>Maqueta</th><td>40 %</td></tr></table>";
+  expect(weighting(`Instrumento: maqueta</p>${cells}<p>Fin`)).toBe("REVIEW");
+  // The data of a game, which eXeLearning may save as they are: «Puntuación» is one of its messages.
+  const data = { typeGame: "Relaciona", cardsGame: [{ eText: "La maqueta" }], msgs: { msgScore: "Puntuación" } };
+  const game = `<div class="relaciona-DataGame js-hidden">${JSON.stringify(data)}</div>`;
+  expect(weighting(`Instrumento: maqueta</p>${game}<p>Fin`)).toBe("PASS");
   // «1.º ESO» in the instructions of a rubric, which eXeLearning saves encoded: «1%BA».
   expect(weighting(`Instrumento: maqueta</p><p>${escape("<p>Rúbrica de la maqueta de 1º ESO</p>")}`)).toBe("PASS");
 });
@@ -789,7 +795,7 @@ test("a rubric with an odd shape is read as far as it can be, and one that canno
   );
   // Only a rubric is saved without the key; and it has a limit.
   expect(gameData(escape('{"typeGame":"x","text":"a"}'))).toBeNull();
-  const long = { ...data("T", {}), x: "a".repeat(240_000) };
+  const long = { ...data("T", {}), x: "a".repeat(1_000_000) };
   expect(gameData(escape(JSON.stringify(long)))).toBeNull();
   expect(gameData(escape(JSON.stringify({ ...long, x: "a".repeat(100_000) })))).not.toBeNull();
 });
