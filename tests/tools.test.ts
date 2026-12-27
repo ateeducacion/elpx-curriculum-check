@@ -58,8 +58,8 @@ const rubric = (title: string, rows: Rows, scores?: readonly unknown[], changes:
   idevice({
     type: "rubric",
     ideviceId: "r",
-    // As eXeLearning saves it: the table, and its fields again for older versions.
-    htmlView: payload({ typeGame: "Rubric", table: data(title, rows, scores), ...data(title, rows, scores) }),
+    // As eXeLearning saves it: its instructions, and the table, with its fields again for older versions.
+    htmlView: `<p>Marca un nivel por fila.</p>${payload({ typeGame: "Rubric", table: data(title, rows, scores), ...data(title, rows, scores) })}`,
     ...changes,
   });
 const encode = (value: unknown) =>
