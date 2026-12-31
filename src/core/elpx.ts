@@ -68,9 +68,11 @@ async function contentXml(
   limits: Limits,
   nested: boolean,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  const entries = listEntries(bytes, limits.entries);
-  const unsafe = entries.find(({ name }) => isUnsafe(name));
+  const all = listEntries(bytes, limits.entries);
+  const unsafe = all.find(({ name }) => isUnsafe(name));
   if (unsafe) throw new ElpxError("UNSAFE_PATH", `entry outside the package: ${repr(unsafe.name)}`);
+  // What macOS adds to the ZIPs it makes, the __MACOSX/ folder and the "._" files, is not part of the package.
+  const entries = all.filter(({ name }) => !name.startsWith("__MACOSX/") && !/(^|\/)\._[^/]*$/.test(name));
 
   const [content, another] = entries.filter(({ name }) => name === "content.xml");
   // Which one is the project depends on the reader.
