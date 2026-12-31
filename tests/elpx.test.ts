@@ -76,6 +76,14 @@ describe("ZIP", () => {
     expect(await code(zip([{ name: "z.elpx", data: zip([inner]) }]))).toBe("CONTENT_XML_MISSING");
   });
 
+  test("what macOS adds to the ZIPs it makes is not a second folder nor a second package", async () => {
+    const folder = [{ name: "curso/content.xml", data: CONTENT }, { name: "curso/a.txt" }];
+    expect(await code(zip([...folder, { name: "__MACOSX/" }, { name: "__MACOSX/curso/._a.txt" }]))).toBe("read");
+    const inner: Entry = { name: "x.elpx", data: content(CONTENT) };
+    expect(await code(zip([inner, { name: "__MACOSX/._x.elpx" }]))).toBe("read");
+    expect(await code(zip([inner, { name: "._x.elpx" }]))).toBe("read");
+  });
+
   test("a path outside the package is refused, and quoted as Python does", async () => {
     for (const name of ["../a", "/a", "\\a", "a/../../b", "a\\..\\..\\b", "c:\\x"]) {
       expect(await code(zip([{ name: "content.xml", data: CONTENT }, { name }]))).toBe("UNSAFE_PATH");

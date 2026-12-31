@@ -479,6 +479,8 @@ export const MUTANTS: Record<string, Mutant[]> = {
     ["an entry may climb out of the package with «..»", "if (depth < 0) return true;", ""],
     ["content.xml may declare entities", 'if (text.includes("<!ENTITY"))', 'if (text === "<!ENTITY")'],
     ["a nested package may nest another", "nested ? [] : ", ""],
+    ["the __MACOSX/ folder that macOS adds counts as a second folder", '!name.startsWith("__MACOSX/") && ', ""],
+    ['a "._" file that macOS adds counts as a second package', " && !/(^|\\/)\\._[^/]*$/.test(name)", ""],
     ["a package with two content.xml is read", "if (another) throw", "if (another && !content) throw"],
     ["an XML that is not a project is read as an empty one", 'if (root.name !== "ode")', "if (!root.name)"],
     [
