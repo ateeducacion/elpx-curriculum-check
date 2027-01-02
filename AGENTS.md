@@ -4,6 +4,33 @@
 
 Este repositorio es un laboratorio experimental de alineación curricular de archivos ELPX. Leer README.md, docs/arquitectura.md y docs/plan.md antes de implementar cambios. No presentar funcionalidades planificadas como existentes ni resultados experimentales como certificaciones oficiales.
 
+## Mapa
+
+| Ruta | Qué hay |
+| --- | --- |
+| `src/core/` | Comprobador: lector ELPX (`zip.ts`, `xml.ts`, `elpx.ts`), currículo y rúbricas, informe en Markdown y prompt. Se ejecuta en Bun y en el navegador |
+| `src/core/rules/` | Una regla o familia por archivo: `lomloe.ts` (declaraciones), `oa.ts`, `sa.ts`, `type.ts`, `template.ts`, `cover.ts`, `tools.ts` (SA-010) |
+| `src/core/py.ts` | Texto y expresiones regulares con el significado que tienen en Python, donde se escribieron las reglas. Úsalo en lugar de `\w`, `\b` o `\s` |
+| `src/cli/` | Línea de órdenes y descarga de las fuentes fijadas en `sources.json`, con su SHA-256 |
+| `src/web/`, `web/` | Worker del comprobador y página estática, sin framework |
+| `schemas/` | Contrato del informe (`report.schema.json`) y de las etiquetas de evaluación |
+| `scripts/` | Construcción de la web, mutantes, fuzz, E2E y datos de evaluación |
+| `docs/arquitectura.md` | Qué hace cada regla y qué está implementado |
+
+## Comandos
+
+```bash
+bun install --frozen-lockfile
+bun src/cli/main.ts recurso.elpx --scope SBIG01   # la primera vez descarga el currículo
+bun run lint && bun run format --check && bun run typecheck
+bun run test                                      # mínimo del 90 % por archivo
+bun scripts/mutation.ts cover                     # solo los mutantes cuyo nombre contiene «cover»
+bun scripts/fuzz.ts --seed 1 --cases 1000
+bun scripts/build-site.ts _site && bun scripts/e2e.ts
+```
+
+Una regla o un filtro nuevo lleva su test y su mutante en `scripts/mutants.ts`. El detalle está en [CONTRIBUTING.md](CONTRIBUTING.md). Al cambiar lo que hace una regla, actualizar `docs/arquitectura.md` y la versión del conjunto de reglas.
+
 ## Principios de diseño
 
 - Mantener separados el lector ELPX, el modelo curricular, las reglas deterministas, el análisis semántico y los experimentos formales.
@@ -30,6 +57,6 @@ Este repositorio es un laboratorio experimental de alineación curricular de arc
 - Código, nombres internos, docstrings y comentarios técnicos en inglés; documentación de proyecto y discusión en español.
 - Mantener cambios pequeños, trazables y revisables. Usar issues para decisiones de alcance.
 - Añadir tests de regresión, entradas inválidas y casos negativos junto a cada regla. Usar fixtures sintéticos o autorizados.
-- Cuando exista implementación, ejecutar pruebas y linters definidos por el proyecto antes de afirmar que un cambio está validado. Informar de las comprobaciones no ejecutadas.
+- Ejecutar las pruebas y los linters de «Comandos» antes de afirmar que un cambio está validado. Informar de las comprobaciones no ejecutadas.
 - No introducir servicios, publicar paquetes, modificar otros repositorios ni activar integraciones externas sin autorización.
 - Documentar cambios de contrato, decisiones, limitaciones y resultados negativos. Actualizar README si cambia el uso real.
